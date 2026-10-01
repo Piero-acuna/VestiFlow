@@ -185,6 +185,9 @@ export default function InventoryApp() {
                 </div>
               </div>
               <RoleBadge role={userProfile?.role} />
+              {/* Con la suscripción vencida el Panel se oculta (Equipo, Facturación, etc.):
+                  solo queda la pantalla de pago. Se re-monta solo al volver a estar activa. */}
+              {!isBlocked && (
               <RolePanel
                 userProfile={userProfile}
                 companyName={companyName}
@@ -205,6 +208,7 @@ export default function InventoryApp() {
                 companyId={companyId}
                 getIdToken={getIdToken}
               />
+              )}
             </div>
 
             {/* RIGHT: alertas + usuario + cerrar sesión */}
