@@ -5,6 +5,7 @@
 // (ver supabase/schema.sql, sección 6) — acá solo se arman los parámetros.
 // ─────────────────────────────────────────────────────────────────────────────
 import { supabase, uniqueChannel } from "../../lib/supabaseClient";
+import { getLocalDateTimeParams } from "../../utils/localDateTime";
 
 // ── Ubicaciones ──────────────────────────────────────────────────────────────
 export function subscribeToLocations(companyId, onData) {
@@ -90,22 +91,26 @@ export function subscribeToWarehouseMovements(companyId, onData) {
 }
 
 export async function addWarehouseMovement(companyId, payload) {
+  const { clientTime } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("add_warehouse_movement", {
     p_type: payload.type, p_variant_sku: payload.variantSku, p_garment_id: payload.garmentId,
     p_garment_name: payload.garmentName, p_talla: payload.talla, p_color: payload.color, p_qty: payload.qty,
     p_from_location_id: payload.fromLocationId || null, p_from_location_name: payload.fromLocationName || null,
     p_to_location_id: payload.toLocationId || null, p_to_location_name: payload.toLocationName || null,
     p_reason: payload.reason || null, p_user_name: payload.userName,
+    p_client_time: clientTime,
   });
   if (error) throw error;
 }
 
 export async function sendToSalesFloor(companyId, payload) {
+  const { clientTime } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("send_to_sales_floor", {
     p_variant_sku: payload.variantSku, p_garment_id: payload.garmentId, p_garment_name: payload.garmentName,
     p_talla: payload.talla, p_color: payload.color,
     p_location_id: payload.locationId, p_location_name: payload.locationName,
     p_qty: payload.qty, p_user_name: payload.userName, p_reason: payload.reason || null,
+    p_client_time: clientTime,
   });
   if (error) throw error;
 }

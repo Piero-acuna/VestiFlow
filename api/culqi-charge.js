@@ -15,10 +15,10 @@
 //   VITE_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY → ver api/_lib/supabaseAdmin.js
 // ─────────────────────────────────────────────────────────────────────────────
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
+import { nextPaidUntil } from "./_lib/subscription.js";
 import { verifyOwner } from "./_lib/verifyOwner.js";
 
 const PLAN_AMOUNT_CENTS = 5499; // S/ 54.99 — debe coincidir con PLAN_AMOUNT_CENTS de PaywallScreen.jsx
-const PLAN_DAYS = 30;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         amount: PLAN_AMOUNT_CENTS,
         currency_code: "PEN",
-        email: user.email || "sin-email@invenxio.app",
+        email: user.email || "sin-email@vestiflow.app",
         source_id: token,
         description: "Suscripción mensual VestiFlow",
         metadata: { companyId },
@@ -62,11 +62,18 @@ export default async function handler(req, res) {
     }
 
     // 3. Cobro confirmado → recién ACÁ se marca la empresa como pagada.
-    const paidUntil = new Date(Date.now() + PLAN_DAYS * 24 * 60 * 60 * 1000);
+    //    Los días se suman al vencimiento vigente (pago por adelantado). Los
+    //    campos de auditoría (pasarela, moneda, fecha del pago) vienen de Invenxio.
+    const { data: existing } = await admin.from("subscriptions")
+      .select("status, paid_until").eq("company_id", companyId).maybeSingle();
+    const paidUntil = nextPaidUntil(existing);
     const { error: subErr } = await admin.from("subscriptions").update({
       status: "active", plan: "monthly",
       paid_until: paidUntil.toISOString(),
+      last_payment_at: new Date().toISOString(),
       last_charge_id: String(charge.id),
+      payment_gateway: "culqi",
+      currency_code: "PEN",
       updated_at: new Date().toISOString(),
     }).eq("company_id", companyId);
     if (subErr) throw subErr;

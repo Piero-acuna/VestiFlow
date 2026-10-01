@@ -13,6 +13,7 @@
 // llama a `supabase.rpc(...)`.
 // ─────────────────────────────────────────────────────────────────────────────
 import { supabase, uniqueChannel } from "../../lib/supabaseClient";
+import { getLocalDateTimeParams } from "../../utils/localDateTime";
 import { garmentStatus } from "../../utils/variants";
 
 function mapGarment(row) {
@@ -145,9 +146,13 @@ export async function setVariantBarcode(companyId, variantSku, barcode) {
 
 /** Venta completa del carrito — transacción atómica en Postgres (record_garment_sale). */
 export async function recordGarmentSale(companyId, { cartItems, userName, clientName = "Cliente", paymentMethod = "efectivo" }) {
+  const { clientDate, clientTime } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("record_garment_sale", {
     p_items: cartItems.map(i => ({ sku: i.variantSku || i.sku, qty: i.qty })),
     p_user_name: userName, p_client_name: clientName || "Cliente", p_payment_method: paymentMethod,
+    // Fecha/hora LOCAL del navegador: sin esto, una venta después de ~7pm en Perú
+    // se guardaba con la fecha de mañana (el servidor está en UTC).
+    p_client_date: clientDate, p_client_time: clientTime,
   });
   if (error) throw error;
 }

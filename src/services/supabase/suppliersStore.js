@@ -6,6 +6,7 @@
 // transaccionales en Postgres (ver supabase/schema.sql, sección 6).
 // ─────────────────────────────────────────────────────────────────────────────
 import { supabase, uniqueChannel } from "../../lib/supabaseClient";
+import { getLocalDateTimeParams } from "../../utils/localDateTime";
 
 // ── Proveedores ──────────────────────────────────────────────────────────────
 export function subscribeToSuppliers(companyId, onData) {
@@ -63,6 +64,7 @@ export function subscribeToSupplierPurchases(companyId, onData) {
 }
 
 export async function recordSupplierPurchase(companyId, payload) {
+  const { clientDate, clientTime } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("record_supplier_purchase", {
     p_supplier_id: payload.supplierId || null, p_supplier_name: payload.supplierName,
     p_variant_sku: payload.variantSku, p_garment_id: payload.garmentId, p_garment_name: payload.garmentName,
@@ -70,6 +72,7 @@ export async function recordSupplierPurchase(companyId, payload) {
     p_location_id: payload.locationId, p_location_name: payload.locationName,
     p_qty: payload.qty, p_unit_cost: payload.unitCost, p_note: payload.note || null, p_user_name: payload.userName,
     p_payment_method: payload.paymentMethod || "efectivo",
+    p_client_date: clientDate, p_client_time: clientTime,
   });
   if (error) throw error;
 }
@@ -94,18 +97,21 @@ export function subscribeToSupplierReturns(companyId, onData) {
 }
 
 export async function recordSupplierReturn(companyId, payload) {
+  const { clientDate } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("record_supplier_return", {
     p_supplier_id: payload.supplierId || null, p_supplier_name: payload.supplierName,
     p_variant_sku: payload.variantSku, p_garment_id: payload.garmentId, p_garment_name: payload.garmentName,
     p_talla: payload.talla, p_color: payload.color,
     p_location_id: payload.locationId, p_location_name: payload.locationName,
     p_qty: payload.qty, p_unit_price: payload.unitPrice, p_note: payload.note || null, p_user_name: payload.userName,
+    p_client_date: clientDate,
   });
   if (error) throw error;
 }
 
 export async function confirmSupplierReturn(companyId, returnId) {
-  const { error } = await supabase.rpc("confirm_supplier_return", { p_return_id: returnId });
+  const { clientTime } = getLocalDateTimeParams();
+  const { error } = await supabase.rpc("confirm_supplier_return", { p_return_id: returnId, p_client_time: clientTime });
   if (error) throw error;
 }
 
@@ -152,22 +158,26 @@ export function subscribeToPurchaseBatches(companyId, onData) {
 }
 
 export async function recordPurchaseBatch(companyId, payload) {
+  const { clientDate, clientTime } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("record_purchase_batch", {
     p_supplier_id: payload.supplierId || null, p_supplier_name: payload.supplierName,
     p_description: payload.description, p_qty: payload.qty, p_unit_cost: payload.unitCost,
     p_payment_method: payload.paymentMethod || "efectivo", p_note: payload.note || null, p_user_name: payload.userName,
+    p_client_date: clientDate, p_client_time: clientTime,
   });
   if (error) throw error;
 }
 
 /** destination: 'almacen' | 'venta' */
 export async function classifyBatchUnits(companyId, payload) {
+  const { clientTime } = getLocalDateTimeParams();
   const { error } = await supabase.rpc("classify_batch_units", {
     p_batch_id: payload.batchId, p_variant_sku: payload.variantSku, p_garment_id: payload.garmentId,
     p_garment_name: payload.garmentName, p_talla: payload.talla, p_color: payload.color, p_qty: payload.qty,
     p_destination: payload.destination,
     p_location_id: payload.locationId || null, p_location_name: payload.locationName || null,
     p_user_name: payload.userName,
+    p_client_time: clientTime,
   });
   if (error) throw error;
 }

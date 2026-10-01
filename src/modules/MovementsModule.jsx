@@ -66,7 +66,7 @@ const MovementsModule = ({ companyId, userName, canPurchase, canSell, canViewFin
 
   // ── SALE / POS ─────────────────────────────────────────────────────────────
   const [sSearch,      setSSearch]      = useState("");
-  const [cart,         setCart]         = useState([]);
+  const [cartRaw,      setCart]         = useState([]); // lo que el cajero agregó; `cart` (abajo) es la vista sincronizada
   const [sSaving,      setSSaving]      = useState(false);
   const [sSuccess,     setSSuccess]     = useState(false);
   const [clientName,   setClientName]   = useState("");
@@ -75,6 +75,24 @@ const MovementsModule = ({ companyId, userName, canPurchase, canSell, canViewFin
   const [saleError,    setSaleError]    = useState("");
   const [showScanner,  setShowScanner]  = useState(false);
   const [scanFeedback, setScanFeedback] = useState(""); // mensaje tras escanear
+
+  // Corrección tomada de Invenxio: el carrito guardaba una "foto" de cada ítem al
+  // agregarlo (precio, nombre, stock). Si otro empleado cambiaba el precio o el
+  // stock MIENTRAS el ítem seguía en el carrito, se mostraba un total distinto
+  // al que finalmente se registra (el cobro real siempre lo recalcula
+  // record_garment_sale en el servidor — no había riesgo de cobro, solo confusión
+  // para el cajero). Aquí `cart` se DERIVA de cartRaw + `sellable` (que llega en
+  // vivo por Realtime), en vez de sincronizarlo con un efecto: siempre está al día
+  // y sin renders extra. Si la variante se agotó o se borró, se ajusta la
+  // cantidad o desaparece del carrito.
+  const cart = useMemo(() => cartRaw
+    .map(item => {
+      const live = sellable.find(s => s.id === item.id);
+      if (!live) return null;                                   // agotada o eliminada
+      const liveStock = Number(live.stock) || 0;
+      return { ...item, price: live.price, name: live.name, stock: liveStock, qty: Math.min(item.qty, liveStock) };
+    })
+    .filter(item => item && item.qty > 0), [cartRaw, sellable]);
 
   const recentItems = useMemo(() => sellable.slice(0, 6), [sellable]);
   const q = sSearch.toLowerCase();

@@ -85,16 +85,17 @@ function BarcodeDisplay({ value, height = 80, showDownload = false, productName 
 // Si BarcodeDetector nativo está disponible → detección automática.
 // Si no → cámara visible + entrada manual (el usuario apunta y escribe el código).
 function BarcodeScanner({ onDetected, onClose }) {
-  const videoRef  = useRef(null);
-  const readerRef = useRef(null);
-  const doneRef   = useRef(false);
+  const videoRef    = useRef(null);
+  const controlsRef = useRef(null);   // objeto que devuelve decodeFromConstraints — tiene .stop()
+  const cancelledRef = useRef(false); // el modal se cerró mientras la cámara todavía arrancaba
+  const doneRef     = useRef(false);
 
   const [camStatus, setCamStatus] = useState("starting");
   const [manual,    setManual]    = useState("");
 
   useEffect(() => {
     const reader = new BrowserMultiFormatReader();
-    readerRef.current = reader;
+    cancelledRef.current = false;
 
     async function start() {
       try {
@@ -102,44 +103,68 @@ function BarcodeScanner({ onDetected, onClose }) {
           videoRef.current.onplay = () => setCamStatus("active");
         }
 
-        await reader.decodeFromConstraints(
+        const controls = await reader.decodeFromConstraints(
           {
             video: {
               facingMode: { ideal: "environment" },
-              width:  { ideal: 1280 },
-              height: { ideal: 720 },
+              width:  { ideal: 1920 },
+              height: { ideal: 1080 },
+              // Enfoque continuo: Chrome/Android lo respeta si el hardware lo
+              // soporta; en el resto se ignora. Ayuda con códigos pequeños.
+              focusMode: { ideal: "continuous" },
             },
           },
           videoRef.current,
-          (result, err) => {
+          (result) => {
             if (doneRef.current) return;
             if (result) {
               doneRef.current = true;
-              cleanup();
+              controls.stop();
               onDetected(result.getText());
             }
             // err es normal cuando no hay código en el frame — ignorar
           }
         );
+
+        // Si el usuario cerró el modal mientras la cámara arrancaba, hay que
+        // apagarla apenas resuelve — si no, la luz de la cámara queda prendida.
+        if (cancelledRef.current) {
+          controls.stop();
+          return;
+        }
+        controlsRef.current = controls;
+
+        // Refuerzo de enfoque continuo directo sobre el track de video.
+        try {
+          const track = videoRef.current?.srcObject?.getVideoTracks?.()[0];
+          const caps  = track?.getCapabilities?.();
+          if (track && caps?.focusMode?.includes("continuous")) {
+            await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+          }
+        } catch (_) {
+          // No soportado en este dispositivo/navegador — no es un error real.
+        }
       } catch (err) {
         console.error("Scanner error:", err);
         setCamStatus("error");
       }
     }
 
-    function cleanup() {
-      try { readerRef.current?.reset(); } catch (_) {}
-    }
-
     start();
-    return cleanup;
+    return () => {
+      cancelledRef.current = true;
+      // Corrección de Invenxio: BrowserMultiFormatReader NO tiene reset() en
+      // @zxing/browser (tiraba un TypeError silenciado y la cámara nunca se
+      // apagaba). Lo correcto es controls.stop().
+      try { controlsRef.current?.stop(); } catch (_) { /* ya detenida */ }
+    };
   }, []); // eslint-disable-line
 
   const submitManual = () => {
     const code = manual.trim();
     if (!code) return;
     doneRef.current = true;
-    try { readerRef.current?.reset(); } catch (_) {}
+    try { controlsRef.current?.stop(); } catch (_) { /* ya detenida */ }
     onDetected(code);
   };
 

@@ -51,6 +51,7 @@ export default async function handler(req, res) {
     const { error: updErr } = await admin.from("subscriptions").update({
       status: "active", plan: "cortesia",
       paid_until: paidUntil.toISOString(),
+      granted_manually_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("company_id", companyId);
     if (updErr) throw updErr;

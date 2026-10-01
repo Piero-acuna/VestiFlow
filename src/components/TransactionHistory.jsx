@@ -60,8 +60,12 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     const items = [];
 
     rawTransactions.forEach(t => {
-      if (t.type === "venta"  && !canSell) return;
-      if (t.type === "compra" && !canPurchase) return;
+      // Corrección de Invenxio: registrar_ventas/registrar_compras controlan quién
+      // REGISTRA; no deben decidir si esos movimientos entran en los totales de
+      // alguien con ver_metricas_financieras (rol "solo reportes"), que veía
+      // Ingresos/Egresos/Margen en cero aunque hubiera datos.
+      if (t.type === "venta"  && !(canSell     || canViewFinance)) return;
+      if (t.type === "compra" && !(canPurchase || canViewFinance)) return;
       items.push({
         id: `tx-${t.id}`,
         source: t.type === "compra" && t.target === "almacen" ? "Proveedores" : "Inventario",
@@ -76,7 +80,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       });
     });
 
-    if (canPurchase || canSell) {
+    if (canPurchase || canSell || canViewFinance) {
       supplierSales.forEach(s => {
         items.push({
           id: `ss-${s.id}`,
@@ -119,7 +123,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       const tb = b.raw?.createdAt?.toDate ? b.raw.createdAt.toDate().getTime() : new Date(b.date || "1970-01-01").getTime();
       return tb - ta;
     });
-  }, [rawTransactions, warehouseMovements, supplierSales, canPurchase, canSell]);
+  }, [rawTransactions, warehouseMovements, supplierSales, canPurchase, canSell, canViewFinance]);
 
   // ── Datos para el gráfico de rentabilidad: por día, semana o mes ─────────
   // Se arma a partir de `unifiedHistory` (no solo de la colección
@@ -301,6 +305,10 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         invoiceNumber,
         note:        t.note || "",
         currencySymbol,
+        // Mejoras de Invenxio: una venta a proveedor ya no sale como "COMPROBANTE DE
+        // COMPRA", y la reimpresión lleva la fecha real de la operación.
+        operationType: isVenta || isVentaProveedor ? "venta" : "compra",
+        date:          /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") ? t.date : undefined,
       });
     } catch (err) {
       console.error("Error al generar comprobante:", err);

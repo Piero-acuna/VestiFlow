@@ -24,8 +24,7 @@
 // → eventos "Pagos".
 // ─────────────────────────────────────────────────────────────────────────────
 import { getSupabaseAdmin } from "./_lib/supabaseAdmin.js";
-
-const PLAN_DAYS = 30;
+import { nextPaidUntil } from "./_lib/subscription.js";
 
 export default async function handler(req, res) {
   // Mercado Pago también manda pings GET al configurar el webhook —
@@ -71,24 +70,42 @@ export default async function handler(req, res) {
     const admin = getSupabaseAdmin();
     const chargeId = String(payment.id);
 
-    // 2. Idempotencia: si este pago ya fue aplicado antes, no sumar otros
-    //    30 días de más por un reintento de la notificación.
-    const { data: existing, error: readErr } = await admin
-      .from("subscriptions").select("last_charge_id").eq("company_id", companyId).maybeSingle();
-    if (readErr) throw readErr;
-    if (existing?.last_charge_id === chargeId) {
-      return res.status(200).json({ ok: true, note: "Ya procesado." });
+    // 2. Validar que el pago corresponde a lo que cobramos (monto y moneda).
+    //    Debe coincidir con PLAN_AMOUNT_USD de mercadopago-preference.js.
+    const EXPECTED_USD = 14.99;
+    if (payment.currency_id !== "USD" || Number(payment.transaction_amount) < EXPECTED_USD) {
+      console.error("mercadopago-webhook: monto/moneda inesperados", paymentId, payment.currency_id, payment.transaction_amount);
+      return res.status(200).json({ ok: false });
     }
 
     // 3. Pago confirmado y nuevo → recién ACÁ se marca la empresa como pagada.
-    const paidUntil = new Date(Date.now() + PLAN_DAYS * 24 * 60 * 60 * 1000);
-    const { error: subErr } = await admin.from("subscriptions").update({
+    //    Idempotencia ATÓMICA: el UPDATE solo aplica si last_charge_id es
+    //    distinto de este pago — dos notificaciones simultáneas del mismo
+    //    pago no pueden sumar dos veces (antes era leer-y-luego-escribir).
+    const { data: existing, error: readErr } = await admin
+      .from("subscriptions").select("status, paid_until").eq("company_id", companyId).maybeSingle();
+    if (readErr) throw readErr;
+    if (!existing) {
+      console.error("mercadopago-webhook: la empresa no tiene fila de suscripción", companyId);
+      return res.status(200).json({ ok: false });
+    }
+
+    const paidUntil = nextPaidUntil(existing);
+    const { data: updated, error: subErr } = await admin.from("subscriptions").update({
       status: "active", plan: "monthly",
       paid_until: paidUntil.toISOString(),
+      last_payment_at: new Date().toISOString(),
       last_charge_id: chargeId,
+      payment_gateway: "mercadopago",
+      currency_code: "USD",
       updated_at: new Date().toISOString(),
-    }).eq("company_id", companyId);
+    }).eq("company_id", companyId)
+      .or(`last_charge_id.is.null,last_charge_id.neq.${chargeId}`)
+      .select("company_id");
     if (subErr) throw subErr;
+    if (!updated?.length) {
+      return res.status(200).json({ ok: true, note: "Ya procesado." });
+    }
 
     return res.status(200).json({ ok: true });
   } catch (err) {

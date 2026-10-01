@@ -201,6 +201,9 @@ export default function InventoryApp() {
                 subscriptionStatus={subscription?.status}
                 trialDaysLeft={trialDaysLeft}
                 paidUntil={paidUntil}
+                isBlocked={isBlocked}
+                companyId={companyId}
+                getIdToken={getIdToken}
               />
             </div>
 

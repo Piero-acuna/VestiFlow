@@ -11,11 +11,12 @@ import {
   LayoutPanelLeft, X, UserPlus, Users, Mail, Lock, User as UserIcon,
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle,
   Power, PowerOff, ChevronDown, Settings2, Save, Receipt, Building2,
-  Package, BarChart2, Warehouse, Truck, Sliders, Zap, Globe,
+  Package, BarChart2, Warehouse, Truck, Sliders, Zap, Globe, CreditCard, CheckCircle2,
 } from "lucide-react";
 import { PERMISSION_GROUPS, defaultPermissions, getEffectivePermissions } from "../config/permissions";
 import { COUNTRIES, getCountryConfig } from "../config/countryConfig";
 import { logAndGetErrorMessage } from "../utils/errors";
+import PaywallScreen from "./PaywallScreen";
 
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
 const GROUP_ICONS = {
@@ -151,6 +152,7 @@ export default function RolePanel({
   billing, onSaveBilling,
   companyCurrency, onChangeCountry,
   subscriptionStatus, trialDaysLeft, paidUntil,
+  isBlocked, companyId, getIdToken,
 }) {
   const [open,     setOpen]     = useState(false);
   const [tab,      setTab]      = useState("perfil"); // "perfil" | "equipo"
@@ -206,7 +208,8 @@ export default function RolePanel({
 
           <div className="p-4 max-h-[min(32rem,70vh)] overflow-y-auto">
             {tab === "perfil" && <PerfilTab userProfile={userProfile} companyName={companyName} companyCurrency={companyCurrency} onChangeCountry={onChangeCountry}
-              subscriptionStatus={subscriptionStatus} trialDaysLeft={trialDaysLeft} paidUntil={paidUntil} />}
+              subscriptionStatus={subscriptionStatus} trialDaysLeft={trialDaysLeft} paidUntil={paidUntil}
+              isBlocked={isBlocked} companyId={companyId} getIdToken={getIdToken} />}
             {tab === "equipo" && canManage && (
               <EquipoTab
                 employees={employees}
@@ -230,7 +233,7 @@ export default function RolePanel({
 }
 
 // ── Pestaña: Mis Datos ────────────────────────────────────────────────────────
-function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry, subscriptionStatus, trialDaysLeft, paidUntil }) {
+function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry, subscriptionStatus, trialDaysLeft, paidUntil, isBlocked, companyId, getIdToken }) {
   if (!userProfile) return null;
   const isOwner = userProfile.role === "owner";
   const perms = getEffectivePermissions(userProfile);
@@ -265,6 +268,14 @@ function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry,
       )}
 
       {isOwner && (
+        <SubscriptionSection
+          subscriptionStatus={subscriptionStatus} paidUntil={paidUntil} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
+          companyId={companyId} companyName={companyName} getIdToken={getIdToken}
+          paymentGateway={companyCurrency?.paymentGateway}
+        />
+      )}
+
+      {isOwner && (
         <CurrencySection companyCurrency={companyCurrency} onChangeCountry={onChangeCountry} />
       )}
 
@@ -282,6 +293,78 @@ function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry,
               ))}
             </div>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Sección: Suscripción (pagar / renovar / estado — solo Dueño) ────────────
+// A diferencia del bloqueo total de PaywallScreen.jsx (que solo aparece
+// cuando ya venció), esto vive siempre visible en "Mis Datos": el Dueño ve de
+// un vistazo si está al día y puede pagar por adelantado sin esperar a
+// quedarse bloqueado. Reutiliza PaywallScreen en modo `embedded` para no
+// duplicar la lógica de cobro con Culqi / Mercado Pago. (Mejora de Invenxio.)
+function SubscriptionSection({ subscriptionStatus, paidUntil, isBlocked, trialDaysLeft, companyId, companyName, getIdToken, paymentGateway }) {
+  const [showPay, setShowPay] = useState(false);
+
+  const paidUntilDate = paidUntil ? new Date(paidUntil) : null;
+  const isPaidActive = subscriptionStatus === "active" && paidUntilDate && paidUntilDate.getTime() > new Date().getTime();
+
+  let statusLabel, tone;
+  if (isBlocked) {
+    tone = "red";
+    statusLabel = "Vencida — renueva para seguir usando VestiFlow";
+  } else if (isPaidActive) {
+    tone = "emerald";
+    statusLabel = `Pagado hasta el ${paidUntilDate.toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric" })}`;
+  } else if (subscriptionStatus === "trial" && trialDaysLeft != null) {
+    tone = "amber";
+    statusLabel = `Prueba gratis — quedan ${trialDaysLeft} día${trialDaysLeft === 1 ? "" : "s"}`;
+  } else {
+    tone = "slate";
+    statusLabel = "Sin información de suscripción todavía";
+  }
+
+  const TONE_CLASSES = {
+    emerald: "bg-emerald-500/10 border-emerald-500/30 text-emerald-400",
+    amber:   "bg-amber-500/10 border-amber-500/30 text-amber-400",
+    red:     "bg-red-500/10 border-red-500/30 text-red-400",
+    slate:   "bg-slate-800/60 border-slate-700 text-slate-400",
+  };
+
+  return (
+    <div className="pt-3 border-t border-slate-800">
+      <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+        <CreditCard size={11} /> Suscripción
+      </p>
+
+      <div className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium mb-2 ${TONE_CLASSES[tone]}`}>
+        {tone === "emerald" && <CheckCircle2 size={13} className="flex-shrink-0" />}
+        {tone === "red" && <AlertCircle size={13} className="flex-shrink-0" />}
+        <span className="min-w-0 break-words">{statusLabel}</span>
+      </div>
+
+      {!showPay ? (
+        <button
+          onClick={() => setShowPay(true)}
+          className={`w-full text-xs font-semibold px-3 py-2 rounded-lg transition-colors ${
+            isPaidActive
+              ? "bg-transparent border border-slate-700 text-slate-400 hover:border-amber-500/50 hover:text-amber-400"
+              : "bg-amber-500 hover:bg-amber-400 text-slate-900"
+          }`}
+        >
+          {isBlocked ? "Renovar ahora" : isPaidActive ? "Pagar por adelantado" : "Pagar ahora"}
+        </button>
+      ) : (
+        <div className="p-3 bg-slate-800/50 border border-slate-700/60 rounded-lg">
+          <PaywallScreen
+            embedded isOwner
+            companyId={companyId}
+            companyName={companyName}
+            getIdToken={getIdToken}
+            paymentGateway={paymentGateway}
+          />
         </div>
       )}
     </div>
@@ -442,11 +525,17 @@ function BillingTab({ billing, onSave }) {
   const [saving,  setSaving]  = useState(false);
   const [saved,   setSaved]   = useState(false);
   const [error,   setError]   = useState("");
+  // Corrección tomada de Invenxio: antes el guard era solo `if (!saving)`, así
+  // que si `billing` se refrescaba desde afuera (Realtime, mismo contenido pero
+  // un objeto nuevo) mientras el Dueño escribía SIN haber guardado todavía, el
+  // formulario se pisaba y perdía lo tecleado. `dirty` marca "hay cambios sin
+  // guardar" desde el primer tecleo hasta que se guarda con éxito.
+  const [dirty,   setDirty]   = useState(false);
 
-  // Si llegan datos nuevos desde Firestore (o se cargan por primera vez),
-  // refrescamos el formulario solo si el usuario no tiene cambios sin guardar.
+  // Si llegan datos nuevos (o se cargan por primera vez), refrescamos el
+  // formulario solo si el usuario no tiene cambios sin guardar.
   useEffect(() => {
-    if (!saving) {
+    if (!dirty) {
       setForm({
         razonSocial: billing?.razonSocial || "",
         ruc:         billing?.ruc         || "",
@@ -462,6 +551,7 @@ function BillingTab({ billing, onSave }) {
   function set(key, value) {
     setForm(f => ({ ...f, [key]: value }));
     setSaved(false);
+    setDirty(true);
   }
 
   async function handleSave() {
@@ -474,6 +564,7 @@ function BillingTab({ billing, onSave }) {
     try {
       await onSave(form);
       setSaved(true);
+      setDirty(false);
       setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       setError(logAndGetErrorMessage(err, "Error al guardar datos de facturación:", "No se pudo guardar."));

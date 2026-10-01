@@ -10,7 +10,9 @@ import {
   Loader2, Receipt, TrendingUp, Clock, FileSpreadsheet,
 } from "lucide-react";
 import { StatusBadge, Spinner } from "../shared/StatusUI";
+import { useRef } from "react";
 import { useAuth } from "../../contexts/AuthContext";
+import { useDropdownPlacement } from "../../hooks/useDropdownPlacement";
 import { formatMoney } from "../../utils/currency";
 
 export default function SupplierSaleTab({
@@ -20,6 +22,9 @@ export default function SupplierSaleTab({
   supplierSales, loadingSS, totalSales, pendingCnt, deliveredCnt, cancelledCnt,
   invoiceMsgSupplier, onMarkDelivered, onCancelSale, onExport,
 }) {
+  // Desplegable que se abre hacia arriba / limita su alto si no cabe debajo del campo (Invenxio).
+  const productAnchorRef = useRef(null);
+  const productDropdown = useDropdownPlacement(productAnchorRef, ssFiltered.length > 0 && !ssForm.product);
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   return (
@@ -59,7 +64,7 @@ export default function SupplierSaleTab({
             </div>
             <div>
               <label className="text-xs text-slate-400 uppercase tracking-wider mb-1.5 block">Producto de almacén *</label>
-              <div className="relative">
+              <div className="relative" ref={productAnchorRef}>
                 <input value={ssForm.productSearch} onChange={e => setSsForm(p => ({ ...p, productSearch: e.target.value, product: null }))} placeholder="Buscar…"
                   className="w-full px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
                 {ssForm.product && (
@@ -73,7 +78,10 @@ export default function SupplierSaleTab({
                   <p className="text-[11px] text-slate-500 mt-1">{ssForm.product.description}</p>
                 )}
                 {ssFiltered.length > 0 && !ssForm.product && (
-                  <div className="absolute z-20 w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl overflow-hidden">
+                  <div
+                    className={`absolute z-20 w-full bg-slate-800 border border-slate-700 rounded-xl shadow-2xl overflow-y-auto ${productDropdown.openUp ? "bottom-full mb-1" : "mt-1"}`}
+                    style={{ maxHeight: productDropdown.maxHeight }}
+                  >
                     {ssFiltered.slice(0, 5).map(p => {
                       const totalStock = (stockByProduct[p.id] || []).reduce((s, i) => s + (i.qty || 0), 0);
                       return (

@@ -8,7 +8,8 @@
 //                                       Supabase no soporta popup como sí hacía Firebase)
 //   register(email,password,name,companyName,country)
 //   registerEmployee(email,password,name,permissions) — vía /api/invite-employee
-//   joinCompany(email,password,name,targetCompanyId)
+//   joinCompany(email,password,name,targetCompanyId) — queda PENDIENTE hasta que
+//                                       el Dueño apruebe (active = false)
 //   logout() / resetPassword(email) / getIdToken()
 //
 // La creación del perfil (y de la empresa, si corresponde) ya NO ocurre acá:
@@ -17,10 +18,11 @@
 // condición de carrera que existía con Firestore (loadProfile ya no
 // necesita reintentar "por si el perfil todavía no se escribió").
 // ─────────────────────────────────────────────────────────────────────────────
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { defaultPermissions } from "../config/permissions";
 import { getCountryConfig, LEGACY_DEFAULT_CONFIG } from "../config/countryConfig";
+import { parseJsonResponse } from "../utils/errors";
 
 const AuthContext = createContext(null);
 
@@ -53,7 +55,10 @@ export function AuthProvider({ children }) {
       }
 
       if (profile.active === false) {
-        setAuthError("Tu cuenta fue desactivada. Contacta al dueño de la empresa.");
+        // Puede ser una cuenta desactivada por el Dueño o una solicitud de
+        // "unirse a una empresa" que todavía no fue aprobada (el trigger
+        // handle_new_user() crea esos perfiles con active = false).
+        setAuthError("Tu cuenta está desactivada o pendiente de aprobación. Contacta al dueño de la empresa para que te active.");
         await supabase.auth.signOut();
         return;
       }
@@ -162,7 +167,9 @@ export function AuthProvider({ children }) {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
         body: JSON.stringify({ email, password, name, permissions }),
       });
-      const result = await res.json().catch(() => ({}));
+      // parseJsonResponse (de Invenxio): si Vercel devuelve su página de error
+      // en texto plano, muestra un mensaje claro en vez de "Unexpected token".
+      const result = await parseJsonResponse(res);
       if (!res.ok) throw new Error(result?.error || "No se pudo registrar al empleado.");
       return result.userId;
     } catch (err) {
@@ -173,11 +180,17 @@ export function AuthProvider({ children }) {
 
   async function joinCompany(email, password, name, targetCompanyId) {
     setAuthError("");
-    const { error } = await supabase.auth.signUp({
+    // Solo se manda el ID de la empresa a la que se quiere unir — NUNCA rol ni
+    // permisos (user_metadata lo controla el cliente). El trigger crea un perfil
+    // PENDIENTE (active = false, permisos por defecto) que el Dueño debe aprobar.
+    const { data, error } = await supabase.auth.signUp({
       email, password,
-      options: { data: { company_id: targetCompanyId, name, role: "empleado", permissions: defaultPermissions() } },
+      options: { data: { name, join_company_id: targetCompanyId } },
     });
     if (error) { setAuthError(friendlyError(error)); throw error; }
+    if (data?.user) {
+      setAuthError("Solicitud enviada. El Dueño de la empresa debe activar tu cuenta antes de que puedas entrar.");
+    }
   }
 
   async function logout() { await supabase.auth.signOut(); }
@@ -194,9 +207,23 @@ export function AuthProvider({ children }) {
     return session?.access_token || null;
   }
 
-  function friendlyError(error) {
-    const msg = error?.message || "";
-    const map = {
+  // Igual que en Invenxio: se traduce primero por `code` de Supabase Auth (estable
+  // entre versiones) y solo después por texto del mensaje (respaldo).
+  const friendlyError = useCallback((error) => {
+    const code = error?.code || "";
+    const msg  = error?.message || "";
+    const byCode = {
+      invalid_credentials:     "Correo o contraseña incorrectos.",
+      user_already_exists:     "Ese correo ya está registrado.",
+      weak_password:           "La contraseña debe tener al menos 6 caracteres.",
+      email_not_confirmed:     "Confirma tu correo antes de iniciar sesión (revisa tu bandeja de entrada).",
+      over_request_rate_limit: "Demasiados intentos. Espera unos segundos e inténtalo de nuevo.",
+      over_email_send_rate_limit: "Demasiados correos enviados. Espera unos minutos.",
+      validation_failed:       "Correo electrónico inválido.",
+    };
+    if (byCode[code]) return byCode[code];
+
+    const byText = {
       "Invalid login credentials":        "Correo o contraseña incorrectos.",
       "User already registered":          "Ese correo ya está registrado.",
       "Password should be at least 6 characters": "La contraseña debe tener al menos 6 caracteres.",
@@ -204,10 +231,13 @@ export function AuthProvider({ children }) {
       "Email not confirmed":              "Confirma tu correo antes de iniciar sesión (revisa tu bandeja de entrada).",
       "For security purposes":            "Espera unos segundos antes de intentar de nuevo.",
       "Network request failed":           "Error de red. Verifica tu conexión.",
+      "Failed to fetch":                  "Error de red. Verifica tu conexión.",
     };
-    for (const key in map) if (msg.includes(key)) return map[key];
-    return msg || "Ocurrió un error. Inténtalo de nuevo.";
-  }
+    for (const key in byText) if (msg.includes(key)) return byText[key];
+    // Los errores lanzados por el trigger handle_new_user() ya vienen en español.
+    if (/empresa no existe|ID de empresa/i.test(msg)) return msg;
+    return "Ocurrió un error. Inténtalo de nuevo.";
+  }, []);
 
   return (
     <AuthContext.Provider value={{
@@ -221,6 +251,8 @@ export function AuthProvider({ children }) {
   );
 }
 
+// useAuth vive junto a AuthProvider a propósito (patrón estándar Context + hook).
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth debe usarse dentro de <AuthProvider>");

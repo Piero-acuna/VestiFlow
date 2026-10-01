@@ -55,7 +55,7 @@ export default async function handler(req, res) {
         external_reference: companyId,
         back_urls: { success: backUrl, failure: backUrl, pending: backUrl },
         auto_return: "approved",
-        notification_url: `${req.headers.origin || ""}/api/mercadopago-webhook`,
+        notification_url: `${process.env.APP_URL || req.headers.origin || ""}/api/mercadopago-webhook`, // APP_URL fija (https://tu-dominio) es lo recomendado: el header Origin lo controla el cliente
         metadata: { companyId },
       }),
     });
