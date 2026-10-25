@@ -15,8 +15,6 @@
 // Requiere el paquete "jspdf". Si no está instalado, correr:
 //   npm install jspdf
 // ─────────────────────────────────────────────────────────────────────────────
-import jsPDF from "jspdf";
-import { getPaymentMethodDisplay } from "./paymentMethod";
 
 // ── Paleta (coherente con la UI: acentos emerald sobre base slate) ──
 const COLOR = {
@@ -43,7 +41,7 @@ function setText(pdf, c) { pdf.setTextColor(c[0], c[1], c[2]); }
  * @param {Object} params
  * @param {Object} params.billing        Datos del Dueño: { razonSocial, ruc, direccion, telefono, email, serie }
  * @param {"VENTA"|"PROVEEDOR"} params.docType  Tipo de comprobante (heredado — usar operationType para distinguir compra/venta con proveedores)
- * @param {"compra"|"venta"} [params.operationType]  Compra o venta — necesario junto a un Proveedor, donde docType="PROVEEDOR" no basta para saber cuál de las dos es
+ * @param {"compra"|"venta"} [params.operationType]  Si la operación es una compra o una venta — necesario junto a un Proveedor, donde docType="PROVEEDOR" no alcanza para saber cuál de las dos es
  * @param {string} [params.date]         Fecha real de la operación ("YYYY-MM-DD") — para reimpresiones; si no se pasa, usa hoy
  * @param {string} params.partyLabel     "Cliente" | "Proveedor"
  * @param {string} params.partyName      Nombre del cliente o proveedor
@@ -54,19 +52,24 @@ function setText(pdf, c) { pdf.setTextColor(c[0], c[1], c[2]); }
  * @param {string} [params.currencySymbol] Símbolo de moneda ("S/" o "$") — según el país de la empresa
  * @returns {boolean} true si se generó y descargó correctamente
  */
-export function generateInvoicePDF({
+export async function generateInvoicePDF({
   billing, docType = "VENTA", partyLabel = "Cliente", partyName = "",
-  items = [], total = 0, invoiceNumber, note = "", currencySymbol = "S/", paymentMethod,
-  // Mejoras de Invenxio: operationType reemplaza la ambigüedad de docType==="PROVEEDOR"
-  // (servía tanto para una COMPRA a un proveedor como para una VENTA a uno, y esta
-  // última imprimía "COMPROBANTE DE COMPRA"); date permite reimprimir con la fecha
-  // real de la operación en vez de la de hoy.
+  items = [], total = 0, invoiceNumber, note = "", currencySymbol = "S/",
+  paymentMethod,
+  // `operationType`: "compra" | "venta" — reemplaza a la ambigüedad de
+  // docType==="PROVEEDOR" (que antes se usaba tanto para una COMPRA a un
+  // proveedor como para una VENTA a un proveedor, imprimiendo "COMPROBANTE
+  // DE COMPRA" incorrectamente en este último caso). Si no se pasa, se
+  // deriva de docType para no romper llamadas antiguas.
   operationType,
+  // Fecha real de la operación (para reimpresiones de un comprobante de
+  // días atrás, ej. desde el Historial) — si no se pasa, se usa la fecha
+  // de hoy (emisión en el momento).
   date,
 }) {
+  const { default: jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const pageW = 210;
-  const pageH = 297;
   const marginX = 18;
   const contentW = pageW - marginX * 2; // 174
   const rightX = marginX + contentW;    // 192
@@ -154,6 +157,19 @@ export function generateInvoicePDF({
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(10.5);
   pdf.text(partyName || "—", marginX + 4, y + 11);
+  // Método de pago: solo aplica a ventas (nunca a compras a proveedor, que
+  // no tienen este concepto) — se muestra alineado a la derecha, dentro de
+  // la misma caja que Cliente, para no ocupar espacio vertical extra.
+  if (!isCompra && paymentMethod) {
+    setText(pdf, COLOR.sub);
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(7.5);
+    pdf.text("MÉTODO DE PAGO", rightX - 4, y + 5.5, { align: "right" });
+    setText(pdf, COLOR.ink);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(10.5);
+    pdf.text(paymentMethod, rightX - 4, y + 11, { align: "right" });
+  }
   y += partyBoxH + 9;
 
   // ── Tabla de ítems ──
@@ -209,20 +225,10 @@ export function generateInvoicePDF({
   pdf.line(marginX, y, rightX, y);
   y += 8;
 
-  // ── Total destacado (+ forma de pago, si se indicó) ──
+  // ── Total destacado ──
   const totalBoxW = 68, totalBoxH = 13;
   const totalBoxX = rightX - totalBoxW;
   if (y + totalBoxH > 272) { addLegalFooter(); pdf.addPage(); paintHeaderBand(); y = 20; }
-  if (paymentMethod) {
-    setText(pdf, COLOR.sub);
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(7.5);
-    pdf.text("FORMA DE PAGO", marginX, y + 5);
-    setText(pdf, COLOR.ink);
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(9.5);
-    pdf.text(getPaymentMethodDisplay(paymentMethod)?.label || "Efectivo", marginX, y + 10.5);
-  }
   setFill(pdf, COLOR.ink);
   pdf.roundedRect(totalBoxX, y, totalBoxW, totalBoxH, 1.5, 1.5, "F");
   setText(pdf, COLOR.white);
@@ -263,16 +269,19 @@ export function generateInvoicePDF({
     pdf.text(`Página ${p} de ${pageCount}`, rightX, 285, { align: "right" });
   }
 
-  // Nombre del archivo: tipo + fecha de la operación + serie-correlativo (único),
-  // más el nombre del proveedor cuando aplica.
-  const fileDate = date || opDate.toISOString().slice(0, 10);
+  // Nombre del archivo: fecha de la operación + si es compra o venta + el
+  // nombre del proveedor cuando aplica (una venta a un cliente final no
+  // lleva nombre, porque "Cliente varios" no identifica a nadie en
+  // particular y ensuciaría el nombre del archivo).
+  const fileDate = date || opDate.toISOString().slice(0, 10); // YYYY-MM-DD
+  const opWord = isCompra ? "Compra" : "Venta";
   const partySlug = partyLabel === "Proveedor" && partyName
     ? "_" + partyName
-        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // quita tildes
         .replace(/[^a-zA-Z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 40)
     : "";
-  pdf.save(`${isCompra ? "Compra" : "Venta"}_${fileDate}${partySlug}_${serie}-${correlativo}.pdf`);
+  pdf.save(`${opWord}_${fileDate}${partySlug}.pdf`);
   return true;
 }

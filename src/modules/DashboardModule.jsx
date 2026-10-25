@@ -2,11 +2,9 @@
 // src/modules/DashboardModule.jsx
 // Módulo 0 — Inicio: resumen de un vistazo de los 4 módulos (Inventario,
 // Movimientos, Almacén, Proveedores). No tiene datos propios: solo agrega y
-// muestra en un solo lugar lo que ya vive en cada módulo.
-//
-// Inventario, Movimientos y Almacén ahora leen del mismo store mock (ver
-// conversación — Supabase, no Firebase, cuando se conecte el backend).
-// Proveedores sigue en Firestore porque ese módulo todavía no se migró.
+// muestra en un solo lugar lo que ya vive en cada módulo, para que el Dueño
+// (o un empleado con varios permisos) no tenga que entrar a cada pestaña por
+// separado para saber "¿cómo está el negocio hoy?".
 //
 // Cada sección respeta los MISMOS permisos que su módulo original — un
 // empleado que no puede ver Almacén tampoco ve la sección de Almacén aquí,
@@ -16,104 +14,125 @@ import { useMemo } from "react";
 import {
   LayoutDashboard, Package, Warehouse, Truck, BarChart2, AlertTriangle,
   CheckCircle2, TrendingUp, TrendingDown, Clock, ArrowRight, Wallet,
-  Boxes, ShoppingCart, PackageX, Loader2, Trophy, ArrowDownCircle,
+  Boxes, Users, ShoppingCart, PackageX, Loader2, Trophy, ArrowDownCircle,
 } from "lucide-react";
-import { useSupabaseList } from "../hooks/useSupabaseList";
-import { subscribeToSuppliers, subscribeToSupplierReturns } from "../services/supabase/suppliersStore";
-import { useGarments } from "../hooks/useGarments";
-import { useTransactions } from "../hooks/useTransactions";
-import { useWarehouseData } from "../hooks/useWarehouseData";
+import { useDashboardTransactionsSummary } from "../hooks/useDashboardSummary";
 import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
-import { sumTotals } from "../utils/finance";
-import { totalStock } from "../utils/variants";
+import { calcInventoryValue } from "../utils/finance";
 
-const todayStr = () => new Date().toISOString().split("T")[0];
-
-export default function DashboardModule({ companyId, userName, companyName, perms, onNavigate }) {
+export default function DashboardModule({
+  companyId, userName, companyName, perms, onNavigate,
+  products, loadingProducts: loadingProd, suppliers, loadingSuppliers: loadingSup,
+  supplierSales, loadingSupplierSales: loadingSS,
+  locations = [], warehouseStock = [], warehouseProducts = [], loadingWarehouse: loadingWh,
+  assortedLots = [],
+}) {
   // Símbolo de moneda de la empresa (S/ para Perú, $ para el resto — ver
   // countryConfig.js). `money` reemplaza al viejo `S/ ${...}` fijo.
   const { companyCurrency } = useAuth();
   const money = (n) => formatMoney(n, companyCurrency.currencySymbol);
+  // ── Datos de Inventario (tienda) y Movimientos ─────────────────────────────
+  // "products", "suppliers" y "supplierSales" YA NO se suscriben acá —
+  // llegan como prop desde InventorySystem.jsx, que los carga una sola vez
+  // y los comparte con Inventario/Movimientos/Proveedores también (antes
+  // cada módulo abría su propia suscripción independiente a los mismos
+  // datos).
+  // "transactions" ya NO se descarga completa acá — antes esto bajaba la
+  // tabla ENTERA de la empresa (creciente sin límite) solo para sacar 3
+  // cositas chicas: ventas/compras de hoy, los últimos 5 movimientos, y un
+  // ranking agregado por producto. Ahora esas 3 cosas las calcula la base
+  // de datos directamente (ver dashboard_transactions_summary() en
+  // 0014_dashboard_summary_and_indexes.sql) y acá solo llega el resultado
+  // ya resumido — mucho menos que bajar el historial completo, y no crece
+  // con el tiempo aunque la empresa acumule miles de ventas. (Compárese
+  // con MovementsModule.jsx / SuppliersModule.jsx, que sí necesitan las
+  // FILAS individuales de transactions para sus propias pantallas, y por
+  // eso siguen usando useCollection normal.)
+  const [txSummary, loadingTx] = useDashboardTransactionsSummary(companyId);
 
-  // ── Datos de Inventario (Catálogo) y Movimientos ────────────────────────────
-  const [garments,     loadingProd] = useGarments(companyId);
-  const [transactions, loadingTx]   = useTransactions(companyId);
+  // "locations", "warehouseStock" y "warehouseProducts" YA NO se suscriben
+  // acá — llegan como prop desde InventorySystem.jsx (useWarehouseData),
+  // que ya las carga UNA sola vez y las comparte con WarehouseModule/
+  // SuppliersModule/MovementsModule. Antes el Dashboard abría su PROPIA
+  // suscripción independiente a esas 3 mismas tablas (subscribeToWarehouse-
+  // Products/Stock/Locations) — es decir, mientras el Dashboard estaba
+  // abierto había DOS juegos de canales de Realtime + dos descargas
+  // duplicadas de los mismos datos al mismo tiempo. Esto era la fuga de
+  // conexiones más concreta que encontramos en la auditoría: en el plan
+  // Free de Supabase el límite de conexiones de Realtime simultáneas es
+  // justo el tipo de recurso que este duplicado quemaba de más por cada
+  // pestaña con el Dashboard abierto.
 
-  // ── Datos de Proveedores (todavía en Firestore, sin migrar) ─────────────────
-  const [suppliers, loadingSup] = useSupabaseList(subscribeToSuppliers, companyId);
-  const [supplierReturns, loadingSR] = useSupabaseList(subscribeToSupplierReturns, companyId);
-
-  // ── Datos de Almacén ─────────────────────────────────────────────────────────
-  const { locations, stock: warehouseStock, loading: loadingWh } = useWarehouseData(perms.verAlmacen ? companyId : null);
-
-  // ── Inventario (Catálogo) ────────────────────────────────────────────────────
-  const inv = useMemo(() => {
-    const lowStock = garments.filter(g => g.status === "Stock Bajo").length;
-    const outStock = garments.filter(g => g.status === "Agotado").length;
-    const value = garments.reduce((sum, g) => sum + (Number(g.cost) || 0) * totalStock(g.variants), 0);
-    return { total: garments.length, lowStock, outStock, value };
-  }, [garments]);
-
-  // ── Almacén — ya no hay un catálogo de "productos de almacén" separado, el
-  //    stock referencia directo las variantes del Catálogo (ver warehouseStore.js).
-  const priceByGarment = useMemo(() => Object.fromEntries(garments.map(g => [g.id, g.price])), [garments]);
-  const wh = useMemo(() => {
-    const totalUnits = warehouseStock.reduce((s, i) => s + (i.qty || 0), 0);
-    const value = warehouseStock.reduce((s, i) => s + (i.qty || 0) * (Number(priceByGarment[i.garmentId]) || 0), 0);
-    const variantsInStock = new Set(warehouseStock.filter(i => i.qty > 0).map(i => i.variantSku)).size;
-    const stockByLocation = {};
-    warehouseStock.forEach(s => { stockByLocation[s.locationId] = (stockByLocation[s.locationId] || 0) + (s.qty || 0); });
-    const emptyLocations = locations.filter(l => !stockByLocation[l.id]).length;
-    return { locationsCount: locations.length, totalUnits, value, variantsInStock, emptyLocations };
-  }, [warehouseStock, locations, priceByGarment]);
-
-  // ── Ranking de prendas más y menos vendidas (histórico, todas las ventas) ───
-  // Se agrupa por SKU de VARIANTE (talla+color), no por nombre de prenda —
-  // así "Polo M Negro" y "Polo L Blanco" rankean por separado. El ranking de
-  // "menos vendidos" solo toma variantes que SÍ tuvieron alguna venta, y
-  // nunca repite una que ya salió en "más vendidos".
-  const topProducts = useMemo(() => {
-    const bySku = {};
-    transactions.forEach(t => {
-      if (t.type !== "venta") return;
-      const key = t.sku || t.product;
-      if (!bySku[key]) bySku[key] = { name: t.description ? `${t.product} · ${t.description}` : t.product, qty: 0 };
-      bySku[key].qty += t.qty || 0;
+  const stockByProduct = useMemo(() => {
+    const map = {};
+    warehouseStock.forEach(s => {
+      if (!map[s.productId]) map[s.productId] = [];
+      map[s.productId].push(s);
     });
-    const ranked = Object.values(bySku).sort((a, b) => b.qty - a.qty);
+    return map;
+  }, [warehouseStock]);
+
+  // ── Inventario (tienda) ─────────────────────────────────────────────────────
+  const inv = useMemo(() => {
+    const lowStock  = products.filter(p => p.status === "Stock Bajo").length;
+    const outStock  = products.filter(p => p.status === "Agotado").length;
+    const value     = calcInventoryValue(products);
+    return { total: products.length, lowStock, outStock, value };
+  }, [products]);
+
+  // ── Almacén ─────────────────────────────────────────────────────────────────
+  const wh = useMemo(() => {
+    let outCount = 0, totalPacks = 0, value = 0;
+    warehouseProducts.forEach(p => {
+      const packs = (stockByProduct[p.id] || []).reduce((s, i) => s + (i.qty || 0), 0);
+      if (packs === 0) outCount++;
+      totalPacks += packs;
+      value += packs * (Number(p.unitPrice) || 0);
+    });
+    return { total: warehouseProducts.length, locations: locations.length, outCount, totalPacks, value };
+  }, [warehouseProducts, stockByProduct, locations]);
+
+  // ── Ranking de productos más y menos vendidos (histórico, todas las ventas) ─
+  // Se agrupa por SKU (no por nombre) por si dos productos comparten nombre.
+  // El ranking de "menos vendidos" solo toma productos que SÍ tuvieron
+  // alguna venta, y nunca repite un producto que ya salió en "más vendidos"
+  // (importante en catálogos chicos, donde ambos rankings podrían pisarse).
+  const topProducts = useMemo(() => {
+    // Antes: transactions.forEach(...) sobre TODAS las filas del historial.
+    // Ahora: txSummary.topProductsAgg ya viene UN renglón por producto (con
+    // el qty ya sumado) desde dashboard_transactions_summary() — la misma
+    // lógica de ranking de siempre, solo que ordenando muchas menos filas.
+    const ranked = [...(txSummary.topProductsAgg || [])].sort((a, b) => b.qty - a.qty);
     const n = ranked.length;
     const mostList = ranked.slice(0, Math.min(7, n));
     const leastCount = Math.min(7, Math.max(0, n - mostList.length));
+    // .reverse() para que el #1 de "menos vendidos" sea el que tiene menos unidades.
     const leastList = leastCount > 0 ? ranked.slice(n - leastCount).reverse() : [];
     return { mostList, leastList };
-  }, [transactions]);
+  }, [txSummary.topProductsAgg]);
 
   // ── Movimientos (ventas / compras de hoy) ───────────────────────────────────
-  const mv = useMemo(() => {
-    const today = todayStr();
-    const salesToday     = transactions.filter(t => t.type === "venta"  && t.date === today);
-    const purchasesToday = transactions.filter(t => t.type === "compra" && t.date === today);
-    return {
-      salesCount:     salesToday.length,
-      salesTotal:     sumTotals(salesToday),
-      purchasesCount: purchasesToday.length,
-      purchasesTotal: sumTotals(purchasesToday),
-      recent: transactions.filter(t => t.type === "venta" || t.type === "compra").slice(0, 5),
-    };
-  }, [transactions]);
+  const mv = useMemo(() => ({
+    salesCount:     txSummary.salesToday.count,
+    salesTotal:     txSummary.salesToday.total,
+    purchasesCount: txSummary.purchasesToday.count,
+    purchasesTotal: txSummary.purchasesToday.total,
+    recent: txSummary.recent,
+  }), [txSummary]);
 
   // ── Proveedores ──────────────────────────────────────────────────────────────
   const sup = useMemo(() => ({
     total:    suppliers.length,
     active:   suppliers.filter(s => s.status === "Activo").length,
-    pending:  supplierReturns.filter(r => r.status === "Pendiente").length,
-  }), [suppliers, supplierReturns]);
+    pending:  supplierSales.filter(s => s.status === "Pendiente").length,
+  }), [suppliers, supplierSales]);
+
 
   const loading =
     (perms.verInventario || perms.registrarVentas || perms.registrarCompras) && (loadingProd || loadingTx) ||
     perms.verAlmacen && loadingWh ||
-    perms.verProveedores && (loadingSup || loadingSR);
+    perms.verProveedores && (loadingSup || loadingSS);
 
   if (loading) {
     return (
@@ -123,22 +142,31 @@ export default function DashboardModule({ companyId, userName, companyName, perm
     );
   }
 
+  // Lotes surtidos con unidades todavía sin clasificar: plata ya gastada pero
+  // sin stock visible (ni en piso ni en almacén) hasta que se clasifiquen.
+  const pendingLots = assortedLots.filter(l => l.status === "pendiente");
+  const pendingUnits = pendingLots.reduce((s, l) => s + (l.qtyTotal - l.qtyClassified), 0);
+
   // ── Alertas agregadas de los 3 lados (tienda / almacén / proveedores) ──────
   const alerts = [
+    perms.verProveedores && pendingLots.length > 0 && {
+      icon: <Boxes size={14} />, label: `${pendingLots.length} lote${pendingLots.length === 1 ? "" : "s"} surtido${pendingLots.length === 1 ? "" : "s"} por clasificar (${pendingUnits} prenda${pendingUnits === 1 ? "" : "s"} sin ubicar)`,
+      tone: "sky", nav: "suppliers",
+    },
     perms.verInventario && inv.outStock > 0 && {
-      icon: <PackageX size={14} />, label: `${inv.outStock} prenda${inv.outStock === 1 ? "" : "s"} agotada${inv.outStock === 1 ? "" : "s"} en tienda`,
+      icon: <PackageX size={14} />, label: `${inv.outStock} prenda${inv.outStock === 1 ? "" : "s"} agotada${inv.outStock === 1 ? "" : "s"} en el piso de venta`,
       tone: "red", nav: "inventory",
     },
     perms.verInventario && inv.lowStock > 0 && {
-      icon: <AlertTriangle size={14} />, label: `${inv.lowStock} prenda${inv.lowStock === 1 ? "" : "s"} con stock bajo en tienda`,
+      icon: <AlertTriangle size={14} />, label: `${inv.lowStock} prenda${inv.lowStock === 1 ? "" : "s"} con stock bajo en el piso de venta`,
       tone: "amber", nav: "inventory",
     },
-    perms.verAlmacen && wh.emptyLocations > 0 && {
-      icon: <Boxes size={14} />, label: `${wh.emptyLocations} ubicación${wh.emptyLocations === 1 ? "" : "es"} de almacén sin stock`,
+    perms.verAlmacen && wh.outCount > 0 && {
+      icon: <Boxes size={14} />, label: `${wh.outCount} prenda${wh.outCount === 1 ? "" : "s"} sin stock en almacén`,
       tone: "amber", nav: "warehouse",
     },
     perms.verProveedores && sup.pending > 0 && {
-      icon: <Clock size={14} />, label: `${sup.pending} devolución${sup.pending === 1 ? "" : "es"} a proveedor pendiente${sup.pending === 1 ? "" : "s"}`,
+      icon: <Clock size={14} />, label: `${sup.pending} venta${sup.pending === 1 ? "" : "s"} a proveedor pendiente${sup.pending === 1 ? "" : "s"}`,
       tone: "sky", nav: "suppliers",
     },
   ].filter(Boolean);
@@ -178,10 +206,10 @@ export default function DashboardModule({ companyId, userName, companyName, perm
             sub={perms.verMetricas ? `${mv.purchasesCount} compra${mv.purchasesCount === 1 ? "" : "s"}` : "registradas hoy"} />
         )}
         {perms.verInventario && perms.verMetricas && (
-          <KpiCard icon={<Wallet size={16} />} color="amber" label="Valor de inventario" value={money(inv.value)} sub={`${inv.total} prendas en tienda`} />
+          <KpiCard icon={<Wallet size={16} />} color="amber" label="Valor de inventario" value={money(inv.value)} sub={`${inv.total} productos en tienda`} />
         )}
         {perms.verAlmacen && perms.verMetricas && (
-          <KpiCard icon={<Warehouse size={16} />} color="blue" label="Valor de almacén" value={money(wh.value)} sub={`${wh.totalUnits} unidades en stock`} />
+          <KpiCard icon={<Warehouse size={16} />} color="blue" label="Valor de almacén" value={money(wh.value)} sub={`${wh.totalPacks} empaques en stock`} />
         )}
       </div>
 
@@ -211,9 +239,9 @@ export default function DashboardModule({ companyId, userName, companyName, perm
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         {perms.verInventario && (
           <ModuleCard title="Inventario" icon={<Package size={16} />} onOpen={() => onNavigate("inventory")}>
-            <MiniStat label="Prendas" value={inv.total} />
+            <MiniStat label="Productos" value={inv.total} />
             <MiniStat label="Stock bajo" value={inv.lowStock} color={inv.lowStock > 0 ? "text-amber-400" : undefined} />
-            <MiniStat label="Agotadas" value={inv.outStock} color={inv.outStock > 0 ? "text-red-400" : undefined} />
+            <MiniStat label="Agotados" value={inv.outStock} color={inv.outStock > 0 ? "text-red-400" : undefined} />
           </ModuleCard>
         )}
         {(perms.registrarVentas || perms.registrarCompras) && (
@@ -225,9 +253,9 @@ export default function DashboardModule({ companyId, userName, companyName, perm
         )}
         {perms.verAlmacen && (
           <ModuleCard title="Almacén" icon={<Warehouse size={16} />} onOpen={() => onNavigate("warehouse")}>
-            <MiniStat label="Ubicaciones" value={wh.locationsCount} />
-            <MiniStat label="Variantes" value={wh.variantsInStock} />
-            <MiniStat label="Unidades" value={wh.totalUnits} />
+            <MiniStat label="Ubicaciones" value={wh.locations} />
+            <MiniStat label="Productos" value={wh.total} />
+            <MiniStat label="Sin stock" value={wh.outCount} color={wh.outCount > 0 ? "text-amber-400" : undefined} />
           </ModuleCard>
         )}
         {perms.verProveedores && (
@@ -239,16 +267,16 @@ export default function DashboardModule({ companyId, userName, companyName, perm
         )}
       </div>
 
-      {/* ── Ranking de prendas más y menos vendidas ── */}
+      {/* ── Ranking de productos más y menos vendidos ── */}
       {perms.registrarVentas && topProducts.mostList.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
           <RankList
-            title="Más vendidas" icon={<Trophy size={14} />} tone="emerald"
+            title="Más vendidos" icon={<Trophy size={14} />} tone="emerald"
             items={topProducts.mostList} maxQty={topProducts.mostList[0]?.qty || 1}
           />
           {topProducts.leastList.length > 0 && (
             <RankList
-              title="Menos vendidas" icon={<ArrowDownCircle size={14} />} tone="slate"
+              title="Menos vendidos" icon={<ArrowDownCircle size={14} />} tone="slate"
               items={topProducts.leastList} maxQty={topProducts.mostList[0]?.qty || 1}
             />
           )}
@@ -271,7 +299,7 @@ export default function DashboardModule({ companyId, userName, companyName, perm
                 <div key={t.id || i} className="flex items-center justify-between gap-3 py-2 px-1 border-b border-slate-700/40 last:border-0 text-xs sm:text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${isSale ? "bg-emerald-400" : "bg-sky-400"}`} />
-                    <span className="text-slate-300 truncate">{t.product}{t.description ? ` · ${t.description}` : ""}</span>
+                    <span className="text-slate-300 truncate">{t.product}</span>
                     <span className="text-slate-600 hidden sm:inline">·</span>
                     <span className="text-slate-500 hidden sm:inline">{isSale ? "Venta" : "Compra"}</span>
                   </div>
@@ -339,9 +367,9 @@ const RANK_TONE = {
   slate:   { icon: "text-slate-400",   bar: "bg-slate-500",   badge: "bg-slate-700 text-slate-300" },
 };
 
-// Lista tipo "leaderboard": hasta 7 variantes con una barra proporcional a
+// Lista tipo "leaderboard": hasta 7 productos con una barra proporcional a
 // sus unidades vendidas, todas escaladas contra la MISMA referencia
-// (maxQty = la variante #1 de "más vendidas"), para que al comparar ambas
+// (maxQty = el producto #1 de "más vendidos"), para que al comparar ambas
 // listas lado a lado se note visualmente qué tan chica es la diferencia.
 function RankList({ title, icon, tone, items, maxQty }) {
   const t = RANK_TONE[tone];

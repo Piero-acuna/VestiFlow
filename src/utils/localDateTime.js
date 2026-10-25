@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/utils/localDateTime.js
 //
-// BUG QUE ESTO CORRIGE: varias RPC de Postgres (record_garment_sale, record_supplier_purchase,
+// BUG QUE ESTO CORRIGE: varias RPC de Postgres (record_purchase, record_sale,
 // add_warehouse_movement, etc.) fechaban cada fila con `current_date` /
 // `now()` — que Postgres evalúa en el timezone de LA BASE DE DATOS (UTC por
 // defecto en Supabase), no en el del país de la empresa. Como esta app tiene

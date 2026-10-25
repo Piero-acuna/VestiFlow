@@ -12,28 +12,29 @@
 // El problema con `err?.message` a secas es que, cuando el error viene de
 // Postgres/PostgREST (permisos vía RLS, llaves duplicadas, columnas
 // obligatorias faltantes, etc.), ese mensaje es texto técnico en inglés
-// ("new row violates row-level security policy for table \"garments\"") —
+// ("new row violates row-level security policy for table \"products\"") —
 // nada útil para quien está vendiendo en el mostrador. Este archivo
 // centraliza la traducción:
 //   - Si el error trae un `code` de Postgres/PostgREST (ver tabla abajo), se
 //     traduce a un mensaje en español.
 //   - Si es un error que TIRAMOS nosotros mismos dentro de una función RPC
-//     (`raise exception 'Stock insuficiente para...'` en supabase/schema.sql,
+//     (`raise exception 'Stock insuficiente para...'` en 0003_functions.sql,
 //     que Postgres reporta con code 'P0001'), su mensaje ya está en español
 //     y se usa tal cual — es información específica que sí vale la pena
 //     mostrar.
 //
 // NOTA DE MIGRACIÓN: este archivo antes traducía códigos de Firebase/
 // Firestore ("permission-denied", "unavailable", ...). Como el proyecto ya
-// migró por completo a Supabase (ver src/services/supabase/*.js), esos
+// migró por completo a Supabase (ver src/services/firestore/*.js), esos
 // códigos nunca llegan a producirse — todo error de datos ahora es un
 // PostgrestError con un `code` de Postgres/PostgREST, así que el mapa de
 // abajo se actualizó para reflejar eso.
 // ─────────────────────────────────────────────────────────────────────────────
+import { logError } from "./logger";
 
 const POSTGRES_ERROR_MESSAGES = {
   // ── Errores propios, lanzados a mano dentro de las funciones RPC
-  //    (`raise exception '...'` en supabase/schema.sql) —
+  //    (`raise exception '...'` en supabase/migrations/0003_functions.sql) —
   //    Postgres siempre los reporta con este código genérico. El mensaje ya
   //    viene en español y es específico, así que NO se traduce acá: se
   //    resuelve más abajo, antes de mirar la tabla, mostrando err.message
@@ -41,7 +42,7 @@ const POSTGRES_ERROR_MESSAGES = {
   // "P0001": (manejado aparte)
 
   // ── Restricciones de la base de datos ────────────────────────────────
-  "23505": "Ya existe un registro con esos datos (por ejemplo, un SKU repetido).",                       // unique_violation
+  "23505": "Ya existe un registro con esos datos.",                       // unique_violation
   "23503": "No se puede completar: hay datos relacionados que lo impiden.", // foreign_key_violation
   "23502": "Faltan datos obligatorios.",                                  // not_null_violation
   "23514": "Algunos datos ingresados no son válidos.",                    // check_violation
@@ -67,7 +68,8 @@ const POSTGRES_ERROR_MESSAGES = {
   //    registro principal — esta lista es solo un respaldo para no mostrar
   //    texto técnico en inglés en otros lados.
   "user_already_exists":      "Ese correo ya está registrado.",
-  "weak_password":            "La contraseña debe tener al menos 6 caracteres.",
+  "weak_password":            "La contraseña es demasiado débil. Usa al menos 10 caracteres y evita contraseñas comunes.",
+  "same_password":            "La nueva contraseña debe ser distinta de la actual.",
   "invalid_credentials":      "Correo o contraseña incorrectos.",
   "email_not_confirmed":      "Confirma tu correo antes de iniciar sesión.",
   "over_request_rate_limit":  "Demasiados intentos. Intenta más tarde.",
@@ -81,7 +83,7 @@ const DEFAULT_FALLBACK = "Ocurrió un error. Inténtalo de nuevo.";
  * mensaje en español listo para mostrar.
  *
  * - Errores lanzados a mano en las funciones RPC (code === "P0001", ver
- *   supabase/schema.sql): se muestra `err.message` tal cual, porque ya lo
+ *   0003_functions.sql): se muestra `err.message` tal cual, porque ya lo
  *   escribimos nosotros en español y suele ser información específica y
  *   accionable ("Stock insuficiente para \"Coca-Cola 500ml\": quedan 3, se
  *   intentó vender 5.").
@@ -100,14 +102,6 @@ export function getErrorMessage(err, fallback = DEFAULT_FALLBACK) {
     // Excepción propia lanzada con raise exception '...' en una función RPC
     // — ya está en español, se muestra directo.
     return err.message || fallback;
-  }
-
-  if (err.code === "42501" && err.message && !/row-level security|permission denied/i.test(err.message)) {
-    // 42501 lanzado a mano en una función/trigger (ej. "La suscripción de
-    // esta empresa no está activa.") — el mensaje ya está en español y es
-    // más útil que el genérico. Los 42501 de RLS/permisos de Postgres sí
-    // se traducen abajo (su texto original está en inglés).
-    return err.message;
   }
 
   if (err.code && POSTGRES_ERROR_MESSAGES[err.code]) {
@@ -135,7 +129,7 @@ export function getErrorMessage(err, fallback = DEFAULT_FALLBACK) {
  * @param {string} context  Prefijo descriptivo para la consola, ej. "Error guardando proveedor"
  */
 export function logAndGetErrorMessage(err, context, fallback = DEFAULT_FALLBACK) {
-  console.error(context, err);
+  logError(context, err);
   return getErrorMessage(err, fallback);
 }
 
@@ -164,7 +158,7 @@ export async function parseJsonResponse(res) {
   try {
     return JSON.parse(raw);
   } catch {
-    console.error(`[fetch] Respuesta no-JSON de ${res.url} (HTTP ${res.status}):`, raw.slice(0, 500));
+    logError(`[fetch] Respuesta no-JSON de ${res.url} (HTTP ${res.status}):`, raw.slice(0, 500));
     if (res.status >= 500) {
       throw new Error("El servidor tuvo un problema al procesar la solicitud. Intenta de nuevo en unos segundos — si persiste, avísanos.");
     }

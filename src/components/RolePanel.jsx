@@ -6,17 +6,21 @@
 //   • "Equipo"     → registrar empleados y editar sus PERMISOS GRANULARES
 //                    (solo el Dueño, ver canManage)
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   LayoutPanelLeft, X, UserPlus, Users, Mail, Lock, User as UserIcon,
-  Crown, Shield, RefreshCw, AlertCircle, CheckCircle,
+  Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
   Power, PowerOff, ChevronDown, Settings2, Save, Receipt, Building2,
-  Package, BarChart2, Warehouse, Truck, Sliders, Zap, Globe, CreditCard, CheckCircle2,
+  Package, BarChart2, Warehouse, Truck, Sliders, Zap, Globe, Loader2,
+  ScanBarcode,
 } from "lucide-react";
 import { PERMISSION_GROUPS, defaultPermissions, getEffectivePermissions } from "../config/permissions";
 import { COUNTRIES, getCountryConfig } from "../config/countryConfig";
 import { logAndGetErrorMessage } from "../utils/errors";
+import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
 import PaywallScreen from "./PaywallScreen";
+import DeviceSettingsModal from "./DeviceSettingsModal";
 
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
 const GROUP_ICONS = {
@@ -151,21 +155,12 @@ export default function RolePanel({
   onRegisterEmployee, onChangePermissions, onToggleActive,
   billing, onSaveBilling,
   companyCurrency, onChangeCountry,
-  subscriptionStatus, trialDaysLeft, paidUntil,
-  isBlocked, companyId, getIdToken,
+  subscription, isBlocked, trialDaysLeft, companyId, getIdToken,
 }) {
   const [open,     setOpen]     = useState(false);
   const [tab,      setTab]      = useState("perfil"); // "perfil" | "equipo"
   const [showForm, setShowForm] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    function handleClick(e) {
-      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
+  const [showDevices, setShowDevices] = useState(false);
 
   function toggle() {
     setOpen(o => !o);
@@ -174,7 +169,7 @@ export default function RolePanel({
   }
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative">
       <button
         onClick={toggle}
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
@@ -184,63 +179,85 @@ export default function RolePanel({
         <LayoutPanelLeft size={13} /> Panel
       </button>
 
-      {open && (
-        <div className="absolute left-0 sm:left-auto right-0 mt-2 w-[calc(100vw-1.5rem)] sm:w-[26rem] max-w-[26rem] bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-50 overflow-hidden">
-          <div className="flex border-b border-slate-800">
-            <button onClick={() => setTab("perfil")}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "perfil" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-              <UserIcon size={13} /> Mis Datos
-            </button>
-            {canManage && (
-              <button onClick={() => setTab("equipo")}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "equipo" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                <Users size={13} /> Equipo
+      {/*
+        Portal a document.body: el header tiene backdrop-blur (backdrop-filter),
+        y esa propiedad crea un "containing block" nuevo para cualquier
+        descendiente con position:fixed — sin el portal, este modal quedaría
+        centrado respecto a la franja angosta del header en vez de toda la
+        pantalla (mismo bug que tenía el modal de Dispositivos).
+      */}
+      {open && createPortal(
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setOpen(false)} />
+          <div className="relative z-10 w-full max-w-md bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="flex border-b border-slate-800 flex-shrink-0">
+              <button onClick={() => setTab("perfil")}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "perfil" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
+                <UserIcon size={13} /> Mis Datos
               </button>
-            )}
-            {userProfile?.role === "owner" && (
-              <button onClick={() => setTab("facturacion")}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "facturacion" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                <Receipt size={13} /> Facturación
+              {canManage && (
+                <button onClick={() => setTab("equipo")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "equipo" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
+                  <Users size={13} /> Equipo
+                </button>
+              )}
+              {userProfile?.role === "owner" && (
+                <button onClick={() => setTab("facturacion")}
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "facturacion" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
+                  <Receipt size={13} /> Facturación
+                </button>
+              )}
+              <button
+                onClick={() => { setShowDevices(true); setOpen(false); }}
+                title="Configurar lector de código de barras e impresora"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-300 transition-colors"
+              >
+                <ScanBarcode size={13} /> Dispositivos
               </button>
-            )}
-            <button onClick={() => setOpen(false)} className="px-3 text-slate-500 hover:text-slate-300"><X size={14} /></button>
-          </div>
+              <button onClick={() => setOpen(false)} aria-label="Cerrar" className="px-3 text-slate-500 hover:text-slate-300"><X size={14} /></button>
+            </div>
 
-          <div className="p-4 max-h-[min(32rem,70vh)] overflow-y-auto">
-            {tab === "perfil" && <PerfilTab userProfile={userProfile} companyName={companyName} companyCurrency={companyCurrency} onChangeCountry={onChangeCountry}
-              subscriptionStatus={subscriptionStatus} trialDaysLeft={trialDaysLeft} paidUntil={paidUntil}
-              isBlocked={isBlocked} companyId={companyId} getIdToken={getIdToken} />}
-            {tab === "equipo" && canManage && (
-              <EquipoTab
-                employees={employees}
-                loading={employeesLoading}
-                showForm={showForm}
-                setShowForm={setShowForm}
-                onRegisterEmployee={onRegisterEmployee}
-                onChangePermissions={onChangePermissions}
-                onToggleActive={onToggleActive}
-                currentUid={userProfile?.id}
-              />
-            )}
-            {tab === "facturacion" && userProfile?.role === "owner" && (
-              <BillingTab billing={billing} onSave={onSaveBilling} />
-            )}
+            <div className="p-4 overflow-y-auto">
+              {tab === "perfil" && (
+                <PerfilTab
+                  userProfile={userProfile} companyName={companyName}
+                  companyCurrency={companyCurrency} onChangeCountry={onChangeCountry}
+                  subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
+                  companyId={companyId} getIdToken={getIdToken}
+                />
+              )}
+              {tab === "equipo" && canManage && (
+                <EquipoTab
+                  employees={employees}
+                  loading={employeesLoading}
+                  showForm={showForm}
+                  setShowForm={setShowForm}
+                  onRegisterEmployee={onRegisterEmployee}
+                  onChangePermissions={onChangePermissions}
+                  onToggleActive={onToggleActive}
+                  currentUid={userProfile?.id}
+                />
+              )}
+              {tab === "facturacion" && userProfile?.role === "owner" && (
+                <BillingTab billing={billing} onSave={onSaveBilling} />
+              )}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
+
+      {showDevices && <DeviceSettingsModal onClose={() => setShowDevices(false)} />}
     </div>
   );
 }
 
 // ── Pestaña: Mis Datos ────────────────────────────────────────────────────────
-function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry, subscriptionStatus, trialDaysLeft, paidUntil, isBlocked, companyId, getIdToken }) {
+function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry, subscription, isBlocked, trialDaysLeft, companyId, getIdToken }) {
   if (!userProfile) return null;
   const isOwner = userProfile.role === "owner";
   const perms = getEffectivePermissions(userProfile);
   const activeKeys = Object.entries(perms).filter(([, v]) => v).map(([k]) => k);
-  const gatewayLabel = companyCurrency?.paymentGateway === "culqi" ? "Culqi" : "Mercado Pago";
-  const paidUntilLabel = paidUntil ? new Date(paidUntil).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" }) : null;
-
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3 pb-3 border-b border-slate-800">
@@ -256,20 +273,10 @@ function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry,
       <Row label="Rol" value={isOwner ? "Dueño" : "Empleado"} />
       <Row label="Empresa" value={companyName} />
       <Row label="Estado" value={userProfile.active === false ? "Desactivado" : "Activo"} />
-      <Row label="Pasarela de pago" value={gatewayLabel} />
-
-      {subscriptionStatus === "trial" && (
-        <Row label="Prueba gratis"
-          value={trialDaysLeft != null ? `${trialDaysLeft} día${trialDaysLeft === 1 ? "" : "s"} restante${trialDaysLeft === 1 ? "" : "s"}` : "Vencida"}
-          valueClass={trialDaysLeft != null && trialDaysLeft <= 3 ? "text-amber-400 font-semibold" : undefined} />
-      )}
-      {subscriptionStatus === "active" && paidUntilLabel && (
-        <Row label="Plan activo" value={`Hasta el ${paidUntilLabel}`} />
-      )}
 
       {isOwner && (
         <SubscriptionSection
-          subscriptionStatus={subscriptionStatus} paidUntil={paidUntil} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
+          subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
           companyId={companyId} companyName={companyName} getIdToken={getIdToken}
           paymentGateway={companyCurrency?.paymentGateway}
         />
@@ -301,24 +308,26 @@ function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry,
 
 // ── Sección: Suscripción (pagar / renovar / estado — solo Dueño) ────────────
 // A diferencia del bloqueo total de PaywallScreen.jsx (que solo aparece
-// cuando ya venció), esto vive siempre visible en "Mis Datos": el Dueño ve de
-// un vistazo si está al día y puede pagar por adelantado sin esperar a
-// quedarse bloqueado. Reutiliza PaywallScreen en modo `embedded` para no
-// duplicar la lógica de cobro con Culqi / Mercado Pago. (Mejora de Invenxio.)
-function SubscriptionSection({ subscriptionStatus, paidUntil, isBlocked, trialDaysLeft, companyId, companyName, getIdToken, paymentGateway }) {
+// cuando ya venció), esto vive siempre visible en "Mis Datos" — así el
+// Dueño puede ver de un vistazo si está al día, y pagar por adelantado
+// cuando quiera, sin esperar a quedarse bloqueado. Reutiliza PaywallScreen
+// en su modo `embedded` para no duplicar la lógica de cobro con Culqi/
+// Mercado Pago (ver ese archivo).
+function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId, companyName, getIdToken, paymentGateway }) {
   const [showPay, setShowPay] = useState(false);
 
-  const paidUntilDate = paidUntil ? new Date(paidUntil) : null;
-  const isPaidActive = subscriptionStatus === "active" && paidUntilDate && paidUntilDate.getTime() > new Date().getTime();
+  const paidUntilDate = subscription?.paidUntil ? new Date(subscription.paidUntil) : null;
+  const now = new Date().getTime();
+  const isPaidActive = subscription?.status === "active" && paidUntilDate && paidUntilDate.getTime() > now;
 
   let statusLabel, tone;
   if (isBlocked) {
     tone = "red";
-    statusLabel = "Vencida — renueva para seguir usando VestiFlow";
+    statusLabel = "Vencida — renueva para seguir usando Vestiflow";
   } else if (isPaidActive) {
     tone = "emerald";
     statusLabel = `Pagado hasta el ${paidUntilDate.toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric" })}`;
-  } else if (subscriptionStatus === "trial" && trialDaysLeft != null) {
+  } else if (subscription?.status === "trial" && trialDaysLeft != null) {
     tone = "amber";
     statusLabel = `Prueba gratis — quedan ${trialDaysLeft} día${trialDaysLeft === 1 ? "" : "s"}`;
   } else {
@@ -339,6 +348,9 @@ function SubscriptionSection({ subscriptionStatus, paidUntil, isBlocked, trialDa
         <CreditCard size={11} /> Suscripción
       </p>
 
+      {/* flex-wrap: en pantallas angostas el ícono + texto pueden pasar a
+          dos líneas sin romper el recuadro (ej. "Pagado hasta el 15 de
+          septiembre de 2026" es largo). */}
       <div className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium mb-2 ${TONE_CLASSES[tone]}`}>
         {tone === "emerald" && <CheckCircle2 size={13} className="flex-shrink-0" />}
         {tone === "red" && <AlertCircle size={13} className="flex-shrink-0" />}
@@ -461,10 +473,10 @@ function labelFor(key) {
   return key;
 }
 
-const Row = ({ label, value, valueClass }) => (
+const Row = ({ label, value }) => (
   <div className="flex items-center justify-between text-xs">
     <span className="text-slate-500 uppercase tracking-wider">{label}</span>
-    <span className={valueClass || "text-slate-200 font-medium"}>{value}</span>
+    <span className="text-slate-200 font-medium">{value}</span>
   </div>
 );
 
@@ -495,7 +507,11 @@ function EquipoTab({
         {loading ? (
           <div className="flex justify-center py-4"><RefreshCw size={16} className="animate-spin text-slate-500" /></div>
         ) : (
-          <div className="space-y-2">
+          // max-h + overflow-y-auto SOLO en la lista (no en todo el panel):
+          // así, con muchos empleados, el botón "Registrar Empleado" de
+          // arriba se queda siempre visible en vez de perderse al scrollear
+          // buscando un empleado más abajo.
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {employees.map(emp => (
               <EmployeeRow
                 key={emp.uid}
@@ -521,19 +537,24 @@ function BillingTab({ billing, onSave }) {
     telefono:    billing?.telefono    || "",
     email:       billing?.email       || "",
     serie:       billing?.serie       || "F001",
+    printFormat: billing?.printFormat || "a4",
   }));
   const [saving,  setSaving]  = useState(false);
   const [saved,   setSaved]   = useState(false);
   const [error,   setError]   = useState("");
-  // Corrección tomada de Invenxio: antes el guard era solo `if (!saving)`, así
-  // que si `billing` se refrescaba desde afuera (Realtime, mismo contenido pero
-  // un objeto nuevo) mientras el Dueño escribía SIN haber guardado todavía, el
-  // formulario se pisaba y perdía lo tecleado. `dirty` marca "hay cambios sin
-  // guardar" desde el primer tecleo hasta que se guarda con éxito.
+  // BUG QUE ESTO CORRIGE: antes el guard de abajo era solo `if (!saving)`,
+  // así que si `billing` se refrescaba desde afuera (ej. la suscripción de
+  // Realtime de la empresa disparando de nuevo, con los mismos valores de
+  // siempre pero un objeto nuevo) MIENTRAS el Dueño estaba a media edición
+  // sin haber apretado "Guardar" todavía (`saving` seguía en `false`), el
+  // formulario se pisaba con lo que hubiera en el servidor y se perdía lo
+  // que estaba escribiendo. `dirty` marca "hay cambios sin guardar" desde
+  // el primer tecleo hasta que se guarda con éxito — ahí sí es seguro
+  // sincronizar con lo que llega de afuera.
   const [dirty,   setDirty]   = useState(false);
 
-  // Si llegan datos nuevos (o se cargan por primera vez), refrescamos el
-  // formulario solo si el usuario no tiene cambios sin guardar.
+  // Si llegan datos nuevos desde Supabase (o se cargan por primera vez),
+  // refrescamos el formulario solo si el Dueño no tiene cambios sin guardar.
   useEffect(() => {
     if (!dirty) {
       setForm({
@@ -543,6 +564,7 @@ function BillingTab({ billing, onSave }) {
         telefono:    billing?.telefono    || "",
         email:       billing?.email       || "",
         serie:       billing?.serie       || "F001",
+        printFormat: billing?.printFormat || "a4",
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -550,8 +572,8 @@ function BillingTab({ billing, onSave }) {
 
   function set(key, value) {
     setForm(f => ({ ...f, [key]: value }));
-    setSaved(false);
     setDirty(true);
+    setSaved(false);
   }
 
   async function handleSave() {
@@ -563,8 +585,8 @@ function BillingTab({ billing, onSave }) {
     setSaving(true);
     try {
       await onSave(form);
-      setSaved(true);
       setDirty(false);
+      setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       setError(logAndGetErrorMessage(err, "Error al guardar datos de facturación:", "No se pudo guardar."));
@@ -585,7 +607,7 @@ function BillingTab({ billing, onSave }) {
         </div>
       )}
 
-      <FieldMini label="Razón Social / Nombre del negocio *" value={form.razonSocial} onChange={v => set("razonSocial", v)} placeholder="Ej: VestiFlow E.I.R.L." />
+      <FieldMini label="Razón Social / Nombre del negocio *" value={form.razonSocial} onChange={v => set("razonSocial", v)} placeholder="Ej: Vestiflow E.I.R.L." />
       <div className="grid grid-cols-2 gap-2">
         <FieldMini label="RUC / DNI" value={form.ruc} onChange={v => set("ruc", v)} placeholder="20123456789" />
         <FieldMini label="Serie comprobante" value={form.serie} onChange={v => set("serie", v.toUpperCase())} placeholder="F001" />
@@ -594,6 +616,36 @@ function BillingTab({ billing, onSave }) {
       <div className="grid grid-cols-2 gap-2">
         <FieldMini label="Teléfono" value={form.telefono} onChange={v => set("telefono", v)} placeholder="987 654 321" />
         <FieldMini label="Email" value={form.email} onChange={v => set("email", v)} placeholder="contacto@negocio.com" type="email" />
+      </div>
+
+      <div>
+        <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1">Formato de impresión</label>
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { id: "a4",         label: "PDF (A4)" },
+            { id: "termica_80", label: "Térmica 80mm" },
+            { id: "termica_58", label: "Térmica 58mm" },
+          ].map(opt => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => set("printFormat", opt.id)}
+              className={`px-2 py-2 rounded-lg text-[11px] font-semibold border transition-colors ${
+                form.printFormat === opt.id
+                  ? "bg-amber-500 border-amber-500 text-slate-900"
+                  : "bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10px] text-slate-500 mt-1.5 leading-snug">
+          "Térmica" imprime un ticket angosto con el diálogo de impresión del navegador — funciona con cualquier
+          impresora de tickets que el dispositivo reconozca como impresora (USB/Bluetooth con su driver, o apps
+          puente como RawBT en Android). En cualquier momento se puede reimprimir un comprobante puntual en el otro
+          formato desde Historial.
+        </p>
       </div>
 
       <button
@@ -627,11 +679,36 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
   const [editing, setEditing] = useState(false);
   const [draft,   setDraft]   = useState(() => getEffectivePermissions(emp));
   const [saving,  setSaving]  = useState(false);
+  const [error,   setError]   = useState("");
+  // HALLAZGO CORREGIDO: no existía estado de error en este componente, y
+  // onToggleActive() se llamaba sin await ni try/catch (fire-and-forget) —
+  // si onChangePermissions u onToggleActive fallaban (RLS, red, etc.), no
+  // pasaba NADA visible: el spinner se apagaba (gracias al `finally`, que sí
+  // existía) pero sin ningún mensaje, como si el permiso se hubiera
+  // guardado cuando en realidad no se guardó nada.
+  const [togglingActive, setTogglingActive] = useState(false);
 
   async function handleSave() {
-    setSaving(true);
-    try { await onChangePermissions(emp.uid, draft); setEditing(false); }
-    finally { setSaving(false); }
+    setSaving(true); setError("");
+    try {
+      await onChangePermissions(emp.uid, draft);
+      setEditing(false);
+    } catch (err) {
+      setError(logAndGetErrorMessage(err, "Error al guardar permisos:", "No se pudieron guardar los permisos."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggleActive() {
+    setTogglingActive(true); setError("");
+    try {
+      await onToggleActive(emp.uid, !isActive);
+    } catch (err) {
+      setError(logAndGetErrorMessage(err, "Error al cambiar el acceso del empleado:", "No se pudo cambiar el acceso."));
+    } finally {
+      setTogglingActive(false);
+    }
   }
 
   return (
@@ -656,22 +733,30 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
             <button
               onClick={() => setEditing(e => !e)}
               title="Editar permisos"
+              aria-label="Editar permisos"
               className={`p-1.5 rounded-lg transition-colors ${editing ? "bg-amber-500/20 text-amber-400" : "text-slate-400 hover:bg-slate-700 hover:text-slate-200"}`}
             >
               <Settings2 size={13} />
             </button>
             <button
               title={isActive ? "Desactivar acceso" : "Activar acceso"}
-              disabled={isSelf}
-              onClick={() => onToggleActive(emp.uid, !isActive)}
+              aria-label={isActive ? "Desactivar acceso" : "Activar acceso"}
+              disabled={isSelf || togglingActive}
+              onClick={handleToggleActive}
               className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${isActive ? "text-emerald-400 hover:bg-emerald-500/10" : "text-slate-600 hover:bg-slate-700"}`}
             >
-              {isActive ? <Power size={13} /> : <PowerOff size={13} />}
+              {togglingActive ? <RefreshCw size={13} className="animate-spin" /> : isActive ? <Power size={13} /> : <PowerOff size={13} />}
             </button>
             <ChevronDown size={13} className={`text-slate-600 transition-transform ${editing ? "rotate-180" : ""}`} />
           </>
         )}
       </div>
+
+      {error && (
+        <div className="flex items-start gap-1.5 mx-2 mb-2 p-2 bg-red-500/10 border border-red-500/30 rounded-lg text-[11px] text-red-400">
+          <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />{error}
+        </div>
+      )}
 
       {!isOwner && editing && (
         <div className="p-3 pt-1 border-t border-slate-700/60 bg-slate-900/40">
@@ -690,7 +775,7 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
 }
 
 // ── Mini formulario de alta de empleado ───────────────────────────────────────
-function EmployeeForm({ onSubmit, onCancel }) {
+export function EmployeeForm({ onSubmit, onCancel }) {
   const [name,        setName]        = useState("");
   const [email,       setEmail]       = useState("");
   const [password,    setPassword]    = useState("");
@@ -698,15 +783,14 @@ function EmployeeForm({ onSubmit, onCancel }) {
   const [loading,     setLoading]     = useState(false);
   const [error,       setError]       = useState("");
   const [success,     setSuccess]     = useState(false);
+  const [showPw,      setShowPw]      = useState(false);
 
   async function handleSubmit() {
     setError("");
-    if (!name || !email || password.length < 6) {
-      setError(!password || password.length < 6
-        ? "La contraseña debe tener al menos 6 caracteres."
-        : "Completa nombre y correo.");
-      return;
-    }
+    if (!name || !email) { setError("Completa nombre y correo."); return; }
+    // Misma política que valida el servidor (api/create-employee.js): ahí es obligatoria.
+    const pw = validatePassword(password, { email, name });
+    if (!pw.ok) { setError(pw.message); return; }
     setLoading(true);
     try {
       await onSubmit({ name, email, password, permissions });
@@ -720,7 +804,12 @@ function EmployeeForm({ onSubmit, onCancel }) {
   if (success) {
     return (
       <div className="flex items-center gap-2 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-400">
-        <CheckCircle size={14} /> ¡Empleado registrado! Ya puede iniciar sesión.
+        <CheckCircle size={14} className="flex-shrink-0" />
+        <span>
+          ¡Empleado registrado! Ya puede iniciar sesión. Contraseña temporal:{" "}
+          <code className="px-1 py-0.5 bg-slate-900 rounded text-emerald-300 select-all">{password}</code>
+          {" "}— deberá cambiarla en su primer ingreso.
+        </span>
       </div>
     );
   }
@@ -734,7 +823,20 @@ function EmployeeForm({ onSubmit, onCancel }) {
       )}
       <InputMini icon={<UserIcon size={12} />} placeholder="Nombre del empleado" value={name} onChange={setName} />
       <InputMini icon={<Mail size={12} />} placeholder="correo@empresa.com" value={email} onChange={setEmail} type="email" />
-      <InputMini icon={<Lock size={12} />} placeholder="Contraseña temporal" value={password} onChange={setPassword} type="password" />
+      <div className="flex gap-2">
+        <div className="flex-1">
+          <InputMini icon={<Lock size={12} />} placeholder="Contraseña temporal (mín. 10)" value={password} onChange={setPassword} type={showPw ? "text" : "password"} />
+        </div>
+        <button type="button" onClick={() => { setPassword(generateTempPassword()); setShowPw(true); }}
+          className="px-2.5 text-[11px] text-amber-400 hover:text-amber-300 border border-slate-700 rounded-lg transition-colors whitespace-nowrap">
+          Generar
+        </button>
+        <button type="button" onClick={() => setShowPw(!showPw)} aria-label={showPw ? "Ocultar contraseña" : "Mostrar contraseña"}
+          className="px-2.5 text-[11px] text-slate-400 hover:text-slate-200 border border-slate-700 rounded-lg transition-colors">
+          {showPw ? "Ocultar" : "Ver"}
+        </button>
+      </div>
+      <p className="text-[10px] text-slate-500 -mt-1.5">El empleado deberá cambiarla en su primer inicio de sesión.</p>
 
       <div>
         <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">Permisos de Acceso</p>
@@ -748,6 +850,7 @@ function EmployeeForm({ onSubmit, onCancel }) {
         <button
           onClick={handleSubmit}
           disabled={loading}
+          aria-label="Crear cuenta"
           className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 text-slate-900 disabled:text-slate-500 font-semibold text-xs rounded-lg transition-colors"
         >
           {loading ? <RefreshCw size={13} className="animate-spin" /> : "Crear cuenta"}

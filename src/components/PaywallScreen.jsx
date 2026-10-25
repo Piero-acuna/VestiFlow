@@ -21,10 +21,9 @@ import { useState, useEffect, useRef } from "react";
 import { Lock, CreditCard, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { logAndGetErrorMessage, parseJsonResponse } from "../utils/errors";
 
+import { PLAN_AMOUNT_SOLES, PLAN_AMOUNT_CENTS, PLAN_AMOUNT_USD } from "../config/pricing";
+
 const CULQI_SCRIPT_URL = "https://checkout.culqi.com/js/v4";
-const PLAN_AMOUNT_SOLES = 54.99; // S/ 54.99 al mes (Culqi/Perú) — ajusta a tu precio real
-const PLAN_AMOUNT_CENTS = PLAN_AMOUNT_SOLES * 100; // Culqi cobra en céntimos
-const PLAN_AMOUNT_USD = 14.99; // $ 14.99 al mes (Mercado Pago/resto de países) — ajusta a tu precio real
 
 function loadCulqiScript() {
   return new Promise((resolve, reject) => {
@@ -120,7 +119,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
       }
       window.Culqi.publicKey = publicKey;
       window.Culqi.settings({
-        title: companyName || "VestiFlow",
+        title: companyName || "Vestiflow",
         currency: "PEN",
         amount: PLAN_AMOUNT_CENTS,
       });
@@ -219,7 +218,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
       </h2>
       <p className="text-sm text-slate-400 max-w-sm mb-6">
         {isOwner
-          ? "Para seguir usando VestiFlow, activa tu plan mensual. Tus datos siguen guardados y seguros — no se pierde nada."
+          ? "Para seguir usando Vestiflow, activa tu plan mensual. Tus datos siguen guardados y seguros — no se pierde nada."
           : "Pídele al Dueño de tu empresa que renueve la suscripción para poder seguir trabajando aquí."}
       </p>
 

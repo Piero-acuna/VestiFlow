@@ -7,23 +7,24 @@
 import { useState, useMemo } from "react";
 import {
   Search, ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
-  FileSpreadsheet, FileDown,
+  FileSpreadsheet, FileDown, Printer,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
-import { getNextInvoiceNumber } from "../services/supabase/companyStore";
+import { getNextInvoiceNumber } from "../services/firestoreService";
 import { exportToExcel } from "../utils/exportExcel";
-import { generateInvoicePDF } from "../utils/generateInvoicePDF";
+import { emitReceiptDocument } from "../utils/emitReceiptDocument";
+import { printThermalReceipt } from "../utils/printThermalReceipt";
 import { Spinner } from "./shared/StatusUI";
 import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
 import { calcGrossProfit, calcGlobalMarginPercent } from "../utils/finance";
-import { getPaymentMethodDisplay } from "../utils/paymentMethod";
+import { logError } from "../utils/logger";
 
 // ─── HISTORY TABLE ────────────────────────────────────────────────────────────
-const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], loading, canViewFinance, canPurchase, canSell, billing, companyId }) => {
+const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [search, setSearch] = useState("");
@@ -55,27 +56,43 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   const TYPE_LABEL = {
     venta: "Venta", compra: "Compra", venta_proveedor: "Venta a Proveedor",
     entrada: "Entrada", salida: "Salida", traslado: "Traslado", envio_inventario: "Envío a Tienda",
+    ajuste_entrada: "Ajuste (+)", ajuste_salida: "Merma / Ajuste (-)",
   };
   const unifiedHistory = useMemo(() => {
     const items = [];
 
+    // BUG QUE ESTO EVITA: registrar_ventas/registrar_compras controlan
+    // quién puede REGISTRAR ventas/compras nuevas — no deberían decidir si
+    // esos eventos entran en los TOTALES de rentabilidad de alguien que sí
+    // tiene ver_metricas_financieras (ej. un rol de "solo ver reportes",
+    // sin permiso para registrar nada). Antes, ese usuario veía Ingresos,
+    // Egresos, Ganancia Bruta y Margen en cero — no porque no hubiera
+    // datos, sino porque este filtro los descartaba antes de sumarlos.
+    const canSeeSalesHistory    = canSell     || canViewFinance;
+    const canSeePurchaseHistory = canPurchase || canViewFinance;
+
     rawTransactions.forEach(t => {
-      // Corrección de Invenxio: registrar_ventas/registrar_compras controlan quién
-      // REGISTRA; no deben decidir si esos movimientos entran en los totales de
-      // alguien con ver_metricas_financieras (rol "solo reportes"), que veía
-      // Ingresos/Egresos/Margen en cero aunque hubiera datos.
-      if (t.type === "venta"  && !(canSell     || canViewFinance)) return;
-      if (t.type === "compra" && !(canPurchase || canViewFinance)) return;
+      if (t.type === "venta"  && !canSeeSalesHistory)    return;
+      if (t.type === "compra" && !canSeePurchaseHistory) return;
+      // BUG QUE ESTO EVITA: t.qty en una venta SIEMPRE está en unidades
+      // base (ver record_sale() SQL) — incluso cuando se vendió por Pack.
+      // Mostrar ese número pegado a t.packName ("12 Pack") se lee como "12
+      // Packs" cuando en realidad fueron 2 Packs de 6 unidades cada uno.
+      // presCount es la cantidad REAL de esa presentación vendida
+      // (qty ÷ packQty); si no es una venta por presentación, queda null y
+      // se sigue mostrando la unidad simple de siempre.
+      const isPackSale = t.type === "venta" && t.packMode && Number(t.packQty) > 1;
+      const presCount = isPackSale ? Math.round(Number(t.qty) / Number(t.packQty)) : null;
       items.push({
         id: `tx-${t.id}`,
-        source: t.type === "compra" && t.target === "almacen" ? "Proveedores" : "Inventario",
+        source: t.type === "compra" && (t.target === "almacen" || t.target === "lote") ? "Proveedores" : "Inventario",
         type: t.type,
         date: t.date, time: t.time || "",
-        product: t.product, sku: t.sku, description: t.description || "", qty: t.qty, unit: t.packName || "",
+        product: t.product, sku: t.sku, description: t.description || "", qty: t.qty, unit: t.packName || "", presCount,
         amount: t.total ?? null,
         party: t.supplier || t.client || "—",
-        registeredBy: t.createdBy || "—",
         note: t.note || "",
+        paymentMethod: t.paymentMethod || null,
         raw: t,
       });
     });
@@ -90,7 +107,6 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
           product: s.product, sku: s.sku, description: s.description || "", qty: s.qty, unit: s.packName || "",
           amount: s.total ?? null,
           party: s.supplier || "—",
-          registeredBy: s.userName || "—",
           note: s.status === "Cancelado" ? `Cancelada${s.note ? " · " + s.note : ""}` : (s.note || ""),
           status: s.status,
           raw: s,
@@ -99,8 +115,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
 
       warehouseMovements.forEach(m => {
         const reason = m.reason || "";
-        if (m.type === "entrada" && reason.startsWith("Compra a "))     return; // ya está como "compra" (transactions)
-        if (m.type === "salida"  && reason.startsWith("Devolución a ")) return; // ya está como "venta_proveedor" (supplierSales)
+        if (m.type === "entrada" && reason.startsWith("Compra a proveedor")) return; // ya está como "compra"
+        if (m.type === "salida"  && reason.startsWith("Venta a proveedor"))  return; // ya está como "venta_proveedor"
         items.push({
           id: `wm-${m.id}`,
           source: "Almacén",
@@ -111,19 +127,47 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
           party: m.type === "traslado" ? `${m.fromLocationName || "?"} → ${m.toLocationName || "?"}`
                : m.type === "envio_inventario" ? `🏪 ${m.storeProductName || "Tienda"}`
                : (m.toLocationName || m.fromLocationName || "—"),
-          registeredBy: m.userName || "—",
           note: m.reason || "",
           raw: m,
         });
       });
     }
 
+    // BUG QUE ESTO CORRIGE: los ajustes MANUALES de stock de Inventario
+    // (botón "+/-" en la ficha de un producto, ej. mercadería dañada,
+    // vencida o perdida, o una corrección de conteo) se guardan en
+    // `product_history` — nunca aparecían acá, así que el Historial general
+    // (y "Total Egresos" más abajo) subestimaba las salidas reales de
+    // mercadería: solo contaba compras, nunca lo que se perdía después de
+    // comprado. `product_history` no guarda el nombre del producto (solo su
+    // id), así que MovementsModule.jsx ya lo resuelve contra `products`
+    // antes de pasarlo acá — y también calcula `amount` (qty × costo ACTUAL
+    // del producto; es una aproximación, no el costo histórico exacto de
+    // ese día, porque no se guarda por ajuste).
+    productAdjustments.forEach(h => {
+      const isLoss = h.action === "Ajuste -";
+      items.push({
+        id: `ph-${h.id}`,
+        source: "Inventario",
+        type: isLoss ? "ajuste_salida" : "ajuste_entrada",
+        date: h.date, time: "",
+        product: h.productName || "Producto eliminado", sku: h.sku || "", description: "", qty: h.qty, unit: "",
+        // Solo la MERMA (Ajuste -) se cuenta como egreso real de dinero —
+        // encontrar stock de más (Ajuste +) es una corrección de conteo,
+        // no un ingreso, así que no se le pone monto.
+        amount: isLoss ? h.amount : null,
+        party: h.userName || "—",
+        note: h.note || "",
+        raw: h,
+      });
+    });
+
     return items.sort((a, b) => {
       const ta = a.raw?.createdAt?.toDate ? a.raw.createdAt.toDate().getTime() : new Date(a.date || "1970-01-01").getTime();
       const tb = b.raw?.createdAt?.toDate ? b.raw.createdAt.toDate().getTime() : new Date(b.date || "1970-01-01").getTime();
       return tb - ta;
     });
-  }, [rawTransactions, warehouseMovements, supplierSales, canPurchase, canSell, canViewFinance]);
+  }, [rawTransactions, warehouseMovements, supplierSales, productAdjustments, canPurchase, canSell, canViewFinance]);
 
   // ── Datos para el gráfico de rentabilidad: por día, semana o mes ─────────
   // Se arma a partir de `unifiedHistory` (no solo de la colección
@@ -152,7 +196,10 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   const chartHistory = useMemo(() => {
     if (chartSource === "all") return unifiedHistory;
     if (chartSource === "inventario") {
-      return unifiedHistory.filter(t => t.type === "venta" || t.type === "compra");
+      // "ajuste_salida" (merma / stock perdido-dañado) también es un
+      // egreso real de Inventario, igual que una compra — ver el bloque
+      // que arma `productAdjustments` más arriba.
+      return unifiedHistory.filter(t => t.type === "venta" || t.type === "compra" || t.type === "ajuste_salida");
     }
     // "proveedores" agrupa Almacén + Proveedores, tal como se ve en la UI ("Almacén / Proveedores")
     return unifiedHistory.filter(t => t.type === "compra" || t.type === "venta_proveedor" || t.source === "Almacén");
@@ -163,6 +210,18 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
    * ingresos, egresos, ganancia y margen de cada balde. `periodsBack` decide
    * cuántos baldes se muestran (ej. últimos 14 días, últimas 8 semanas).
    */
+  // Lunes de la semana que contiene `d` — d.getDay() da 0=domingo..6=sábado.
+  // OJO con domingo (getDay()===0): "- getDay() + 1" da +1 día (el lunes de
+  // la semana SIGUIENTE) en vez de -6 (el lunes de ESTA semana, la que
+  // termina ese domingo) — por eso el caso 0 se trata aparte.
+  const mondayOf = (d) => {
+    const day = d.getDay();
+    const diffToMonday = day === 0 ? 6 : day - 1;
+    const monday = new Date(d);
+    monday.setDate(d.getDate() - diffToMonday);
+    return monday;
+  };
+
   function aggregateByPeriod(period, periodsBack) {
     const buckets = {};
     const now = new Date();
@@ -176,7 +235,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         label = bucketDate.toLocaleDateString("es-PE", { day: "2-digit", month: "short" });
       } else if (period === "weekly") {
         bucketDate = new Date(now); bucketDate.setDate(now.getDate() - i * 7);
-        bucketDate.setDate(bucketDate.getDate() - bucketDate.getDay() + 1); // lunes de esa semana
+        bucketDate = mondayOf(bucketDate);
         key = bucketDate.toISOString().slice(0, 10);
         label = `${bucketDate.getDate()}/${bucketDate.getMonth() + 1}`;
       } else {
@@ -196,15 +255,13 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       if (period === "daily") {
         key = d.toISOString().slice(0, 10);
       } else if (period === "weekly") {
-        const monday = new Date(d);
-        monday.setDate(d.getDate() - d.getDay() + 1);
-        key = monday.toISOString().slice(0, 10);
+        key = mondayOf(d).toISOString().slice(0, 10);
       } else {
         key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       }
       if (!buckets[key]) return; // fuera del rango mostrado
       if (t.type === "venta" || t.type === "venta_proveedor") buckets[key].ingresos += t.amount || 0;
-      if (t.type === "compra")                                buckets[key].egresos  += t.amount || 0;
+      if (t.type === "compra" || t.type === "ajuste_salida")  buckets[key].egresos  += t.amount || 0;
     });
 
     return orderedKeys.map(k => {
@@ -242,8 +299,14 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   // `supplierSales`) quedaban afuera de "Total Ingresos", subestimándolo.
   // Cada evento de `unifiedHistory` ya aparece una sola vez (ver esa
   // construcción más arriba), así que esto no duplica nada.
+  // "Total Egresos" ahora también suma "ajuste_salida" (merma: stock dado
+  // de baja por dañado/vencido/perdido, o corrección de conteo a la baja —
+  // ver bloque de `productAdjustments` en unifiedHistory) — antes solo
+  // contaba compras, así que la mercadería que se perdía DESPUÉS de
+  // comprada no aparecía como egreso en ningún lado, e inflaba la
+  // "Ganancia Bruta" de más abajo.
   const totalCompras  = unifiedHistory
-    .filter(t => t.type === "compra")
+    .filter(t => t.type === "compra" || t.type === "ajuste_salida")
     .reduce((sum, t) => sum + (t.amount || 0), 0);
   const totalVentas   = unifiedHistory
     .filter(t => t.type === "venta" || t.type === "venta_proveedor")
@@ -264,54 +327,91 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         "Producto":           t.product || "",
         "Descripción":        t.description || "",
         "SKU":                t.sku || "",
-        "Cantidad":           t.qty ?? "",
+        "Cantidad (unidades)": t.qty ?? "",
+        "Presentación":       t.presCount != null ? `${t.presCount} ${t.unit}` : (t.unit || ""),
       };
       if (canViewFinance && t.amount != null) {
         base[`Total (${currencySymbol})`] = Number(t.amount.toFixed(2));
       }
-      base["Pago"] = getPaymentMethodDisplay(t.raw?.paymentMethod)?.label || "";
-      base["Registrado por"] = t.registeredBy && t.registeredBy !== "—" ? t.registeredBy : "";
       base["Proveedor / Cliente / Detalle"] = t.party || "—";
       base["Nota"] = t.note || "";
       return base;
     });
-    exportToExcel(rows, "VestiFlow_Historial_Movimientos", "Movimientos");
+    exportToExcel(rows, "Vestiflow_Historial_Movimientos", "Movimientos");
   }
 
-  // Genera (o re-imprime) el comprobante PDF de una transacción individual.
-  // Solo disponible si el usuario tiene ver_metricas_financieras (necesitamos
-  // montos) y si el Dueño completó sus Datos de Facturación.
+  // Arma los parámetros del comprobante de una transacción (compartido por
+  // el reimpreso "por defecto" y el botón explícito de impresión térmica,
+  // para no duplicar la lógica de reconstrucción de ítems).
+  async function buildReceiptParams(t) {
+    const invoiceNumber = await getNextInvoiceNumber(companyId);
+    const raw = t.raw || t;
+    const isVenta = t.type === "venta";
+    const isVentaProveedor = t.type === "venta_proveedor";
+    // Una transacción puede tener múltiples ítems (carrito) o uno solo.
+    // Si se vendió por presentación (Pack/Caja…), se reconstruye la línea
+    // con la cantidad y precio REALES de esa presentación (ej. "2 Pack ×
+    // S/25.00"), no como "12 und" a un precio unitario derivado — mismo
+    // criterio que el comprobante original (ver handleSale en
+    // MovementsModule.jsx), para que un reimpreso se vea igual al que
+    // recibió el cliente la primera vez.
+    const items = raw.items?.length
+      ? raw.items.map(i => ({ name: i.name, description: i.description || "", qty: i.qty, unitPrice: i.price ?? i.unitPrice, total: (i.price ?? i.unitPrice) * i.qty }))
+      : t.presCount != null
+        ? [{
+            name: t.unit ? `${t.product || "—"} — ${t.unit}` : (t.product || "—"),
+            description: t.description || "", qty: t.presCount,
+            unitPrice: t.presCount > 0 ? (t.amount ?? 0) / t.presCount : 0, total: t.amount ?? 0,
+          }]
+        : [{ name: t.product || "—", description: t.description || "", qty: t.qty, unitPrice: raw.unitCost ?? raw.unitPrice ?? 0, total: t.amount ?? 0 }];
+    return {
+      billing,
+      docType:     isVenta ? "VENTA" : "PROVEEDOR",
+      operationType: (isVenta || isVentaProveedor) ? "venta" : "compra",
+      date:        raw.date || t.date,
+      partyLabel:  isVenta ? "Cliente" : "Proveedor",
+      partyName:   t.party || "—",
+      items,
+      total:       t.amount ?? 0,
+      invoiceNumber,
+      note:        t.note || "",
+      paymentMethod: isVenta ? t.paymentMethod : undefined,
+      currencySymbol,
+    };
+  }
+
+  // Genera (o re-imprime) el comprobante de una transacción individual, en
+  // el formato configurado por el Dueño en Panel → Facturación (PDF A4 o
+  // térmica — ver emitReceiptDocument.js). Solo disponible si el usuario
+  // tiene ver_metricas_financieras (necesitamos montos) y si el Dueño
+  // completó sus Datos de Facturación.
   async function handleReprint(t) {
     if (!billing?.razonSocial) {
       alert("Para generar comprobantes, el Dueño debe completar los Datos de Facturación en el Panel → Facturación.");
       return;
     }
     try {
-      const invoiceNumber = await getNextInvoiceNumber(companyId);
-      const raw = t.raw || t;
-      const isVenta = t.type === "venta";
-      const isVentaProveedor = t.type === "venta_proveedor";
-      // Una transacción puede tener múltiples ítems (carrito) o uno solo
-      const items = raw.items?.length
-        ? raw.items.map(i => ({ name: i.name, description: i.description || "", qty: i.qty, unitPrice: i.price ?? i.unitPrice, total: (i.price ?? i.unitPrice) * i.qty }))
-        : [{ name: t.product || "—", description: t.description || "", qty: t.qty, unitPrice: raw.unitCost ?? raw.unitPrice ?? 0, total: t.amount ?? 0 }];
-      generateInvoicePDF({
-        billing,
-        docType:     isVenta ? "VENTA" : "PROVEEDOR",
-        partyLabel:  isVenta ? "Cliente" : "Proveedor",
-        partyName:   t.party || "—",
-        items,
-        total:       t.amount ?? 0,
-        invoiceNumber,
-        note:        t.note || "",
-        currencySymbol,
-        // Mejoras de Invenxio: una venta a proveedor ya no sale como "COMPROBANTE DE
-        // COMPRA", y la reimpresión lleva la fecha real de la operación.
-        operationType: isVenta || isVentaProveedor ? "venta" : "compra",
-        date:          /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") ? t.date : undefined,
-      });
+      const params = await buildReceiptParams(t);
+      emitReceiptDocument(params);
     } catch (err) {
-      console.error("Error al generar comprobante:", err);
+      logError("Error al generar comprobante:", err);
+    }
+  }
+
+  // Fuerza el formato térmico para este reimpreso puntual, sin importar
+  // cuál sea el formato por defecto guardado en Panel → Facturación — útil
+  // para imprimir en el rollo una venta puntual aunque el default de la
+  // empresa sea PDF A4 (o al revés).
+  async function handleReprintThermal(t) {
+    if (!billing?.razonSocial) {
+      alert("Para generar comprobantes, el Dueño debe completar los Datos de Facturación en el Panel → Facturación.");
+      return;
+    }
+    try {
+      const params = await buildReceiptParams(t);
+      printThermalReceipt({ ...params, width: billing?.printFormat === "termica_58" ? "58mm" : "80mm" });
+    } catch (err) {
+      logError("Error al imprimir comprobante térmico:", err);
     }
   }
 
@@ -354,7 +454,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
             {
               label: "Total Egresos",
               value: `${formatMoney(totalCompras, currencySymbol)}`,
-              sub: `${unifiedHistory.filter(t=>t.type==="compra").length} compras`,
+              sub: `${unifiedHistory.filter(t=>t.type==="compra").length} compras + ${unifiedHistory.filter(t=>t.type==="ajuste_salida").length} mermas`,
               color: "text-blue-400",
               bg: "bg-blue-500/10 border-blue-500/20",
               icon: <ArrowUpCircle size={16} />,
@@ -505,15 +605,19 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         <div className="text-center py-10 text-slate-600 text-sm">Sin registros</div>
       ) : (
         <div className="rounded-xl border border-slate-700/50 overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* max-h + overflow-y-auto: con el historial completo (ventas +
+              compras + almacén) esto puede crecer mucho — scrollea adentro
+              de su recuadro en vez de amontonarse con el resto de la
+              pantalla. thead sticky para no perder las columnas. */}
+          <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
             <table className="w-full text-xs">
-              <thead>
-                <tr className="bg-slate-800/80 border-b border-slate-700">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-slate-800 border-b border-slate-700">
                   {(canViewFinance
-                    ? ["Fuente","Tipo","Fecha","Producto / SKU","Cant.","Total","Pago","Detalle",""]
-                    : ["Fuente","Tipo","Fecha","Producto / SKU","Cant.","Pago","Detalle",""]
+                    ? ["Fuente","Tipo","Fecha","Producto / SKU","Cant.","Total","Detalle",""]
+                    : ["Fuente","Tipo","Fecha","Producto / SKU","Cant.","Detalle",""]
                   ).map((h,i,arr) => (
-                    <th key={i} className={`py-2.5 px-3 text-slate-400 font-medium uppercase tracking-wider ${h==="Pago" ? "text-center hidden sm:table-cell" : i === arr.length-1 ? "w-8" : i > 3 ? "text-right" : "text-left"} ${h==="Detalle" ? "hidden md:table-cell" : ""}`}>{h}</th>
+                    <th key={i} className={`py-2.5 px-3 text-slate-400 font-medium uppercase tracking-wider ${i === arr.length-1 ? "w-8" : i > 3 ? "text-right" : "text-left"} ${h==="Detalle" ? "hidden md:table-cell" : ""}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -527,6 +631,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                     salida:            "bg-red-500/15 text-red-400 border-red-500/30",
                     traslado:          "bg-sky-500/15 text-sky-400 border-sky-500/30",
                     envio_inventario:  "bg-amber-500/15 text-amber-400 border-amber-500/30",
+                    ajuste_entrada:    "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+                    ajuste_salida:     "bg-red-500/15 text-red-400 border-red-500/30",
                   };
                   const canReprint = (t.type === "venta" || t.type === "compra" || t.type === "venta_proveedor") && t.amount != null && canViewFinance;
                   return (
@@ -537,6 +643,11 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                           {TYPE_LABEL[t.type] || t.type}
                         </span>
                         {t.status === "Cancelado" && <span className="ml-1.5 text-[10px] text-red-400">(Cancelada)</span>}
+                        {t.type === "venta" && t.paymentMethod && (
+                          <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-700/60 text-slate-300 border border-slate-600 whitespace-nowrap">
+                            {t.paymentMethod}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">{t.date}{t.time ? <span className="text-slate-600"> · {t.time}</span> : ""}</td>
                       <td className="py-2.5 px-3">
@@ -544,37 +655,39 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                         <div className="text-slate-500 font-mono">{t.sku}</div>
                         {t.description && <div className="text-slate-500 text-[11px] max-w-xs truncate">{t.description}</div>}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-300">{t.qty}{t.unit ? <span className="text-slate-500 font-normal"> {t.unit}</span> : ""}</td>
-                      {canViewFinance && (
-                        <td className={`py-2.5 px-3 text-right font-mono font-bold ${t.amount == null ? "text-slate-600" : t.type === "compra" ? "text-red-400" : "text-emerald-400"}`}>
-                          {t.amount != null ? `${t.type === "compra" ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
-                        </td>
-                      )}
-                      <td className="py-2.5 px-3 text-center hidden sm:table-cell">
-                        {(() => {
-                          const pm = getPaymentMethodDisplay(t.raw?.paymentMethod);
-                          return pm && (
-                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border whitespace-nowrap ${pm.badgeClass}`}>
-                              {pm.short}
-                            </span>
-                          );
-                        })()}
-                      </td>
-                      <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">
-                        {t.party}
-                        {t.registeredBy && t.registeredBy !== "—" && (
-                          <div className="text-[10px] text-slate-600">por {t.registeredBy}</div>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-300">
+                        {t.presCount != null ? (
+                          <>{t.presCount}<span className="text-slate-500 font-normal"> {t.unit}</span> <span className="text-slate-600 font-normal text-[10px]">({t.qty} und)</span></>
+                        ) : (
+                          <>{t.qty}{t.unit ? <span className="text-slate-500 font-normal"> {t.unit}</span> : ""}</>
                         )}
                       </td>
+                      {canViewFinance && (
+                        <td className={`py-2.5 px-3 text-right font-mono font-bold ${t.amount == null ? "text-slate-600" : (t.type === "compra" || t.type === "ajuste_salida") ? "text-red-400" : "text-emerald-400"}`}>
+                          {t.amount != null ? `${(t.type === "compra" || t.type === "ajuste_salida") ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
+                        </td>
+                      )}
+                      <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}</td>
                       <td className="py-2.5 px-3 text-center">
                         {canReprint && (
-                          <button
-                            onClick={() => handleReprint(t)}
-                            title="Descargar comprobante PDF"
-                            className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded-lg transition-colors"
-                          >
-                            <FileDown size={13} />
-                          </button>
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => handleReprint(t)}
+                              title={billing?.printFormat?.startsWith("termica") ? "Imprimir comprobante (formato configurado)" : "Descargar comprobante PDF"}
+                              aria-label={billing?.printFormat?.startsWith("termica") ? "Imprimir comprobante" : "Descargar comprobante PDF"}
+                              className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded-lg transition-colors"
+                            >
+                              <FileDown size={13} />
+                            </button>
+                            <button
+                              onClick={() => handleReprintThermal(t)}
+                              title="Imprimir en térmica"
+                              aria-label="Imprimir en térmica"
+                              className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded-lg transition-colors"
+                            >
+                              <Printer size={13} />
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>

@@ -1,4 +1,4 @@
-// src/config/permissions.js — Sistema de permisos granulares de VestiFlow
+// src/config/permissions.js — Sistema de permisos granulares de Vestiflow
 
 export const PERMISSION_GROUPS = [
   {

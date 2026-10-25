@@ -1,7 +1,7 @@
 {
   "name": "vestiflow",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.48.0",
+    "@supabase/supabase-js": "^2.112.3",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
     "jsbarcode": "^3.12.3",
@@ -34,6 +34,9 @@
     "postcss": "^8.5.8",
     "tailwindcss": "^3.4.19",
     "vite": "^8.1.4"
+  },
+  "allowScripts": {
+  "core-js": true
   },
   "overrides": {
     "vite": "^8.1.4"

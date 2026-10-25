@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// src/InventorySystem.jsx  –  VestiFlow
+// src/InventorySystem.jsx  –  Vestiflow v4.1
 //
 // Punto de entrada del sistema una vez autenticado: header, pestañas visibles
 // según permisos, panel de equipo/facturación (RolePanel) y el módulo activo.
@@ -11,23 +11,26 @@
 // hasta la refactorización; dividirlo hizo mucho más fácil navegar el
 // proyecto y reduce el riesgo de conflictos de merge entre módulos.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useEffect, lazy, Suspense } from "react";
+import { LegalFooter } from "./components/legal/LegalLayout";
+import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import {
-  AlertTriangle, LogOut, Loader2, Warehouse,
+  AlertTriangle, Box, LogOut, Loader2, Warehouse,
   Package, BarChart2, Truck, LayoutDashboard,
 } from "lucide-react";
-import { LogoMark } from "./components/shared/Logo";
 import { useAuth } from "./contexts/AuthContext";
 import {
   subscribeToEmployees, updateUserPermissions, setEmployeeActive,
   subscribeToCompany, updateCompanyBilling, updateCompanyCountry, subscribeToSubscription,
-} from "./services/supabase/companyStore";
+} from "./services/firestoreService";
 import { getCountryConfig } from "./config/countryConfig";
 import RolePanel, { RoleBadge } from "./components/RolePanel";
 import { hasPermission, canSeeTab, TAB_DEFS } from "./config/permissions";
-import { useGarments } from "./hooks/useGarments";
+import { useCollection } from "./hooks/useCollection";
+import { useWarehouseData } from "./hooks/useWarehouseData";
+import { StatusBadge } from "./components/shared/StatusUI";
 import PaywallScreen from "./components/PaywallScreen";
 import TrialBanner   from "./components/TrialBanner";
+import { logError } from "./utils/logger";
 
 // Cada módulo (y sus dependencias pesadas como jsPDF/html2canvas, que solo
 // usan Movimientos y Proveedores para las facturas) se carga bajo demanda,
@@ -42,8 +45,22 @@ const SuppliersModule  = lazy(() => import("./modules/SuppliersModule"));
 const WarehouseModule  = lazy(() => import("./WarehouseModule"));
 
 // ══════════════════════════════════════════════════════════════════════════════
-// ROOT — VestiFlow
+// ROOT — Vestiflow
 // ══════════════════════════════════════════════════════════════════════════════
+// Wrapper que provee el catálogo de TIENDA al módulo de almacén, solo como
+// destino posible del botón "Enviar a Inventario" — el almacén NUNCA elige
+// productos de este catálogo para su propio stock, tiene el suyo propio.
+// `storeProducts` y los 4 datos de almacén llegan ya cargados desde
+// InventorySystem.jsx (compartidos con SuppliersModule.jsx y
+// MovementsModule.jsx) — este wrapper ya no abre ninguna suscripción propia.
+function WarehouseModuleWrapper({ companyId, userName, canManage, storeProducts, locations, stock, movements, warehouseProducts, loadingWarehouse }) {
+  return (
+    <WarehouseModule
+      companyId={companyId} userName={userName} storeProducts={storeProducts} canManage={canManage}
+      locations={locations} stock={stock} movements={movements} warehouseProducts={warehouseProducts} loading={loadingWarehouse}
+    />
+  );
+}
 
 // Loader liviano mientras se descarga el chunk del módulo elegido.
 function ModuleLoader() {
@@ -55,7 +72,7 @@ function ModuleLoader() {
 }
 
 export default function InventoryApp() {
-  const { currentUser, userProfile, companyName, companyCurrency, setCompanyCurrency, logout, registerEmployee, getIdToken } = useAuth();
+  const { currentUser, userProfile, companyName, companyCurrency, setCompanyCurrency, logout, registerEmployee } = useAuth();
   const companyId = userProfile?.companyId;
   const userName  = userProfile?.name || currentUser?.email || "Usuario";
   const isOwner   = userProfile?.role === "owner";
@@ -101,14 +118,42 @@ export default function InventoryApp() {
     return unsub;
   }, [companyId, canManage]);
 
+  // HALLAZGO CORREGIDO: estos 5 handlers (los de acá abajo también) no
+  // tenían NINGÚN try/catch propio — simplemente reenviaban la llamada tal
+  // cual. Hoy no es un bug activo porque cada lugar que los invoca (ver
+  // RolePanel.jsx: EmployeeForm.handleSubmit, EmployeeRow.handleSave/
+  // handleToggleActive, CurrencySection.handleSave, BillingTab.handleSave)
+  // SÍ los envuelve en su propio try/catch con logAndGetErrorMessage — pero
+  // que la única red de seguridad esté en el llamador es frágil: si mañana
+  // alguien agrega un botón nuevo que llame a uno de estos handlers y se
+  // olvida del try/catch, el error se vuelve una promise rejection sin
+  // atrapar y sin ningún rastro en consola. Acá se loguea SIEMPRE, en el
+  // origen, y se re-lanza tal cual para que el catch de quien llama (que
+  // sigue siendo el responsable de mostrarle algo al usuario) seguga
+  // funcionando exactamente igual que antes.
   async function handleRegisterEmployee({ name, email, password, permissions }) {
-    await registerEmployee(email, password, name, permissions);
+    try {
+      await registerEmployee(email, password, name, permissions);
+    } catch (err) {
+      logError("Error al registrar empleado:", err);
+      throw err;
+    }
   }
   async function handleChangePermissions(uid, permissions) {
-    await updateUserPermissions(uid, permissions);
+    try {
+      await updateUserPermissions(companyId, uid, permissions);
+    } catch (err) {
+      logError("Error al cambiar permisos del empleado:", err);
+      throw err;
+    }
   }
   async function handleToggleActive(uid, active) {
-    await setEmployeeActive(uid, active);
+    try {
+      await setEmployeeActive(companyId, uid, active);
+    } catch (err) {
+      logError("Error al activar/desactivar empleado:", err);
+      throw err;
+    }
   }
 
   // ── Datos de Facturación de la empresa (Razón Social, RUC, etc.) ──────────
@@ -122,16 +167,28 @@ export default function InventoryApp() {
   }, [companyId]);
 
   async function handleSaveBilling(data) {
-    await updateCompanyBilling(companyId, data);
+    try {
+      await updateCompanyBilling(companyId, data);
+    } catch (err) {
+      logError("Error al guardar datos de facturación:", err);
+      throw err;
+    }
   }
 
   // ── Cambiar país / moneda / pasarela de pago (ver "Mis Datos" → RolePanel) ──
   async function handleChangeCountry(country) {
-    await updateCompanyCountry(companyId, country);
+    try {
+      await updateCompanyCountry(companyId, country);
+    } catch (err) {
+      logError("Error al cambiar el país/moneda de la empresa:", err);
+      throw err;
+    }
     // Actualizamos el estado local de inmediato — sin esto, el símbolo de
     // moneda de toda la app seguiría mostrando el valor viejo hasta el
     // próximo refresh de página, porque companyCurrency no tiene un listener
-    // en vivo (se lee una sola vez al iniciar sesión).
+    // en vivo (se lee una sola vez al iniciar sesión). Va DESPUÉS del
+    // try/catch a propósito: si updateCompanyCountry falló, no queremos
+    // actualizar el símbolo local como si el cambio hubiera funcionado.
     setCompanyCurrency(getCountryConfig(country));
   }
 
@@ -165,8 +222,33 @@ export default function InventoryApp() {
     ? Math.ceil((trialEndsAt - now) / 86400000)
     : null;
 
-  const [garmentsForAlert] = useGarments(companyId);
-  const lowStock = garmentsForAlert.filter(g => g.status !== "En Stock").length;
+  // "products" y "suppliers" se cargan UNA sola vez acá (InventorySystem
+  // ya los necesitaba para el indicador de stock bajo del header) y se
+  // pasan como prop a Dashboard e Inventario en vez de que cada uno abra su
+  // propia suscripción — antes "products" se descargaba y suscribía 4
+  // veces por separado (acá, en Dashboard, en Inventario y en Movimientos)
+  // para exactamente los mismos datos.
+  const [products, loadingProducts]   = useCollection(companyId, "products",  "name");
+  const [suppliers, loadingSuppliers] = useCollection(companyId, "suppliers", "name");
+  // "supplierSales" compartido entre MovementsModule (Historial) y
+  // SuppliersModule (Ventas a Proveedores) — misma tabla, mismo orden, sin
+  // límite en ambos casos, así que una sola copia sirve para los dos.
+  const [supplierSales, loadingSupplierSales] = useCollection(companyId, "supplierSales", "createdAt");
+  // Los 4 datos de Almacén (locations, stock, movements, warehouseProducts)
+  // se cargan UNA sola vez acá y se comparten entre WarehouseModule,
+  // SuppliersModule (necesita los 3 primeros) y MovementsModule (solo
+  // necesita `movements`, para su Historial) — antes cada uno abría sus
+  // propias suscripciones independientes a las mismas 4 tablas.
+  const { locations, stock, movements, warehouseProducts, loading: loadingWarehouse } = useWarehouseData(companyId);
+  // Lotes surtidos (compras a granel por clasificar). Una sola suscripción,
+  // compartida por Proveedores (clasificar) y Inicio (alerta). Sin permiso,
+  // RLS devuelve vacío.
+  const [assortedLots] = useCollection(companyId, "assortedLots", "createdAt");
+  const lowStock     = products.filter(p => p.status !== "En Stock").length;
+  const alertCount = lowStock;
+  const [showAlerts, setShowAlerts] = useState(false);
+
+  const lowStockItems = useMemo(() => products.filter(p => p.status !== "En Stock"), [products]);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100" style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
@@ -177,47 +259,80 @@ export default function InventoryApp() {
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 flex-shrink-0">
                 <div className="w-7 h-7 sm:w-8 sm:h-8 bg-amber-500 rounded-lg flex items-center justify-center shadow-md shadow-amber-500/30">
-                  <LogoMark size={16} className="text-slate-900" />
+                  <Box size={14} className="text-slate-900" />
                 </div>
                 <div className="hidden xs:block sm:block">
-                  <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
-                  <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">Flow</span>
+                  <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Inven</span>
+                  <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">xio</span>
+                  <span className="text-xs text-slate-600 ml-1 font-mono">v1</span>
                 </div>
               </div>
               <RoleBadge role={userProfile?.role} />
-              {/* Con la suscripción vencida el Panel se oculta (Equipo, Facturación, etc.):
-                  solo queda la pantalla de pago. Se re-monta solo al volver a estar activa. */}
+              {/*
+                Bloqueo estricto de capa 1 (UI): si la suscripción está
+                inactiva (isBlocked), el panel NO se oculta con CSS ni se
+                deja "disabled" — se deja de renderizar por completo, así
+                que React lo desmonta del DOM. Esto elimina el "Registrar
+                Empleado" (EquipoTab) como vector: no existe ningún nodo
+                del árbol que un usuario pueda reabrir con devtools/estado
+                de React para volver a mostrarlo mientras isBlocked siga
+                en true. El pago (PaywallScreen) tiene su propio flujo de
+                cobro independiente del Panel, así que no se pierde ninguna
+                función necesaria durante el bloqueo.
+              */}
               {!isBlocked && (
-              <RolePanel
-                userProfile={userProfile}
-                companyName={companyName}
-                canManage={canManage}
-                employees={employees}
-                employeesLoading={employeesLoading}
-                onRegisterEmployee={handleRegisterEmployee}
-                onChangePermissions={handleChangePermissions}
-                onToggleActive={handleToggleActive}
-                billing={billing}
-                onSaveBilling={handleSaveBilling}
-                companyCurrency={companyCurrency}
-                onChangeCountry={handleChangeCountry}
-                subscriptionStatus={subscription?.status}
-                trialDaysLeft={trialDaysLeft}
-                paidUntil={paidUntil}
-                isBlocked={isBlocked}
-                companyId={companyId}
-                getIdToken={getIdToken}
-              />
+                <RolePanel
+                  userProfile={userProfile}
+                  companyName={companyName}
+                  canManage={canManage}
+                  employees={employees}
+                  employeesLoading={employeesLoading}
+                  onRegisterEmployee={handleRegisterEmployee}
+                  onChangePermissions={handleChangePermissions}
+                  onToggleActive={handleToggleActive}
+                  billing={billing}
+                  onSaveBilling={handleSaveBilling}
+                  companyCurrency={companyCurrency}
+                  onChangeCountry={handleChangeCountry}
+                  subscription={subscription}
+                  isBlocked={isBlocked}
+                  trialDaysLeft={trialDaysLeft}
+                  companyId={companyId}
+                  getIdToken={() => currentUser.getIdToken()}
+                />
               )}
             </div>
 
             {/* RIGHT: alertas + usuario + cerrar sesión */}
             <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
-              {lowStock > 0 && (
-                <div className="flex items-center gap-1 sm:gap-1.5 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 sm:px-3 py-1.5 rounded-lg">
-                  <AlertTriangle size={11} />
-                  <span className="hidden sm:inline">{lowStock} alertas</span>
-                  <span className="sm:hidden">{lowStock}</span>
+              {alertCount > 0 && (
+                <div className="relative">
+                  <button
+                    onClick={() => setShowAlerts(v => !v)}
+                    title={`${lowStock} prenda${lowStock === 1 ? "" : "s"} con stock bajo o agotadas`}
+                    className="flex items-center gap-1 sm:gap-1.5 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 sm:px-3 py-1.5 rounded-lg hover:bg-amber-500/20 transition-colors"
+                  >
+                    <AlertTriangle size={11} />
+                    <span className="hidden sm:inline">{alertCount} alertas</span>
+                    <span className="sm:hidden">{alertCount}</span>
+                  </button>
+                  {showAlerts && (
+                    <div className="absolute right-0 mt-2 w-72 sm:w-80 max-h-96 overflow-y-auto bg-slate-800 border border-slate-700 rounded-xl shadow-2xl z-50 p-3 space-y-4">
+                      {lowStockItems.length > 0 && (
+                        <div>
+                          <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">Stock bajo / agotado</p>
+                          <div className="space-y-1.5">
+                            {lowStockItems.map(p => (
+                              <div key={p.id} className="flex items-center justify-between gap-2 text-xs">
+                                <p className="text-slate-200 truncate">{p.name}</p>
+                                <StatusBadge status={p.status} />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               <div className="flex items-center gap-1.5">
@@ -226,7 +341,7 @@ export default function InventoryApp() {
                 </div>
                 <span className="text-xs text-slate-400 hidden sm:block truncate max-w-24">{userName}</span>
               </div>
-              <button onClick={logout} title="Cerrar sesión"
+              <button onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión"
                 className="p-1.5 sm:p-2 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0">
                 <LogOut size={14} />
               </button>
@@ -247,7 +362,7 @@ export default function InventoryApp() {
             isOwner={userProfile?.role === "owner"}
             companyId={companyId}
             companyName={companyName}
-            getIdToken={getIdToken}
+            getIdToken={() => currentUser.getIdToken()}
             reason={blockReason}
             paymentGateway={companyCurrency.paymentGateway}
           />
@@ -281,32 +396,53 @@ export default function InventoryApp() {
               <Suspense fallback={<ModuleLoader />}>
                 {activeTab === "dashboard" && (
                   <DashboardModule companyId={companyId} userName={userName} companyName={companyName}
-                    perms={perms} onNavigate={setActiveTab} />
+                    perms={perms} onNavigate={setActiveTab}
+                    products={products} loadingProducts={loadingProducts}
+                    suppliers={suppliers} loadingSuppliers={loadingSuppliers}
+                    supplierSales={supplierSales} loadingSupplierSales={loadingSupplierSales}
+                    locations={locations} warehouseStock={stock} warehouseProducts={warehouseProducts}
+                    loadingWarehouse={loadingWarehouse} assortedLots={assortedLots} />
                 )}
                 {activeTab === "inventory" && (
                   <InventoryModule companyId={companyId} userName={userName}
                     canCreate={perms.crearProductos} canEdit={perms.editarProductos}
-                    canDelete={perms.eliminarRegistros} canViewFinance={perms.verMetricas} />
+                    canDelete={perms.eliminarRegistros} canViewFinance={perms.verMetricas}
+                    canManageWarehouse={perms.gestionarAlmacen}
+                    products={products} loadingProducts={loadingProducts}
+                    locations={locations} warehouseProducts={warehouseProducts}
+                    />
                 )}
                 {activeTab === "movements" && (
                   <MovementsModule companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
-                    canViewFinance={perms.verMetricas} billing={billing} />
+                    canViewFinance={perms.verMetricas} billing={billing}
+                    products={products} loadingProducts={loadingProducts}
+                    warehouseMovements={movements} supplierSales={supplierSales}
+                    />
                 )}
                 {activeTab === "warehouse" && (
-                  <WarehouseModule companyId={companyId} userName={userName}
-                    canManage={perms.gestionarAlmacen} />
+                  <WarehouseModuleWrapper companyId={companyId} userName={userName}
+                    canManage={perms.gestionarAlmacen}
+                    storeProducts={products}
+                    locations={locations} stock={stock} movements={movements}
+                    warehouseProducts={warehouseProducts} loadingWarehouse={loadingWarehouse}
+                    />
                 )}
                 {activeTab === "suppliers" && (
                   <SuppliersModule companyId={companyId} userName={userName}
                     canManageSuppliers={perms.gestionarProveedores} canDelete={perms.eliminarRegistros}
-                    canViewFinance={perms.verMetricas} billing={billing} />
+                    canViewFinance={perms.verMetricas} billing={billing}
+                    suppliers={suppliers} loadingSuppliers={loadingSuppliers}
+                    supplierSales={supplierSales} loadingSupplierSales={loadingSupplierSales}
+                    warehouseProducts={warehouseProducts} warehouseStock={stock} warehouseLocations={locations}
+                    products={products} assortedLots={assortedLots} />
                 )}
               </Suspense>
             )}
           </>
         )}
       </div>
+      <LegalFooter className="py-5 px-4 border-t border-slate-800/60" />
     </div>
   );
 }

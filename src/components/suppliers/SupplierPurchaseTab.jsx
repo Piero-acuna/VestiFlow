@@ -1,305 +1,386 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/suppliers/SupplierPurchaseTab.jsx
-// Dos formas de comprar:
-//   1. "Prenda conocida" — como antes: eliges la variante exacta (talla +
-//      color) y entra directo a Almacén.
-//   2. "Lote surtido" — para cuando compras a granel y todavía no sabes el
-//      detalle (viene "surtido", hay que abrir las cajas para ver qué trajo).
-//      Se registra la compra completa (cantidad + costo, ya sale en el
-//      Historial) SIN tocar ninguna variante — y más abajo, la lista de
-//      "Lotes pendientes de clasificar" deja ir asignando esas unidades a
-//      prendas concretas a medida que las vas desempacando.
+// Pestaña "Compra" (tienda de ropa). Dos modos:
+//   · Prenda conocida → una variante (talla/color) que ya está en el catálogo,
+//     hacia Piso de venta o una ubicación de Almacén.
+//   · Lote surtido    → compra a granel sin clasificar: se registra el gasto YA
+//     y las unidades se clasifican (a qué prenda/talla/color) a medida que se
+//     desempaca. Más abajo, "Lotes por clasificar".
+// Componente de presentación: el estado y los handlers viven en SuppliersModule.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState } from "react";
-import { AlertTriangle, CheckCircle, Loader2, Package, PackageOpen, ChevronDown } from "lucide-react";
-import { classifyBatchUnits } from "../../services/supabase/suppliersStore";
-import { logAndGetErrorMessage } from "../../utils/errors";
-import VariantPicker from "../warehouse/VariantPicker";
+import { useState, useRef, useEffect } from "react";
+import {
+  X, Package, AlertTriangle, CheckCircle, Loader2, Truck, History, Boxes, Shirt,
+  Banknote, Landmark, Smartphone, ChevronDown, ChevronUp, Plus, Trash2,
+} from "lucide-react";
+import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
-import { flattenAllVariants } from "../../utils/variants";
+import { PAYMENT_METHODS, matchesGarmentSearch } from "../../utils/apparel";
 
-const PAYMENT_METHODS = [{ id: "efectivo", label: "💵 Efectivo" }, { id: "transferencia", label: "🏦 Transferencia" }, { id: "yape", label: "📲 Yape" }];
+const LABEL = "text-[10px] text-slate-400 uppercase tracking-wider mb-1.5 block";
+const INPUT = "w-full px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors";
+const PAY_ICON = { Efectivo: Banknote, Transferencia: Landmark, Yape: Smartphone };
 
-export default function SupplierPurchaseTab({
-  suppliers, garments, locations, companyId, userName,
-  form, setForm, saving, success, error, msg, onSubmit, currencySymbol, purchases,
-  batchForm, setBatchForm, batchSaving, batchSuccess, batchError, onSubmitBatch, batches,
-}) {
-  const [mode, setMode] = useState("conocida"); // 'conocida' | 'surtido'
-  const allVariants = flattenAllVariants(garments);
-  const set = (key) => (value) => setForm(f => ({ ...f, [key]: value }));
-  const setB = (key) => (value) => setBatchForm(f => ({ ...f, [key]: value }));
-  const total = (Number(form.qty) || 0) * (Number(form.unitCost) || 0);
-  const batchTotal = (Number(batchForm.qty) || 0) * (Number(batchForm.unitCost) || 0);
-  const pendingBatches = batches.filter(b => b.remainingQty > 0);
-
+function PaymentPicker({ value, onChange }) {
   return (
-    <div className="grid lg:grid-cols-2 gap-5">
-      <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 space-y-4">
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setMode("conocida")}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${mode === "conocida" ? "bg-amber-500 border-amber-500 text-slate-900" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}>
-            <Package size={13} /> Prenda conocida
-          </button>
-          <button type="button" onClick={() => setMode("surtido")}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${mode === "surtido" ? "bg-amber-500 border-amber-500 text-slate-900" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}>
-            <PackageOpen size={13} /> Lote surtido
-          </button>
-        </div>
-
-        {mode === "conocida" ? (
-          <>
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Proveedor *</label>
-              <select value={form.supplierId} onChange={e => set("supplierId")(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500 transition-colors">
-                <option value="">Elegir…</option>
-                {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-
-            <VariantPicker variants={allVariants} selected={form.variant} onSelect={v => set("variant")(v)} />
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Ubicación destino *</label>
-                <select value={form.locationId} onChange={e => set("locationId")(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500 transition-colors">
-                  <option value="">Elegir…</option>
-                  {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Cantidad *</label>
-                <input type="number" min="1" value={form.qty} onChange={e => set("qty")(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 font-mono focus:outline-none focus:border-amber-500 transition-colors" />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Costo unitario ({currencySymbol}) *</label>
-              <input type="number" min="0" step="0.01" value={form.unitCost} onChange={e => set("unitCost")(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-900 border border-sky-500/30 rounded-lg text-sm text-sky-300 font-mono focus:outline-none focus:border-sky-500 transition-colors" />
-            </div>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Método de pago</label>
-              <div className="flex gap-2">
-                {PAYMENT_METHODS.map(m => (
-                  <button key={m.id} type="button" onClick={() => set("paymentMethod")(m.id)}
-                    className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${form.paymentMethod === m.id ? "bg-amber-500 border-amber-500 text-slate-900" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}>
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Nota (opcional)</label>
-              <input value={form.note} onChange={e => set("note")(e.target.value)} placeholder="N° de guía, observaciones…"
-                className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors" />
-            </div>
-
-            {total > 0 && (
-              <div className="flex justify-between items-center px-3 py-2 bg-slate-900/60 rounded-lg border border-slate-700/50">
-                <span className="text-xs text-slate-400">Total de la compra</span>
-                <span className="font-mono font-bold text-sky-400">{formatMoney(total, currencySymbol)}</span>
-              </div>
-            )}
-
-            {error && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-lg flex items-center gap-2"><AlertTriangle size={13} className="flex-shrink-0" />{error}</p>}
-            {success && (
-              <div className="space-y-1">
-                <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 rounded-lg flex items-center gap-2"><CheckCircle size={13} className="flex-shrink-0" />Compra registrada — el stock ya está en el almacén.</p>
-                {msg && <p className="text-xs text-amber-300">{msg}</p>}
-              </div>
-            )}
-
-            <button onClick={onSubmit} disabled={saving}
-              className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2">
-              {saving && <Loader2 size={15} className="animate-spin" />}Registrar Compra
+    <div>
+      <label className={LABEL}>Método de pago</label>
+      <div className="grid grid-cols-3 gap-2">
+        {PAYMENT_METHODS.map(m => {
+          const Icon = PAY_ICON[m];
+          return (
+            <button key={m} type="button" onClick={() => onChange(m)} aria-pressed={value === m}
+              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${value === m ? "bg-amber-500 border-amber-500 text-slate-900" : "bg-slate-700/60 border-slate-600 text-slate-300 hover:border-slate-500"}`}>
+              <Icon size={13} />{m}
             </button>
-          </>
-        ) : (
-          <>
-            <p className="text-xs text-slate-500 -mt-1">Para cuando compras a granel y todavía no sabes qué talla, color o prenda exacta trae — regístrala así, y clasifícala de a poco más abajo a medida que la desempacas.</p>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Proveedor *</label>
-              <select value={batchForm.supplierId} onChange={e => setB("supplierId")(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500 transition-colors">
-                <option value="">Elegir…</option>
-                {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">¿Qué es? *</label>
-              <input value={batchForm.description} onChange={e => setB("description")(e.target.value)} placeholder="Ej: Fardo de polos surtido, 3 tallas"
-                className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Cantidad total *</label>
-                <input type="number" min="1" value={batchForm.qty} onChange={e => setB("qty")(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 font-mono focus:outline-none focus:border-amber-500 transition-colors" />
-              </div>
-              <div>
-                <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Costo unitario ({currencySymbol}) *</label>
-                <input type="number" min="0" step="0.01" value={batchForm.unitCost} onChange={e => setB("unitCost")(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-900 border border-sky-500/30 rounded-lg text-sm text-sky-300 font-mono focus:outline-none focus:border-sky-500 transition-colors" />
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Método de pago</label>
-              <div className="flex gap-2">
-                {PAYMENT_METHODS.map(m => (
-                  <button key={m.id} type="button" onClick={() => setB("paymentMethod")(m.id)}
-                    className={`flex-1 py-2 rounded-lg text-xs font-semibold border transition-colors ${batchForm.paymentMethod === m.id ? "bg-amber-500 border-amber-500 text-slate-900" : "border-slate-700 text-slate-400 hover:border-slate-500"}`}>
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Nota (opcional)</label>
-              <input value={batchForm.note} onChange={e => setB("note")(e.target.value)} placeholder="N° de guía, observaciones…"
-                className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors" />
-            </div>
-
-            {batchTotal > 0 && (
-              <div className="flex justify-between items-center px-3 py-2 bg-slate-900/60 rounded-lg border border-slate-700/50">
-                <span className="text-xs text-slate-400">Total del lote</span>
-                <span className="font-mono font-bold text-sky-400">{formatMoney(batchTotal, currencySymbol)}</span>
-              </div>
-            )}
-
-            {batchError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-lg flex items-center gap-2"><AlertTriangle size={13} className="flex-shrink-0" />{batchError}</p>}
-            {batchSuccess && <p className="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-3 py-2 rounded-lg flex items-center gap-2"><CheckCircle size={13} className="flex-shrink-0" />Lote registrado — clasifícalo abajo a medida que lo desempacas.</p>}
-
-            <button onClick={onSubmitBatch} disabled={batchSaving}
-              className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2">
-              {batchSaving && <Loader2 size={15} className="animate-spin" />}Registrar Lote
-            </button>
-          </>
-        )}
-      </div>
-
-      <div className="space-y-5">
-        {pendingBatches.length > 0 && (
-          <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
-            <h3 className="text-sm font-semibold text-white mb-1 flex items-center gap-2"><PackageOpen size={14} className="text-amber-400" />Lotes pendientes de clasificar</h3>
-            <p className="text-[11px] text-slate-500 mb-3">Asigna estas unidades a prendas concretas a medida que las vas desempacando.</p>
-            <div className="space-y-2">
-              {pendingBatches.map(b => (
-                <BatchRow key={b.id} batch={b} garments={garments} locations={locations} companyId={companyId} userName={userName} currencySymbol={currencySymbol} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
-          <h3 className="text-sm font-semibold text-white mb-3">Últimas compras</h3>
-          <div className="space-y-1.5 max-h-[24rem] overflow-y-auto">
-            {purchases.length === 0 && <p className="text-xs text-slate-600 text-center py-6">Sin compras registradas todavía.</p>}
-            {purchases.slice(0, 30).map(p => (
-              <div key={p.id} className="flex items-center gap-2.5 p-2.5 bg-slate-900/40 rounded-lg border border-slate-700/40">
-                <span className="p-1.5 bg-sky-500/15 text-sky-400 rounded-lg flex-shrink-0"><Package size={12} /></span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xs text-slate-300 truncate">{p.garmentName} <span className="text-slate-500">· {p.talla}</span></p>
-                  <p className="text-[11px] text-slate-500">{p.supplierName} · {p.date} · {p.qty} und</p>
-                </div>
-                <span className="text-xs font-mono text-sky-400 flex-shrink-0">{formatMoney(p.total, currencySymbol)}</span>
-              </div>
-            ))}
-          </div>
-        </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function BatchRow({ batch, garments, locations, companyId, userName, currencySymbol }) {
+/** Buscador de variantes (nombre, SKU, talla o color). */
+function VariantPicker({ index, value, onChange, placeholder = "Buscar por nombre, SKU, talla o color…" }) {
+  const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [variant, setVariant] = useState(null);
-  const [qty, setQty] = useState("");
-  const [destination, setDestination] = useState("almacen");
-  const [locationId, setLocationId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
-  const allVariants = flattenAllVariants(garments);
+  const wrapRef = useRef(null);
+  useEffect(() => {
+    const close = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  const results = query.trim() ? index.filter(v => matchesGarmentSearch(v, query)).slice(0, 8) : [];
 
-  async function handleClassify() {
-    const n = Number(qty);
-    setError("");
-    if (!variant) return setError("Elige a qué prenda/variante va.");
-    if (!n || n <= 0) return setError("Cantidad inválida.");
-    if (destination === "almacen" && !locationId) return setError("Elige la ubicación de almacén.");
-
-    setBusy(true);
-    try {
-      const location = locations.find(l => l.id === locationId);
-      await classifyBatchUnits(companyId, {
-        batchId: batch.id, variantSku: variant.variantSku, garmentId: variant.garmentId, garmentName: variant.name,
-        talla: variant.talla, color: variant.color, qty: n,
-        destination, locationId: destination === "almacen" ? locationId : null,
-        locationName: destination === "almacen" ? (location?.name || "") : null,
-        userName,
-      });
-      setSuccess(true);
-      setVariant(null); setQty("");
-      setTimeout(() => setSuccess(false), 2500);
-    } catch (err) {
-      setError(logAndGetErrorMessage(err, "Error al clasificar:"));
-    }
-    setBusy(false);
+  if (value) {
+    return (
+      <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center gap-2">
+        <Package size={13} className="text-amber-400 flex-shrink-0" />
+        <span className="text-sm text-amber-400 font-medium truncate">{value.name}</span>
+        <span className="text-[10px] font-mono text-slate-500 flex-shrink-0">{value.sku}</span>
+        <button type="button" onClick={() => { onChange(null); setQuery(""); }} aria-label="Quitar prenda seleccionada" className="ml-auto flex-shrink-0"><X size={13} className="text-slate-500" /></button>
+      </div>
+    );
   }
+  return (
+    <div className="relative" ref={wrapRef}>
+      <input value={query} onChange={e => { setQuery(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} placeholder={placeholder} className={INPUT} />
+      {open && results.length > 0 && (
+        <div className="absolute z-20 w-full mt-1 bg-slate-800 border border-slate-700 rounded-xl shadow-2xl overflow-y-auto max-h-60">
+          {results.map(v => (
+            <button key={v.key} type="button" onClick={() => { onChange(v); setOpen(false); }}
+              className="w-full text-left px-3 py-2 hover:bg-slate-700 flex items-center justify-between gap-3">
+              <span className="min-w-0">
+                <span className="block text-sm text-slate-200 truncate">{v.name}</span>
+                <span className="block text-[10px] font-mono text-slate-500">{v.sku}</span>
+              </span>
+              <span className="text-[10px] font-mono text-amber-400 flex-shrink-0 text-right">
+                Piso: {v.floor ? v.floorStock : "—"}<br />Almacén: {v.wh ? v.whStock : "—"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {open && query.trim() && results.length === 0 && (
+        <p className="text-[11px] text-slate-500 mt-1.5">Sin resultados. Crea la prenda primero en Inventario → «+ Prenda».</p>
+      )}
+    </div>
+  );
+}
 
-  const pct = Math.round(((batch.totalQty - batch.remainingQty) / batch.totalQty) * 100);
+function StatusLine({ error, msg }) {
+  return (
+    <>
+      {error && (
+        <div role="alert" className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400">
+          <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{error}
+        </div>
+      )}
+      {msg && (
+        <div role="status" className={`flex items-start gap-2 p-3 rounded-lg text-xs border ${msg.startsWith("⚠️") ? "bg-amber-500/10 border-amber-500/30 text-amber-300" : "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"}`}>
+          {msg.startsWith("⚠️") ? <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" /> : <CheckCircle size={13} className="flex-shrink-0 mt-0.5" />}
+          {msg}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Panel para pasar unidades de un lote a prendas concretas. */
+function LotClassifier({ lot, index, locations, onClassify }) {
+  const remaining = lot.qtyTotal - lot.qtyClassified;
+  const blank = () => ({ id: Math.random().toString(36).slice(2), entry: null, dest: "piso", qty: "" });
+  const [rows, setRows] = useState([blank()]);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+  const total = rows.reduce((s, r) => s + (Math.floor(Number(r.qty)) || 0), 0);
+  const patch = (id, p) => setRows(rs => rs.map(r => (r.id === id ? { ...r, ...p } : r)));
+  const ready = rows.every(r => r.entry && Number(r.qty) > 0 && Number.isInteger(Number(r.qty))) && total > 0 && total <= remaining;
+
+  const submit = async () => {
+    setErr(""); setSaving(true);
+    try {
+      await onClassify(lot, rows.map(r => ({ entry: r.entry, destination: r.dest === "piso" ? "piso" : "almacen", locationId: r.dest === "piso" ? null : r.dest, qty: Number(r.qty) })));
+      setRows([blank()]);
+    } catch (e) { setErr(e.message || "No se pudo clasificar."); }
+    setSaving(false);
+  };
 
   return (
-    <div className="bg-slate-900/40 rounded-lg border border-slate-700/40">
-      <button onClick={() => setOpen(o => !o)} className="w-full flex items-center gap-2.5 p-2.5 text-left">
-        <span className="p-1.5 bg-amber-500/15 text-amber-400 rounded-lg flex-shrink-0"><PackageOpen size={12} /></span>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-slate-200 truncate">{batch.description}</p>
-          <p className="text-[11px] text-slate-500">{batch.supplierName} · {batch.remainingQty} de {batch.totalQty} sin clasificar</p>
-          <div className="h-1 bg-slate-700/50 rounded-full overflow-hidden mt-1">
-            <div className="h-full bg-amber-500 rounded-full" style={{ width: `${pct}%` }} />
+    <div className="mt-3 space-y-2.5 border-t border-slate-700/50 pt-3">
+      {rows.map(r => (
+        <div key={r.id} className="space-y-1.5 p-2.5 bg-slate-900/50 border border-slate-700/40 rounded-lg">
+          <VariantPicker index={index} value={r.entry} onChange={entry => patch(r.id, { entry })} />
+          <div className="grid grid-cols-[1fr_5.5rem_auto] gap-2 items-center">
+            <select value={r.dest} onChange={e => patch(r.id, { dest: e.target.value })} aria-label="Destino" className={`${INPUT} !py-2 text-xs`}>
+              <option value="piso">Piso de venta</option>
+              {locations.map(l => <option key={l.id} value={l.id}>Almacén · {l.name}</option>)}
+            </select>
+            <input type="number" min="1" step="1" value={r.qty} onChange={e => patch(r.id, { qty: e.target.value })} placeholder="Cant." aria-label="Cantidad" className={`${INPUT} !py-2 text-xs text-center`} />
+            <button type="button" onClick={() => setRows(rs => (rs.length > 1 ? rs.filter(x => x.id !== r.id) : rs))} disabled={rows.length === 1} aria-label="Quitar fila"
+              className="p-2 text-slate-500 hover:text-red-400 disabled:opacity-30"><Trash2 size={14} /></button>
           </div>
         </div>
-        <ChevronDown size={14} className={`text-slate-500 flex-shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      ))}
+      <button type="button" onClick={() => setRows(rs => [...rs, blank()])} className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300"><Plus size={12} />Agregar otra prenda</button>
+      <div className="flex items-center justify-between gap-3">
+        <p className={`text-[11px] ${total > remaining ? "text-red-400" : "text-slate-400"}`}>
+          Clasificando <span className="font-mono">{total}</span> de <span className="font-mono">{remaining}</span> por clasificar
+        </p>
+        <button type="button" onClick={submit} disabled={!ready || saving}
+          className="px-4 py-2 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 text-xs font-bold rounded-lg flex items-center gap-1.5">
+          {saving && <Loader2 size={13} className="animate-spin" />}Clasificar
+        </button>
+      </div>
+      {err && <p role="alert" className="text-xs text-red-400">{err}</p>}
+    </div>
+  );
+}
 
-      {open && (
-        <div className="p-2.5 pt-0 space-y-2 border-t border-slate-700/50">
-          <VariantPicker variants={allVariants} selected={variant} onSelect={setVariant} label="Asignar a…" />
-          <div className="grid grid-cols-2 gap-2">
-            <input type="number" min="1" max={batch.remainingQty} value={qty} onChange={e => setQty(e.target.value)} placeholder={`Máx. ${batch.remainingQty}`}
-              className="px-2.5 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-            <select value={destination} onChange={e => setDestination(e.target.value)}
-              className="px-2.5 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-amber-500">
-              <option value="almacen">A Almacén</option>
-              <option value="venta">Directo a venta</option>
-            </select>
+/** Anular un lote mal registrado (solo si no se clasificó nada). */
+function CancelLot({ lot, onCancelLot }) {
+  const { companyCurrency } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = async () => {
+    setBusy(true); setErr("");
+    try { await onCancelLot(lot, reason); } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  if (!open) {
+    return <button type="button" onClick={() => setOpen(true)} className="mt-3 text-[11px] text-red-400/80 hover:text-red-400 underline">Anular este lote</button>;
+  }
+  return (
+    <div className="mt-3 p-3 bg-red-500/5 border border-red-500/30 rounded-lg space-y-2">
+      <p className="text-[11px] text-red-300">Se borrará el gasto de este lote ({formatMoney(lot.total, companyCurrency.currencySymbol)}) del historial. No se puede deshacer.</p>
+      <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Motivo (opcional)" aria-label="Motivo de anulación" className={`${INPUT} !py-2 text-xs`} />
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setOpen(false)} disabled={busy} className="flex-1 py-1.5 border border-slate-600 text-slate-300 rounded-lg text-xs">Cancelar</button>
+        <button type="button" onClick={run} disabled={busy} className="flex-1 py-1.5 bg-red-500 hover:bg-red-400 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1">{busy && <Loader2 size={12} className="animate-spin" />}Confirmar anulación</button>
+      </div>
+      {err && <p role="alert" className="text-xs text-red-400">{err}</p>}
+    </div>
+  );
+}
+
+export default function SupplierPurchaseTab({
+  suppliers, warehouseLocations, variantIndex, purchases, lots,
+  mode, setMode, kForm, setKForm, lForm, setLForm,
+  saving, success, error, msg,
+  onSubmitKnown, onSubmitLot, onClassify, onCancelLot, canDelete,
+  canManageSuppliers, canViewFinance,
+}) {
+  const { companyCurrency } = useAuth();
+  const sym = companyCurrency.currencySymbol;
+  const [openLot, setOpenLot] = useState(null);
+
+  const kQty = Number(kForm.qty) || 0;
+  const kCost = Number(kForm.unitCost) || 0;
+  const kValid = kForm.supplier && kForm.product && kForm.dest && Number.isInteger(kQty) && kQty > 0 && kForm.unitCost !== "" && kCost >= 0;
+  const lQty = Number(lForm.qty) || 0;
+  const lCost = Number(lForm.unitCost) || 0;
+  const lValid = lForm.supplier && lForm.what.trim() && Number.isInteger(lQty) && lQty > 0 && lForm.unitCost !== "" && lCost >= 0;
+  const refCost = kForm.product ? Number(kForm.product.floor?.cost || kForm.product.wh?.cost) || 0 : 0;
+  const pendingLots = (lots || []).filter(l => l.status === "pendiente");
+
+  const supplierSelect = (value, onChange) => (
+    <div>
+      <label className={LABEL}>Proveedor *</label>
+      <select value={value} onChange={e => onChange(e.target.value)} className={INPUT}>
+        <option value="">Elegir…</option>
+        {suppliers.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+      </select>
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+        {canManageSuppliers && (
+          <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              {[{ id: "known", label: "Prenda conocida", Icon: Shirt }, { id: "lot", label: "Lote surtido", Icon: Boxes }].map(({ id, label, Icon }) => (
+                <button key={id} type="button" onClick={() => setMode(id)} aria-pressed={mode === id}
+                  className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold border transition-colors ${mode === id ? "bg-amber-500 border-amber-500 text-slate-900" : "bg-slate-800 border-slate-600 text-slate-300 hover:border-slate-500"}`}>
+                  <Icon size={13} />{label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-4">
+              <StatusLine error={error} msg={msg} />
+
+              {mode === "known" ? (
+                <>
+                  {supplierSelect(kForm.supplier, v => setKForm(f => ({ ...f, supplier: v })))}
+                  <div>
+                    <label className={LABEL}>Prenda / variante *</label>
+                    <VariantPicker index={variantIndex} value={kForm.product} onChange={product => setKForm(f => ({ ...f, product }))} />
+                    {kForm.product && (
+                      <p className="text-[11px] text-slate-500 mt-1.5">
+                        Stock actual — Piso: <span className="font-mono text-slate-300">{kForm.product.floor ? kForm.product.floorStock : "no existe"}</span> · Almacén: <span className="font-mono text-slate-300">{kForm.product.wh ? kForm.product.whStock : "no existe"}</span>
+                        {refCost > 0 && <> · Costo actual <span className="font-mono text-amber-400">{formatMoney(refCost, sym)}</span> (se recalcula como promedio ponderado)</>}
+                      </p>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={LABEL}>Ubicación destino *</label>
+                      <select value={kForm.dest} onChange={e => setKForm(f => ({ ...f, dest: e.target.value }))} className={INPUT}>
+                        <option value="">Elegir…</option>
+                        <option value="piso">Piso de venta</option>
+                        {warehouseLocations.map(l => <option key={l.id} value={l.id}>Almacén · {l.name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={LABEL}>Cantidad *</label>
+                      <input type="number" min="1" step="1" value={kForm.qty} onChange={e => setKForm(f => ({ ...f, qty: e.target.value }))} className={INPUT} />
+                    </div>
+                  </div>
+                  <div>
+                    <label className={LABEL}>Costo unitario ({sym}) *</label>
+                    <input type="number" min="0" step="0.01" value={kForm.unitCost} onChange={e => setKForm(f => ({ ...f, unitCost: e.target.value }))} className={INPUT} />
+                  </div>
+                  <PaymentPicker value={kForm.payment} onChange={payment => setKForm(f => ({ ...f, payment }))} />
+                  <div>
+                    <label className={LABEL}>Nota (opcional)</label>
+                    <input value={kForm.note} onChange={e => setKForm(f => ({ ...f, note: e.target.value }))} placeholder="N° de guía, observaciones…" className={INPUT} />
+                  </div>
+                  {kQty > 0 && kForm.unitCost !== "" && (
+                    <div className="flex justify-between items-center p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
+                      <span className="text-sm text-amber-400 font-semibold">Total</span>
+                      <span className="text-lg font-bold font-mono text-amber-400">{formatMoney(kQty * kCost, sym)}</span>
+                    </div>
+                  )}
+                  <button onClick={onSubmitKnown} disabled={!kValid || saving}
+                    className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
+                    {saving && <Loader2 size={16} className="animate-spin" />}
+                    {success ? <><CheckCircle size={16} />¡Guardado!</> : "Registrar Compra"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-[11px] text-slate-400">Para cuando compras a granel y todavía no sabes qué talla, color o prenda exacta trae — regístrala así, y clasifícala de a poco más abajo a medida que la desempacas.</p>
+                  {supplierSelect(lForm.supplier, v => setLForm(f => ({ ...f, supplier: v })))}
+                  <div>
+                    <label className={LABEL}>¿Qué es? *</label>
+                    <input value={lForm.what} onChange={e => setLForm(f => ({ ...f, what: e.target.value }))} placeholder="Ej: Fardo de polos surtido, 3 tallas" className={INPUT} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={LABEL}>Cantidad total *</label>
+                      <input type="number" min="1" step="1" value={lForm.qty} onChange={e => setLForm(f => ({ ...f, qty: e.target.value }))} className={INPUT} />
+                    </div>
+                    <div>
+                      <label className={LABEL}>Costo unitario ({sym}) *</label>
+                      <input type="number" min="0" step="0.01" value={lForm.unitCost} onChange={e => setLForm(f => ({ ...f, unitCost: e.target.value }))} className={INPUT} />
+                    </div>
+                  </div>
+                  <PaymentPicker value={lForm.payment} onChange={payment => setLForm(f => ({ ...f, payment }))} />
+                  <div>
+                    <label className={LABEL}>Nota (opcional)</label>
+                    <input value={lForm.note} onChange={e => setLForm(f => ({ ...f, note: e.target.value }))} placeholder="N° de guía, observaciones…" className={INPUT} />
+                  </div>
+                  {lQty > 0 && lForm.unitCost !== "" && (
+                    <div className="flex justify-between items-center p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
+                      <span className="text-sm text-amber-400 font-semibold">Total</span>
+                      <span className="text-lg font-bold font-mono text-amber-400">{formatMoney(lQty * lCost, sym)}</span>
+                    </div>
+                  )}
+                  <button onClick={onSubmitLot} disabled={!lValid || saving}
+                    className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
+                    {saving && <Loader2 size={16} className="animate-spin" />}
+                    {success ? <><CheckCircle size={16} />¡Guardado!</> : "Registrar Lote"}
+                  </button>
+                </>
+              )}
+            </div>
           </div>
-          {destination === "almacen" && (
-            <select value={locationId} onChange={e => setLocationId(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-slate-800 border border-slate-600 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-amber-500">
-              <option value="">Elegir ubicación…</option>
-              {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          )}
-          {error && <p className="text-[11px] text-red-400">{error}</p>}
-          {success && <p className="text-[11px] text-emerald-400">Clasificado.</p>}
-          <button onClick={handleClassify} disabled={busy}
-            className="w-full py-1.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 text-slate-900 font-semibold text-xs rounded-lg flex items-center justify-center gap-1.5">
-            {busy && <Loader2 size={11} className="animate-spin" />}Clasificar
-          </button>
+        )}
+
+        {/* Últimas compras */}
+        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 flex flex-col">
+          <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2"><History size={15} className="text-amber-400" />Últimas compras</h3>
+          <div className="flex-1 space-y-2 overflow-y-auto max-h-[520px]">
+            {purchases.length === 0 ? (
+              <div className="text-center py-10 text-slate-500">
+                <Truck size={28} className="mx-auto mb-2 opacity-30" />
+                <p className="text-xs">Sin compras registradas todavía.</p>
+              </div>
+            ) : purchases.slice(0, 25).map(t => (
+              <div key={t.id} className="p-3 bg-slate-900/40 border border-slate-700/40 rounded-xl">
+                <div className="flex items-start justify-between gap-2 mb-1">
+                  <p className="text-sm font-semibold text-slate-200 truncate">{t.product}</p>
+                  {canViewFinance && <span className="font-bold font-mono text-red-400 flex-shrink-0">- {formatMoney(t.total, sym)}</span>}
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>{t.date}{t.time ? ` · ${t.time}` : ""}</span>
+                  <span className="truncate">x{t.qty} · {t.supplier || "—"}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-700/70 text-slate-300">
+                    {t.target === "lote" ? "Lote surtido" : t.target === "almacen" ? `Almacén${t.locationName ? ` · ${t.locationName}` : ""}` : "Piso de venta"}
+                  </span>
+                  {t.paymentMethod && <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-700/70 text-slate-300">{t.paymentMethod}</span>}
+                </div>
+                {t.note && <p className="text-xs text-slate-500 mt-1 italic">{t.note}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Lotes por clasificar */}
+      {pendingLots.length > 0 && (
+        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
+          <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2"><Boxes size={15} className="text-amber-400" />Lotes por clasificar <span className="text-xs font-normal text-slate-500">({pendingLots.length})</span></h3>
+          <div className="space-y-2">
+            {pendingLots.map(lot => {
+              const done = lot.qtyClassified; const pct = Math.round((done / lot.qtyTotal) * 100);
+              const isOpen = openLot === lot.id;
+              return (
+                <div key={lot.id} className="p-3 bg-slate-900/40 border border-slate-700/40 rounded-xl">
+                  <button type="button" onClick={() => setOpenLot(isOpen ? null : lot.id)} className="w-full text-left" aria-expanded={isOpen}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-200 truncate">{lot.description}</p>
+                        <p className="text-[11px] text-slate-500">{lot.date} · {lot.supplierName || "—"}{canViewFinance ? ` · ${formatMoney(lot.unitCost, sym)} c/u` : ""}</p>
+                      </div>
+                      <span className="flex items-center gap-1 text-xs font-mono text-amber-400 flex-shrink-0">{done}/{lot.qtyTotal}{isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</span>
+                    </div>
+                    <div className="h-1.5 bg-slate-700 rounded-full mt-2 overflow-hidden"><div className="h-full bg-amber-500" style={{ width: `${pct}%` }} /></div>
+                  </button>
+                  {isOpen && canManageSuppliers && (
+                    <>
+                      <LotClassifier lot={lot} index={variantIndex} locations={warehouseLocations} onClassify={onClassify} />
+                      {canDelete && lot.qtyClassified === 0 && <CancelLot lot={lot} onCancelLot={onCancelLot} />}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

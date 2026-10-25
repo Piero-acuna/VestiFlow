@@ -1,192 +1,438 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/modules/SuppliersModule.jsx
-// Módulo 4 — Proveedores: catálogo de proveedores, compras (entran stock a
-// almacén) y devoluciones (salen de almacén, con estado pendiente/confirmado).
-// Ya no existe un catálogo de "productos de almacén" separado — las compras
-// y devoluciones referencian directo las variantes del Catálogo, igual que
-// ya hace el resto de Almacén (ver conversación).
+// Módulo 3 — Proveedores: catálogo de proveedores, compras a proveedor con
+// destino a almacén, ventas de almacén a proveedor y su cancelación.
+// Extraído de InventorySystem.jsx al separar el monolito por módulos.
+//
+// Este archivo es el "contenedor": todo el estado y los handlers viven acá;
+// las 4 vistas (lista, venta, compra, detalle, formulario) son componentes
+// de presentación bajo src/components/suppliers/ que solo reciben props.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Plus } from "lucide-react";
 import {
-  subscribeToSuppliers, addSupplier, updateSupplier, deleteSupplier,
-  subscribeToSupplierPurchases, recordSupplierPurchase,
-  subscribeToSupplierReturns, recordSupplierReturn, confirmSupplierReturn, cancelSupplierReturn,
-  subscribeToPurchaseBatches, recordPurchaseBatch,
-} from "../services/supabase/suppliersStore";
-import { getNextInvoiceNumber } from "../services/supabase/companyStore";
-import { generateInvoicePDF } from "../utils/generateInvoicePDF";
+  addSupplier, updateSupplier, deleteSupplier,
+  returnFloorToSupplier, recordGarmentPurchase, recordAssortedPurchase, classifyAssortedLot, ensureVariantInCatalog, cancelAssortedLot,
+  updateSupplierSaleStatus, sellWarehouseToSupplier, cancelSupplierSale,
+  getNextInvoiceNumber,
+} from "../services/firestoreService";
+import { exportToExcel } from "../utils/exportExcel";
+import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { logAndGetErrorMessage } from "../utils/errors";
-import { useGarments } from "../hooks/useGarments";
-import { useWarehouseData } from "../hooks/useWarehouseData";
-import { useSupabaseList } from "../hooks/useSupabaseList";
+import { buildVariantIndex, matchesGarmentSearch } from "../utils/apparel";
+import { useCollection } from "../hooks/useCollection";
 import SupplierListTab from "../components/suppliers/SupplierListTab";
+import SupplierSaleTab from "../components/suppliers/SupplierSaleTab";
 import SupplierPurchaseTab from "../components/suppliers/SupplierPurchaseTab";
-import SupplierReturnTab from "../components/suppliers/SupplierReturnTab";
 import SupplierDetailModal from "../components/suppliers/SupplierDetailModal";
 import SupplierFormModal from "../components/suppliers/SupplierFormModal";
+import ConfirmDialog from "../components/shared/ConfirmDialog";
 import { useAuth } from "../contexts/AuthContext";
+import { formatMoney } from "../utils/currency";
+import { sumTotals } from "../utils/finance";
 
-const EMPTY_SUPPLIER = { name: "", ruc: "", category: "Telas", contact: "", phone: "", address: "", status: "Activo" };
-const EMPTY_PURCHASE = { supplierId: "", variant: null, locationId: "", qty: "", unitCost: "", paymentMethod: "efectivo", note: "" };
-const EMPTY_BATCH = { supplierId: "", description: "", qty: "", unitCost: "", paymentMethod: "efectivo", note: "" };
-const EMPTY_RETURN   = { supplierId: "", variant: null, locationId: "", qty: "", unitPrice: "", note: "" };
-
-const SuppliersModule = ({ companyId, userName, canManageSuppliers, canDelete, canViewFinance, billing }) => {
+// ══════════════════════════════════════════════════════════════════════════════
+// MODULE 3 — SUPPLIERS
+// ══════════════════════════════════════════════════════════════════════════════
+const SuppliersModule = ({
+  companyId, userName, canManageSuppliers, canDelete, canViewFinance, billing,
+  suppliers, loadingSuppliers: loadingSup,
+  supplierSales, loadingSupplierSales: loadingSS,
+  warehouseProducts, warehouseStock, warehouseLocations,
+  products = [], assortedLots = [],
+}) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
+  // "suppliers", "supplierSales" y los 3 catálogos de almacén YA NO se
+  // suscriben acá — llegan como prop desde InventorySystem.jsx (los de
+  // almacén se comparten también con WarehouseModule.jsx y
+  // MovementsModule.jsx), en vez de que este módulo abra 5 suscripciones
+  // independientes a exactamente los mismos datos.
+  // "transactions" se deja SIN límite a propósito acá: `supplierOrders` más
+  // abajo muestra el historial COMPLETO de compras con un proveedor
+  // específico (no solo lo reciente) — capar esto truncaría silenciosamente
+  // compras viejas de proveedores con relación larga. (Compárese con
+  // MovementsModule.jsx, que sí puede capar su propia copia porque ahí solo
+  // alimenta un gráfico de "últimos N períodos".)
+  const [transactions]              = useCollection(companyId, "transactions",  "createdAt");
 
-  const [garments] = useGarments(companyId);
-  const { locations } = useWarehouseData(companyId);
-  const [suppliers, loadingSup] = useSupabaseList(subscribeToSuppliers, companyId);
-  const [purchases] = useSupabaseList(subscribeToSupplierPurchases, companyId);
-  const [returns]   = useSupabaseList(subscribeToSupplierReturns, companyId);
-  const [batches]   = useSupabaseList(subscribeToPurchaseBatches, companyId);
+  const stockByProduct = useMemo(() => {
+    const map = {};
+    warehouseStock.forEach(s => {
+      if (!map[s.productId]) map[s.productId] = [];
+      map[s.productId].push(s);
+    });
+    return map;
+  }, [warehouseStock]);
 
-  const [tab, setTab] = useState("list");
-  const [showForm, setShowForm] = useState(false);
+  const [supTab,       setSupTab]      = useState("list");
+  const [showModal,    setShowModal]   = useState(false);
   const [editSupplier, setEditSupplier] = useState(null);
-  const [form, setForm] = useState(EMPTY_SUPPLIER);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  const [selSupplier, setSelSupplier] = useState(null);
+  const [selSupplier,  setSelSupplier] = useState(null);
+  const [detailTab,    setDetailTab]   = useState("ventas");
+  const EMPTY_FORM = { name: "", ruc: "", contact: "", phone: "", address: "", productIds: [], status: "Activo" };
+  const [form,         setForm]        = useState(EMPTY_FORM);
+  const [saving,       setSaving]      = useState(false);
+  const [saveError,    setSaveError]   = useState("");
 
-  const [pForm, setPForm] = useState(EMPTY_PURCHASE);
+  const [ssForm,    setSsForm]    = useState({ supplier: "", product: null, productSearch: "", locationId: "", qty: "", unitPrice: "", note: "", status: "Entregado" });
+  const [ssSaving,  setSsSaving]  = useState(false);
+  const [ssSuccess, setSsSuccess] = useState(false);
+  const [ssError,   setSsError]   = useState("");
+  // Devolución: se busca en AMBOS catálogos (variantIndex) y solo entre prendas
+  // con stock en algún lado. `ssForm.locationId` es el ORIGEN: "piso" o el id
+  // de una ubicación de almacén.
+  const ssFiltered = ssForm.productSearch && !ssForm.product
+    ? variantIndex.filter(v => (v.floorStock > 0 || v.whStock > 0) && matchesGarmentSearch(v, ssForm.productSearch))
+    : [];
+  const ssFromStock = ssForm.product && ssForm.locationId
+    ? (ssForm.locationId === "piso"
+        ? { qty: ssForm.product.floorStock }
+        : ssForm.product.wh ? (stockByProduct[ssForm.product.wh.id] || []).find(s => s.locationId === ssForm.locationId) : null)
+    : null;
+
+  // ── Compra (tienda de ropa) ───────────────────────────────────────────────
+  // Dos modos: "known" (una variante ya en el catálogo → Piso de venta o
+  // Almacén) y "lot" (lote surtido sin clasificar). Los lotes pendientes se
+  // clasifican de a poco (ver SupplierPurchaseTab → LotClassifier).
+  const variantIndex = useMemo(
+    () => buildVariantIndex(products, warehouseProducts, warehouseStock),
+    [products, warehouseProducts, warehouseStock]
+  );
+  const purchases = useMemo(() => transactions.filter(t => t.type === "compra"), [transactions]);
+
+  const EMPTY_KNOWN = { supplier: "", product: null, dest: "", qty: "", unitCost: "", payment: "Efectivo", note: "" };
+  const EMPTY_LOT   = { supplier: "", what: "", qty: "", unitCost: "", payment: "Efectivo", note: "" };
+  const [pMode,   setPMode]   = useState("known");
+  const [kForm,   setKForm]   = useState(EMPTY_KNOWN);
+  const [lForm,   setLForm]   = useState(EMPTY_LOT);
   const [pSaving, setPSaving] = useState(false);
   const [pSuccess, setPSuccess] = useState(false);
-  const [pError, setPError] = useState("");
-  const [pMsg, setPMsg] = useState("");
+  const [pError,  setPError]  = useState("");
+  const [pMsg,    setPMsg]    = useState("");
 
-  const [bForm, setBForm] = useState(EMPTY_BATCH);
-  const [bSaving, setBSaving] = useState(false);
-  const [bSuccess, setBSuccess] = useState(false);
-  const [bError, setBError] = useState("");
+  const flashPurchase = (message) => {
+    setPSuccess(true); setPMsg(message);
+    setTimeout(() => { setPSuccess(false); setPMsg(""); }, 6000);
+  };
 
-  const [rForm, setRForm] = useState(EMPTY_RETURN);
-  const [rSaving, setRSaving] = useState(false);
-  const [rSuccess, setRSuccess] = useState(false);
-  const [rError, setRError] = useState("");
-
-  function openNew() { setEditSupplier(null); setForm(EMPTY_SUPPLIER); setSaveError(""); setShowForm(true); }
-  function openEdit(s) { setEditSupplier(s); setForm({ ...s }); setSaveError(""); setShowForm(true); }
-
-  async function handleSaveSupplier() {
-    if (!form.name || !form.contact) { setSaveError("Nombre y contacto son obligatorios."); return; }
-    setSaving(true); setSaveError("");
-    try {
-      if (editSupplier) await updateSupplier(companyId, editSupplier.id, form);
-      else await addSupplier(companyId, form);
-      setShowForm(false);
-    } catch (err) {
-      setSaveError(logAndGetErrorMessage(err, "Error al guardar proveedor:"));
-    }
-    setSaving(false);
-  }
-
-  async function handleToggleStatus(s) {
-    try { await updateSupplier(companyId, s.id, { status: s.status === "Activo" ? "Inactivo" : "Activo" }); }
-    catch (err) { alert(logAndGetErrorMessage(err, "Error al cambiar estado:")); }
-  }
-
-  async function handleDeleteSupplier(s) {
-    if (!window.confirm(`¿Eliminar a "${s.name}"? Esta acción no se puede deshacer.`)) return;
-    try { await deleteSupplier(companyId, s.id); }
-    catch (err) { alert(logAndGetErrorMessage(err, "Error al eliminar proveedor:")); }
-  }
-
-  async function emitInvoice({ partyName, items, total, note, paymentMethod }) {
-    if (!billing?.razonSocial) return;
-    try {
-      const invoiceNumber = await getNextInvoiceNumber(companyId);
-      generateInvoicePDF({ billing, docType: "PROVEEDOR", partyLabel: "Proveedor", partyName, items, total, note: note || "", invoiceNumber, currencySymbol, paymentMethod });
-    } catch (err) {
-      console.error("Error generando comprobante:", err);
-    }
-  }
-
-  async function handlePurchaseSubmit() {
+  const handleKnownPurchase = async () => {
     setPError(""); setPMsg("");
-    const { supplierId, variant, locationId, qty, unitCost, paymentMethod, note } = pForm;
-    if (!supplierId || !variant || !locationId || !qty || !unitCost) { setPError("Completa todos los campos obligatorios."); return; }
+    const f = kForm;
+    if (!f.supplier || !f.product || !f.dest) return;
+    const qty = Number(f.qty); const cost = Number(f.unitCost);
+    if (!Number.isInteger(qty) || qty <= 0) { setPError("La cantidad debe ser un número entero mayor que cero."); return; }
+    if (!(cost >= 0)) { setPError("El costo unitario no es válido."); return; }
     setPSaving(true);
     try {
-      const supplier = suppliers.find(s => s.id === supplierId);
-      const location = locations.find(l => l.id === locationId);
-      const n = Number(qty), cost = Number(unitCost);
-      await recordSupplierPurchase(companyId, {
-        supplierId, supplierName: supplier?.name || "",
-        variantSku: variant.variantSku, garmentId: variant.garmentId, garmentName: variant.name,
-        talla: variant.talla, color: variant.color,
-        locationId, locationName: location?.name || "",
-        qty: n, unitCost: cost, paymentMethod, note, userName,
+      const sup = suppliers.find(s => s.name === f.supplier);
+      const destination = f.dest === "piso" ? "piso" : "almacen";
+      const loc = destination === "almacen" ? warehouseLocations.find(l => l.id === f.dest) : null;
+      let row = destination === "piso" ? f.product.floor : f.product.wh;
+      let warning = "";
+      if (!row) {
+        // La prenda existe en el otro catálogo: se crea la contraparte (stock 0).
+        const created = await ensureVariantInCatalog(companyId, f.product, destination);
+        row = created.row;
+        if (created.needsPrice) warning = " ⚠️ Se creó la prenda en el piso de venta con precio 0: ponle su precio en Inventario antes de venderla.";
+      }
+      const res = await recordGarmentPurchase(companyId, {
+        supplierId: sup?.id || "", supplierName: f.supplier, destination,
+        productId: row.id, locationId: loc?.id || null, locationName: loc?.name || "",
+        qty, unitCost: cost, paymentMethod: f.payment, note: f.note, userName,
       });
-      setPSuccess(true);
-      await emitInvoice({ partyName: supplier?.name, items: [{ name: variant.name, description: `Talla ${variant.talla}`, qty: n, unitPrice: cost, total: n * cost }], total: n * cost, note, paymentMethod: pForm.paymentMethod });
-      setTimeout(() => { setPSuccess(false); setPForm(EMPTY_PURCHASE); }, 3000);
+      const total = Number(res.total) || qty * cost;
+      flashPurchase(`${warning ? "⚠️ " : ""}Compra registrada: ${qty} × "${f.product.name}" a ${formatMoney(cost, currencySymbol)} c/u (${destination === "piso" ? "piso de venta" : `almacén · ${loc?.name}`}).${warning.replace("⚠️", "")}`);
+      setKForm(prev => ({ ...EMPTY_KNOWN, supplier: prev.supplier, dest: prev.dest, payment: prev.payment }));
+      await emitInvoice({
+        partyName: f.supplier,
+        items: [{ name: f.product.name, description: "", qty, unitPrice: cost, total }],
+        total, note: f.note, operationType: "compra",
+      });
     } catch (err) {
-      setPError(logAndGetErrorMessage(err, "Error al registrar compra:"));
+      setPError(logAndGetErrorMessage(err, "Error al registrar compra a proveedor:", "Error al registrar la compra."));
     }
     setPSaving(false);
-  }
+  };
 
-  async function handleBatchSubmit() {
-    setBError("");
-    const { supplierId, description, qty, unitCost, paymentMethod, note } = bForm;
-    if (!supplierId || !description || !qty || !unitCost) { setBError("Completa todos los campos obligatorios."); return; }
-    setBSaving(true);
+  const handleAssortedPurchase = async () => {
+    setPError(""); setPMsg("");
+    const f = lForm;
+    if (!f.supplier || !f.what.trim()) return;
+    const qty = Number(f.qty); const cost = Number(f.unitCost);
+    if (!Number.isInteger(qty) || qty <= 0) { setPError("La cantidad total debe ser un número entero mayor que cero."); return; }
+    if (!(cost >= 0)) { setPError("El costo unitario no es válido."); return; }
+    setPSaving(true);
     try {
-      const supplier = suppliers.find(s => s.id === supplierId);
-      await recordPurchaseBatch(companyId, {
-        supplierId, supplierName: supplier?.name || "",
-        description, qty: Number(qty), unitCost: Number(unitCost),
-        paymentMethod, note, userName,
+      const sup = suppliers.find(s => s.name === f.supplier);
+      const res = await recordAssortedPurchase(companyId, {
+        supplierId: sup?.id || "", supplierName: f.supplier, description: f.what.trim(),
+        qty, unitCost: cost, paymentMethod: f.payment, note: f.note, userName,
       });
-      setBSuccess(true);
-      setTimeout(() => { setBSuccess(false); setBForm(EMPTY_BATCH); }, 3000);
+      const total = Number(res.total) || qty * cost;
+      flashPurchase(`Lote registrado: ${qty} prendas a ${formatMoney(cost, currencySymbol)} c/u. El gasto ya está contado; clasifícalo más abajo a medida que lo desempaques.`);
+      setLForm(prev => ({ ...EMPTY_LOT, supplier: prev.supplier, payment: prev.payment }));
+      await emitInvoice({
+        partyName: f.supplier,
+        items: [{ name: `Lote surtido: ${f.what.trim()}`, description: "", qty, unitPrice: cost, total }],
+        total, note: f.note, operationType: "compra",
+      });
     } catch (err) {
-      setBError(logAndGetErrorMessage(err, "Error al registrar lote:"));
+      setPError(logAndGetErrorMessage(err, "Error al registrar lote surtido:", "Error al registrar el lote."));
     }
-    setBSaving(false);
-  }
+    setPSaving(false);
+  };
 
-  async function handleReturnSubmit() {
-    setRError("");
-    const { supplierId, variant, locationId, qty, unitPrice, note } = rForm;
-    if (!supplierId || !variant || !locationId || !qty || !unitPrice) { setRError("Completa todos los campos obligatorios."); return; }
-    setRSaving(true);
+  // rows: [{ entry, destination, locationId, qty }] — lanza Error con mensaje
+  // legible (LotClassifier lo muestra bajo el panel).
+  const handleClassifyLot = async (lot, rows) => {
     try {
-      const supplier = suppliers.find(s => s.id === supplierId);
-      const location = locations.find(l => l.id === locationId);
-      await recordSupplierReturn(companyId, {
-        supplierId, supplierName: supplier?.name || "",
-        variantSku: variant.variantSku, garmentId: variant.garmentId, garmentName: variant.name,
-        talla: variant.talla, color: variant.color,
-        locationId, locationName: location?.name || "",
-        qty: Number(qty), unitPrice: Number(unitPrice), note, userName,
-      });
-      setRSuccess(true);
-      setTimeout(() => { setRSuccess(false); setRForm(EMPTY_RETURN); }, 3000);
+      const resolved = new Map(); // una sola contraparte por (variante, destino)
+      let needsPrice = false;
+      const items = [];
+      for (const r of rows) {
+        const cacheKey = `${r.entry.key}|${r.destination}`;
+        let row = r.destination === "piso" ? r.entry.floor : r.entry.wh;
+        if (!row) {
+          if (!resolved.has(cacheKey)) {
+            const created = await ensureVariantInCatalog(companyId, r.entry, r.destination);
+            needsPrice = needsPrice || created.needsPrice;
+            resolved.set(cacheKey, created.row);
+          }
+          row = resolved.get(cacheKey);
+        }
+        items.push({ destination: r.destination, productId: row.id, locationId: r.locationId, qty: r.qty });
+      }
+      const res = await classifyAssortedLot(companyId, lot.id, items, userName);
+      const n = items.reduce((s, i) => s + i.qty, 0);
+      flashPurchase(`${needsPrice ? "⚠️ " : ""}Clasificadas ${n} prendas del lote "${lot.description}". Quedan ${res.remaining} por clasificar.${needsPrice ? " Se crearon prendas en el piso de venta con precio 0: ponles precio en Inventario." : ""}`);
     } catch (err) {
-      setRError(logAndGetErrorMessage(err, "Error al registrar devolución:"));
+      throw new Error(logAndGetErrorMessage(err, "Error al clasificar lote:", "No se pudo clasificar el lote."));
     }
-    setRSaving(false);
+  };
+
+  const handleCancelLot = async (lot, reason) => {
+    try {
+      await cancelAssortedLot(companyId, lot.id, reason, userName);
+      flashPurchase(`Lote "${lot.description}" anulado. Su gasto ya no cuenta en el historial.`);
+    } catch (err) {
+      throw new Error(logAndGetErrorMessage(err, "Error al anular lote:", "No se pudo anular el lote."));
+    }
+  };
+
+  const handleSaveSupplier = async () => {
+    if (!form.name || !form.contact) return;
+    setSaveError("");
+    setSaving(true);
+    try {
+      const selectedProducts = form.productIds
+        .map(id => warehouseProducts.find(p => p.id === id))
+        .filter(Boolean)
+        .map(p => ({ id: p.id, name: p.name }));
+      if (editSupplier) {
+        if (!editSupplier.id) throw new Error("ID del proveedor no encontrado");
+        await updateSupplier(companyId, editSupplier.id, {
+          name: form.name, ruc: form.ruc, contact: form.contact, phone: form.phone,
+          address: form.address, products: selectedProducts, status: form.status,
+        });
+      } else {
+        await addSupplier(companyId, {
+          name: form.name, ruc: form.ruc, contact: form.contact, phone: form.phone,
+          address: form.address, products: selectedProducts, status: "Activo",
+        });
+      }
+      setForm(EMPTY_FORM);
+      setEditSupplier(null);
+      setShowModal(false);
+    } catch (err) {
+      setSaveError(logAndGetErrorMessage(err, "Error guardando proveedor:", "Error al guardar. Revisa la consola."));
+    }
+    setSaving(false);
+  };
+
+  function closeSupplierForm() {
+    setShowModal(false);
+    setEditSupplier(null);
+    setForm(EMPTY_FORM);
+    setSaveError("");
   }
 
-  async function handleConfirmReturn(r) {
-    try { await confirmSupplierReturn(companyId, r.id); }
-    catch (err) { alert(logAndGetErrorMessage(err, "Error al confirmar devolución:")); }
-  }
-  async function handleCancelReturn(r) {
-    if (!window.confirm("¿Cancelar esta devolución pendiente?")) return;
-    try { await cancelSupplierReturn(companyId, r.id); }
-    catch (err) { alert(logAndGetErrorMessage(err, "Error al cancelar devolución:")); }
+  function openEditSupplier(s) {
+    setSaveError("");
+    setEditSupplier(s);
+    setForm({ name: s.name||"", ruc: s.ruc||"", contact: s.contact||"", phone: s.phone||"", address: s.address||"", productIds: (s.products||[]).map(p => p.id), status: s.status||"Activo" });
+    setShowModal(true);
   }
 
-  const TABS = [
-    { id: "list", label: "📋 Proveedores" },
-    { id: "purchase", label: "📥 Compra" },
-    { id: "return", label: "📤 Devolución" },
-  ];
+  const handleToggleSupplierStatus = async (e, s) => {
+    e.stopPropagation();
+    const next = s.status === "Activo" ? "Inactivo" : "Activo";
+    try { await updateSupplier(companyId, s.id, { status: next }); }
+    catch (err) { alert(logAndGetErrorMessage(err, "Error cambiando estado del proveedor:", "No se pudo cambiar el estado del proveedor.")); }
+  };
+
+  // HALLAZGO CORREGIDO: antes era window.confirm() + alert() nativos — ver
+  // el mismo cambio en InventoryModule.jsx (handleDeleteProduct) para el
+  // detalle completo. Acá se guarda el proveedor a borrar en estado
+  // (deleteSupplierTarget) porque, a diferencia de Inventario, no hay un
+  // "proveedor seleccionado" ya en el estado del módulo — este handler
+  // recibe el proveedor como parámetro desde SupplierListTab.
+  const [deleteSupplierTarget, setDeleteSupplierTarget] = useState(null);
+  const handleDeleteSupplier = (supplier) => {
+    if (!supplier) return;
+    setDeleteSupplierTarget(supplier);
+  };
+  async function confirmDeleteSupplier() {
+    try {
+      await deleteSupplier(companyId, deleteSupplierTarget.id);
+    } catch (err) {
+      throw new Error(logAndGetErrorMessage(err, "Error al eliminar proveedor:", "Hubo un error al eliminar el proveedor."));
+    }
+  }
+
+  const handleSupplierSale = async () => {
+    setSsError("");
+    if (!ssForm.supplier || !ssForm.product || !ssForm.locationId || !ssForm.qty || !ssForm.unitPrice) return;
+    const qty = Number(ssForm.qty);
+    if (ssFromStock && qty > ssFromStock.qty) {
+      setSsError(`Solo hay ${ssFromStock.qty} prendas disponibles en ese origen.`);
+      return;
+    }
+    setSsSaving(true);
+    try {
+      const sup = suppliers.find(s => s.name === ssForm.supplier);
+      const entry = ssForm.product;
+      if (ssForm.locationId === "piso") {
+        await returnFloorToSupplier(companyId, {
+          productId: entry.floor.id, qty, unitPrice: Number(ssForm.unitPrice),
+          supplierId: sup?.id || "", supplierName: ssForm.supplier,
+          note: ssForm.note, userName, status: ssForm.status,
+        });
+      } else {
+        const loc = warehouseLocations.find(l => l.id === ssForm.locationId);
+        await sellWarehouseToSupplier(companyId, {
+          warehouseProductId: entry.wh.id, warehouseProductName: entry.name, sku: entry.sku || "",
+          description: entry.wh.description || "",
+          locationId: ssForm.locationId, locationName: loc?.name || "",
+          packCount: qty, packName: entry.wh.packName || "Prenda", packQty: entry.wh.packQty || 1,
+          unitPricePerPack: Number(ssForm.unitPrice), supplierId: sup?.id || "", supplierName: ssForm.supplier,
+          note: ssForm.note, userName, status: ssForm.status,
+        });
+      }
+      setSsSuccess(true);
+      if (ssForm.status === "Entregado") {
+        await emitInvoice({
+          partyName: ssForm.supplier,
+          items: [{ name: ssForm.product.name, description: "", qty, unitPrice: Number(ssForm.unitPrice), total: qty * Number(ssForm.unitPrice) }],
+          total: qty * Number(ssForm.unitPrice),
+          note: ssForm.note, operationType: "venta",
+        });
+      }
+      setTimeout(() => { setSsSuccess(false); setSsForm({ supplier: "", product: null, productSearch: "", locationId: "", qty: "", unitPrice: "", note: "", status: "Entregado" }); }, 2500);
+    } catch (err) {
+      setSsError(logAndGetErrorMessage(err, "Error al registrar venta a proveedor:", "Error al registrar la venta."));
+    }
+    setSsSaving(false);
+  };
+
+  const totalSales   = sumTotals(supplierSales);
+  const pendingCnt   = supplierSales.filter(r => r.status === "Pendiente").length;
+  const deliveredCnt = supplierSales.filter(r => r.status === "Entregado").length;
+  const cancelledCnt = supplierSales.filter(r => r.status === "Cancelado").length;
+
+  const [invoiceMsgSupplier, setInvoiceMsgSupplier] = useState("");
+
+  async function emitInvoice({ partyName, items, total, note, operationType }) {
+    if (!billing?.razonSocial) {
+      setInvoiceMsgSupplier("No se generó comprobante: completa tus Datos de Facturación en el Panel.");
+      setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+      return;
+    }
+    try {
+      const invoiceNumber = await getNextInvoiceNumber(companyId);
+      emitReceiptDocument({
+        billing, docType: "PROVEEDOR", partyLabel: "Proveedor", operationType,
+        partyName: partyName || "—", items, total, note: note || "", invoiceNumber,
+        currencySymbol,
+      });
+    } catch (err) {
+      setInvoiceMsgSupplier(logAndGetErrorMessage(err, "Error al generar comprobante:", "Ocurrió un error al generar el comprobante."));
+      setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+    }
+  }
+
+  async function handleMarkDelivered(sale) {
+    setInvoiceMsgSupplier("");
+    try {
+      await updateSupplierSaleStatus(companyId, sale.id, "Entregado");
+      await emitInvoice({
+        partyName: sale.supplier,
+        items: [{ name: sale.packName ? `${sale.product} — ${sale.packName}` : sale.product, description: sale.description || "", qty: sale.qty, unitPrice: sale.unitPrice, total: sale.total }],
+        total: sale.total,
+        note: sale.note, operationType: "venta",
+      });
+    } catch (err) {
+      setInvoiceMsgSupplier(logAndGetErrorMessage(err, "Error al marcar entregado / generar comprobante:", "Ocurrió un error al generar el comprobante."));
+      setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+    }
+  }
+
+  async function handleCancelSale(sale) {
+    const hasReturn = sale.warehouseProductId && sale.locationId;
+    const confirmMsg = hasReturn
+      ? `¿Cancelar esta venta? Se devolverán ${sale.qty} ${sale.packName || "empaque(s)"} de "${sale.product}" al almacén (${sale.locationName}).`
+      : `¿Cancelar esta venta? Esta venta es de antes de esta función y no tiene datos de almacén guardados, así que el stock NO se devolverá automáticamente — tendrás que agregarlo tú manualmente si corresponde.`;
+    if (!confirm(confirmMsg)) return;
+    try {
+      await cancelSupplierSale(companyId, sale, userName);
+      alert(hasReturn ? "Venta cancelada. El stock volvió al almacén." : "Venta marcada como cancelada. Recuerda ajustar el stock manualmente.");
+    } catch (err) {
+      alert(logAndGetErrorMessage(err, "Error al cancelar venta a proveedor:", "Ocurrió un error al cancelar la venta."));
+    }
+  }
+
+  function handleExportSupplierSales() {
+    const rows = supplierSales.map(sale => {
+      const base = {
+        "Proveedor": sale.supplier || "—",
+        "Producto":  sale.product || "",
+        "Cantidad":  sale.qty ?? "",
+        "Fecha":     sale.date || "",
+        "Estado":    sale.status || "",
+      };
+      if (canViewFinance) {
+        base[`Precio Unitario (${currencySymbol})`] = Number((sale.unitPrice ?? 0).toFixed(2));
+        base[`Total (${currencySymbol})`]           = Number((sale.total ?? 0).toFixed(2));
+      }
+      return base;
+    });
+    exportToExcel(rows, "Vestiflow_Devoluciones_Proveedor", "Devoluciones");
+  }
+
+  // Emparejar por supplierId cuando la fila ya lo tiene (compras/ventas
+  // hechas después de 0024, o backfillada porque el nombre coincidía) — así
+  // renombrar un proveedor no le "borra" su historial. Las filas viejas que
+  // el backfill no pudo resolver (nombre ya distinto al de hoy) siguen
+  // cayendo al match por nombre, igual que antes de este arreglo.
+  const supplierOrders = selSupplier
+    ? transactions.filter(t => t.type === "compra" && (t.supplierId ? t.supplierId === selSupplier.id : t.supplier === selSupplier.name))
+    : [];
+  const supplierSalesHistory = selSupplier
+    ? supplierSales.filter(sale => sale.supplierId ? sale.supplierId === selSupplier.id : sale.supplier === selSupplier.name)
+    : [];
+  const totalVendido = sumTotals(supplierSalesHistory);
+
+  function closeSupplierDetail() {
+    setSelSupplier(null);
+    setDetailTab("ventas");
+  }
+
+  function goToPurchaseTabFor(supplierName) {
+    setKForm(f => ({ ...f, supplier: supplierName }));
+    setLForm(f => ({ ...f, supplier: supplierName }));
+    setSupTab("purchase");
+    setSelSupplier(null);
+  }
 
   return (
     <div className="space-y-5">
@@ -196,45 +442,84 @@ const SuppliersModule = ({ companyId, userName, canManageSuppliers, canDelete, c
           <p className="text-sm text-slate-400">{suppliers.length} registrados</p>
         </div>
         {canManageSuppliers && (
-          <button onClick={openNew}
-            className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-sm rounded-xl transition-colors">
+          <button onClick={() => setShowModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-sm rounded-xl transition-colors shadow-lg shadow-amber-500/20">
             <Plus size={16} /> Nuevo Proveedor
           </button>
         )}
       </div>
 
       <div className="flex flex-wrap gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 w-fit">
-        {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${tab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
+        {[{ id: "list", label: "📋 Proveedores" }, { id: "purchase", label: "📥 Compra" }, { id: "sales", label: "↩️ Devolución" }].map(t => (
+          <button key={t.id} onClick={() => setSupTab(t.id)}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${supTab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
             {t.label}
           </button>
         ))}
       </div>
 
-      {tab === "list" && (
-        <SupplierListTab suppliers={suppliers} loading={loadingSup} canManage={canManageSuppliers} canDelete={canDelete}
-          onSelect={setSelSupplier} onToggleStatus={handleToggleStatus} onEdit={openEdit} onDelete={handleDeleteSupplier} />
-      )}
-      {tab === "purchase" && (
-        <SupplierPurchaseTab suppliers={suppliers} garments={garments} locations={locations} companyId={companyId} userName={userName}
-          form={pForm} setForm={setPForm} saving={pSaving} success={pSuccess} error={pError} msg={pMsg}
-          onSubmit={handlePurchaseSubmit} currencySymbol={currencySymbol} purchases={purchases}
-          batchForm={bForm} setBatchForm={setBForm} batchSaving={bSaving} batchSuccess={bSuccess} batchError={bError}
-          onSubmitBatch={handleBatchSubmit} batches={batches} />
-      )}
-      {tab === "return" && (
-        <SupplierReturnTab suppliers={suppliers} garments={garments} locations={locations}
-          form={rForm} setForm={setRForm} saving={rSaving} success={rSuccess} error={rError}
-          onSubmit={handleReturnSubmit} currencySymbol={currencySymbol} returns={returns}
-          canManage={canManageSuppliers} onConfirm={handleConfirmReturn} onCancel={handleCancelReturn} />
+      {supTab === "list" && (
+        <SupplierListTab
+          suppliers={suppliers} loadingSup={loadingSup} supplierSales={supplierSales}
+          canManageSuppliers={canManageSuppliers} canDelete={canDelete}
+          onSelectSupplier={setSelSupplier}
+          onToggleStatus={handleToggleSupplierStatus}
+          onEditSupplier={openEditSupplier}
+          onDeleteSupplier={handleDeleteSupplier}
+        />
       )}
 
-      <SupplierDetailModal supplier={selSupplier} onClose={() => setSelSupplier(null)}
-        purchases={purchases} returns={returns} currencySymbol={currencySymbol} canViewFinance={canViewFinance} />
+      {supTab === "sales" && (
+        <SupplierSaleTab
+          suppliers={suppliers} warehouseLocations={warehouseLocations} stockByProduct={stockByProduct}
+          ssForm={ssForm} setSsForm={setSsForm} ssSaving={ssSaving} ssSuccess={ssSuccess} ssError={ssError}
+          ssFiltered={ssFiltered} ssFromStock={ssFromStock}
+          onSubmit={handleSupplierSale} canManageSuppliers={canManageSuppliers} canViewFinance={canViewFinance}
+          supplierSales={supplierSales} loadingSS={loadingSS}
+          totalSales={totalSales} pendingCnt={pendingCnt} deliveredCnt={deliveredCnt} cancelledCnt={cancelledCnt}
+          invoiceMsgSupplier={invoiceMsgSupplier}
+          onMarkDelivered={handleMarkDelivered} onCancelSale={handleCancelSale}
+          onExport={handleExportSupplierSales}
+        />
+      )}
 
-      <SupplierFormModal show={showForm} onClose={() => setShowForm(false)} editSupplier={editSupplier}
-        form={form} setForm={setForm} saveError={saveError} saving={saving} onSave={handleSaveSupplier} />
+      {supTab === "purchase" && (
+        <SupplierPurchaseTab
+          suppliers={suppliers} warehouseLocations={warehouseLocations}
+          variantIndex={variantIndex} purchases={purchases} lots={assortedLots}
+          mode={pMode} setMode={setPMode}
+          kForm={kForm} setKForm={setKForm} lForm={lForm} setLForm={setLForm}
+          saving={pSaving} success={pSuccess} error={pError} msg={pMsg}
+          onSubmitKnown={handleKnownPurchase} onSubmitLot={handleAssortedPurchase} onClassify={handleClassifyLot} onCancelLot={handleCancelLot} canDelete={canDelete}
+          canManageSuppliers={canManageSuppliers} canViewFinance={canViewFinance}
+        />
+      )}
+
+      <SupplierDetailModal
+        supplier={selSupplier} onClose={closeSupplierDetail}
+        detailTab={detailTab} setDetailTab={setDetailTab}
+        supplierOrders={supplierOrders} supplierSalesHistory={supplierSalesHistory} totalVendido={totalVendido}
+        canViewFinance={canViewFinance} canManageSuppliers={canManageSuppliers}
+        invoiceMsgSupplier={invoiceMsgSupplier}
+        onMarkDelivered={handleMarkDelivered} onCancelSale={handleCancelSale}
+        onGoToPurchaseTab={() => goToPurchaseTabFor(selSupplier?.name)}
+      />
+
+      <SupplierFormModal
+        show={showModal} onClose={closeSupplierForm} editSupplier={editSupplier}
+        form={form} setForm={setForm} saveError={saveError}
+        warehouseProducts={warehouseProducts} saving={saving} onSave={handleSaveSupplier}
+      />
+
+      <ConfirmDialog
+        open={!!deleteSupplierTarget}
+        title="Eliminar proveedor"
+        message={`¿Estás seguro de que quieres eliminar al proveedor "${deleteSupplierTarget?.name}"? Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar"
+        destructive
+        onConfirm={confirmDeleteSupplier}
+        onClose={() => setDeleteSupplierTarget(null)}
+      />
     </div>
   );
 };
