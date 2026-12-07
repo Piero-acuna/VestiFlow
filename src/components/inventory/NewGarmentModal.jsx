@@ -23,11 +23,18 @@ const MAX_PHOTOS = 6;
 export default function NewGarmentModal({
   companyId, userName, products, warehouseProducts, locations,
   canManageWarehouse, onClose, onCreated,
+  // Modo "Agregar variantes": { styleId, baseName, category, brand, description, price,
+  // minStock, sku (base), photos, existingKeys:Set<variantKey> }. El nombre, SKU base y
+  // fotos son los de la prenda; las tallas/colores que ya existen no se vuelven a crear.
+  base = null,
 }) {
   const { companyCurrency } = useAuth();
   const sym = companyCurrency.currencySymbol;
 
-  const [form, setForm] = useState(() => ({
+  const [form, setForm] = useState(() => (base ? {
+    name: base.baseName, category: base.category || "", brand: base.brand || "", description: base.description || "",
+    sku: base.sku, price: base.price ? String(base.price) : "", cost: "", minStock: String(base.minStock ?? 2),
+  } : {
     name: "", category: "", brand: "", description: "",
     sku: nextStyleSku(products, warehouseProducts),
     price: "", cost: "", minStock: "2",
@@ -87,10 +94,16 @@ export default function NewGarmentModal({
   };
 
   // ── Variantes ──────────────────────────────────────────────────────────
-  const matrix = useMemo(
+  const fullMatrix = useMemo(
     () => (sizes.length && colors.length ? buildVariantMatrix(sizes, colors) : []),
     [sizes, colors]
   );
+  // En modo "agregar variantes" se omiten las combinaciones que la prenda ya tiene.
+  const matrix = useMemo(
+    () => (base?.existingKeys ? fullMatrix.filter(v => !base.existingKeys.has(v.key)) : fullMatrix),
+    [fullMatrix, base]
+  );
+  const alreadyThere = fullMatrix.length - matrix.length;
   const skuByKey = useMemo(() => buildVariantSkus(form.sku, matrix), [form.sku, matrix]);
   const qtyOf = (key) => Math.max(0, Math.floor(Number(qtyByKey[key]) || 0));
   const totalQty = matrix.reduce((s, v) => s + qtyOf(v.key), 0);
@@ -108,7 +121,8 @@ export default function NewGarmentModal({
     const name = form.name.trim();
     if (!name) return setError("Escribe el nombre de la prenda.");
     if (!form.sku.trim()) return setError("El SKU no puede estar vacío.");
-    if (!matrix.length) return setError("Elige al menos una talla y un color para armar las variantes.");
+    if (!fullMatrix.length) return setError("Elige al menos una talla y un color para armar las variantes.");
+    if (!matrix.length) return setError("Todas esas combinaciones ya existen en la prenda. Elige otra talla o color.");
     if (destination === "piso" && !(Number(form.price) > 0)) return setError("Indica el precio de venta.");
     if (destination === "almacen") {
       if (!canManageWarehouse) return setError("No tienes permiso para gestionar Almacén.");
@@ -126,14 +140,15 @@ export default function NewGarmentModal({
     try {
       const loc = locations.find(l => l.id === locationId);
       const result = await createGarment(companyId, {
-        styleId: newStyleId(),
+        styleId: base?.styleId || newStyleId(),
         baseName: name, description: form.description.trim(),
         category: form.category.trim(), brand: form.brand.trim(),
         price: form.price, cost: form.cost, minStock: form.minStock,
         variants: matrix.map(v => ({ ...v, sku: skuByKey[v.key], qty: qtyOf(v.key) })),
         destination, locationId, locationName: loc?.name || "",
         registerAsPurchase: showPurchaseToggle && registerAsPurchase,
-        photoFiles: photos.map(p => p.file),
+        photoFiles: base ? [] : photos.map(p => p.file),
+        existingPhotos: base ? (base.photos || []) : undefined,
         userName,
       });
       onCreated?.({ name, destination, ...result });
@@ -150,7 +165,7 @@ export default function NewGarmentModal({
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={saving ? undefined : onClose} />
       <div className="relative z-10 w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden" role="dialog" aria-label="Nueva Prenda">
         <div className="flex items-center justify-between p-5 border-b border-slate-700">
-          <h3 className="font-bold text-white flex items-center gap-2"><Plus size={16} className="text-amber-400" />Nueva Prenda</h3>
+          <h3 className="font-bold text-white flex items-center gap-2"><Plus size={16} className="text-amber-400" />{base ? "Agregar tallas o colores" : "Nueva Prenda"}</h3>
           <button onClick={onClose} disabled={saving} aria-label="Cerrar" className="p-2 hover:bg-slate-800 rounded-lg text-slate-400 disabled:opacity-40"><X size={18} /></button>
         </div>
 
@@ -161,7 +176,7 @@ export default function NewGarmentModal({
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">Nombre de la prenda *</label>
-                <input type="text" value={form.name} onChange={e => set("name", e.target.value)} placeholder="Ej: Polo Oversize Algodón" className={INPUT} />
+                <input type="text" value={form.name} onChange={e => set("name", e.target.value)} placeholder="Ej: Polo Oversize Algodón" disabled={!!base} className={`${INPUT} disabled:opacity-60`} />
               </div>
               <div>
                 <label className="text-xs text-slate-400 mb-1 block">Categoría</label>
@@ -176,7 +191,7 @@ export default function NewGarmentModal({
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">SKU</label>
                 <p className="text-[10px] text-slate-500 mb-1">Automático — el de cada talla/color se arma a partir de este</p>
-                <input type="text" value={form.sku} onChange={e => set("sku", e.target.value)} className={`${INPUT} font-mono sm:max-w-[200px]`} />
+                <input type="text" value={form.sku} onChange={e => set("sku", e.target.value)} disabled={!!base} className={`${INPUT} font-mono sm:max-w-[200px] disabled:opacity-60`} />
               </div>
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">Descripción</label>
@@ -186,6 +201,9 @@ export default function NewGarmentModal({
           </div>
 
           {/* Fotos */}
+          {base ? (
+            <p className="text-[11px] text-slate-500">Las variantes nuevas usan las fotos de la prenda.</p>
+          ) : (
           <div>
             <p className={SECTION}>Fotos</p>
             <div
@@ -223,6 +241,7 @@ export default function NewGarmentModal({
               <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { addFiles(e.target.files); e.target.value = ""; }} />
             </div>
           </div>
+          )}
 
           {/* Precios */}
           <div className="bg-slate-800/50 border border-slate-700/60 rounded-xl p-4">
@@ -294,6 +313,9 @@ export default function NewGarmentModal({
               )}
             </div>
 
+            {alreadyThere > 0 && (
+              <p className="text-[11px] text-slate-500 mb-2">{alreadyThere} combinación{alreadyThere === 1 ? "" : "es"} ya existe{alreadyThere === 1 ? "" : "n"} en la prenda y se omite{alreadyThere === 1 ? "" : "n"}.</p>
+            )}
             {matrix.length === 0 ? (
               <div className="p-3 bg-slate-800/50 border border-slate-700/60 rounded-lg text-center text-xs text-slate-500">
                 Elige al menos una talla y un color para armar las variantes.

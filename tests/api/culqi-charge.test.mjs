@@ -238,7 +238,7 @@ test("país: tarjeta y conexión de MX → se REEMBOLSA, 403 con explicación, n
   const { res, admin, fetchFn, alerts } = await run({ fetchOpts: { charge: chargeWith(srcOf("MX", "MX")) } });
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.refunded, true);
-  assert.match(res.body.error, /Mercado Pago/);
+  assert.match(res.body.error, /Perú/);
   assert.ok(fetchFn.calls.some((c) => c.url.endsWith("/refunds") && c.body.charge_id === "chr_test_1"));
   assert.equal(admin.st.rpc.length, 0, "no se activó la suscripción");
   assert.equal(ledger(admin).status, "refunded");
@@ -310,7 +310,7 @@ test("tope: 3 intentos bloqueados en 24 h → 403 ANTES de cobrar (no se cobra n
   const ctx = makeDeps();
   for (let i = 0; i < 3; i++) ctx.admin.st.payments.set(`old${i}`, { id: `old${i}`, company_id: CID, country_check: "mismatch", created_at: new Date(Date.now() - 3600e3).toISOString() });
   const res = makeRes(); await createHandler(ctx.deps)(makeReq(body()), res);
-  assert.equal(res.statusCode, 403); assert.match(res.body.error, /Mercado Pago/);
+  assert.equal(res.statusCode, 403); assert.match(res.body.error, /Perú/);
   assert.equal(ctx.fetchFn.calls.length, 0);
   assert.equal(ctx.admin.st.payments.size, 3, "no se creó un 4.º pago");
 });

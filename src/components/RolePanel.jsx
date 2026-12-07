@@ -1,27 +1,32 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/RolePanel.jsx
 //
-// Botón "Panel" junto a la insignia de rol en el header. Al abrirse muestra:
-//   • "Mis Datos" → info del usuario logueado (todos)
-//   • "Equipo"     → registrar empleados y editar sus PERMISOS GRANULARES
-//                    (solo el Dueño, ver canManage)
+// Página "Panel" (se abre con el botón "Panel" junto a la insignia de rol; el
+// mismo botón pasa a "← Volver"). Pestañas:
+//   • "Mis Datos"     → datos del usuario, celular y suscripción (todos; pagar: Dueño)
+//   • "Equipo"        → registrar empleados y editar sus PERMISOS GRANULARES (Dueño)
+//   • "Facturación"   → datos de la empresa para los comprobantes (Dueño)
+//   • "Dispositivos"  → lector de código de barras e impresora de ESTE terminal
+//   • "Soporte"       → contacto y enlaces de ayuda
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
 import {
-  LayoutPanelLeft, X, UserPlus, Users, Mail, Lock, User as UserIcon,
+  LayoutPanelLeft, UserPlus, Users, Mail, Lock, User as UserIcon,
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
   Power, PowerOff, ChevronDown, Settings2, Save, Receipt, Building2,
-  Package, BarChart2, Warehouse, Truck, Sliders, Zap, Globe, Loader2,
-  ScanBarcode,
+  Package, BarChart2, Warehouse, Truck, Sliders, Zap, Loader2,
+  ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, BookOpen, FileText,
 } from "lucide-react";
 import { PERMISSION_GROUPS, defaultPermissions, getEffectivePermissions } from "../config/permissions";
-import { COUNTRIES, getCountryConfig } from "../config/countryConfig";
+import { PLAN_AMOUNT_SOLES } from "../config/pricing";
+import { LEGAL } from "../config/legal";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
 import PaywallScreen from "./PaywallScreen";
-import DeviceSettingsModal from "./DeviceSettingsModal";
+import { DeviceSettingsPanel } from "./DeviceSettingsModal";
+import LegalLink from "./legal/LegalLink";
 
+// Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
 const GROUP_ICONS = {
   inventario:   <Package size={12} />,
@@ -148,146 +153,143 @@ function PermissionsEditor({ value, onChange, disabled, showPresets }) {
   );
 }
 
+
 // ════════════════════════════════════════════════════════════════════════════
-export default function RolePanel({
+// Botón del header: "Panel" → al abrir la página pasa a "← Volver".
+// ════════════════════════════════════════════════════════════════════════════
+export function PanelButton({ active, onClick }) {
+  if (active) {
+    return (
+      <button onClick={onClick}
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-900 transition-colors">
+        <ArrowLeft size={13} /> Volver
+      </button>
+    );
+  }
+  return (
+    <button onClick={onClick}
+      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600 transition-colors">
+      <LayoutPanelLeft size={13} /> Panel
+    </button>
+  );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// Página Panel
+// ════════════════════════════════════════════════════════════════════════════
+export default function PanelPage({
   userProfile, companyName, canManage,
   employees, employeesLoading,
   onRegisterEmployee, onChangePermissions, onToggleActive,
-  billing, onSaveBilling,
-  companyCurrency, onChangeCountry,
+  billing, onSaveBilling, onUpdatePhone,
   subscription, isBlocked, trialDaysLeft, companyId, getIdToken,
 }) {
-  const [open,     setOpen]     = useState(false);
-  const [tab,      setTab]      = useState("perfil"); // "perfil" | "equipo"
+  const [tab,      setTab]      = useState("perfil");
   const [showForm, setShowForm] = useState(false);
-  const [showDevices, setShowDevices] = useState(false);
+  const isOwner = userProfile?.role === "owner";
 
-  function toggle() {
-    setOpen(o => !o);
-    setTab("perfil");
-    setShowForm(false);
-  }
+  const tabs = [
+    { id: "perfil",       label: "Mis Datos",    icon: UserIcon,    show: true },
+    { id: "equipo",       label: "Equipo",       icon: Users,       show: canManage },
+    { id: "facturacion",  label: "Facturación",  icon: Receipt,     show: isOwner },
+    { id: "dispositivos", label: "Dispositivos", icon: ScanBarcode, show: true },
+    { id: "soporte",      label: "Soporte",      icon: LifeBuoy,    show: true },
+  ].filter(t => t.show);
 
   return (
-    <div className="relative">
-      <button
-        onClick={toggle}
-        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-          open ? "bg-amber-500 text-slate-900 border-amber-500" : "bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600"
-        }`}
-      >
-        <LayoutPanelLeft size={13} /> Panel
-      </button>
+    <div className="max-w-[960px] mx-auto">
+      <h1 className="flex items-center gap-2.5 text-2xl font-extrabold text-white mb-5 mt-2">
+        <LayoutPanelLeft size={22} className="text-amber-400" /> Panel
+      </h1>
 
-      {/*
-        Portal a document.body: el header tiene backdrop-blur (backdrop-filter),
-        y esa propiedad crea un "containing block" nuevo para cualquier
-        descendiente con position:fixed — sin el portal, este modal quedaría
-        centrado respecto a la franja angosta del header en vez de toda la
-        pantalla (mismo bug que tenía el modal de Dispositivos).
-      */}
-      {open && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className="relative z-10 w-full max-w-md bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="flex border-b border-slate-800 flex-shrink-0">
-              <button onClick={() => setTab("perfil")}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "perfil" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                <UserIcon size={13} /> Mis Datos
+      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden">
+        <div role="tablist" className="flex border-b border-slate-800 overflow-x-auto">
+          {tabs.map(t => {
+            const Icon = t.icon;
+            const active = tab === t.id;
+            return (
+              <button key={t.id} role="tab" aria-selected={active} onClick={() => setTab(t.id)}
+                className={`flex items-center gap-2 px-5 py-4 text-sm font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
+                  active ? "text-amber-400 border-amber-400" : "text-slate-500 border-transparent hover:text-slate-300"}`}>
+                <Icon size={15} /> {t.label}
               </button>
-              {canManage && (
-                <button onClick={() => setTab("equipo")}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "equipo" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                  <Users size={13} /> Equipo
-                </button>
-              )}
-              {userProfile?.role === "owner" && (
-                <button onClick={() => setTab("facturacion")}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold transition-colors ${tab === "facturacion" ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-500 hover:text-slate-300"}`}>
-                  <Receipt size={13} /> Facturación
-                </button>
-              )}
-              <button
-                onClick={() => { setShowDevices(true); setOpen(false); }}
-                title="Configurar lector de código de barras e impresora"
-                className="flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-300 transition-colors"
-              >
-                <ScanBarcode size={13} /> Dispositivos
-              </button>
-              <button onClick={() => setOpen(false)} aria-label="Cerrar" className="px-3 text-slate-500 hover:text-slate-300"><X size={14} /></button>
-            </div>
+            );
+          })}
+        </div>
 
-            <div className="p-4 overflow-y-auto">
-              {tab === "perfil" && (
-                <PerfilTab
-                  userProfile={userProfile} companyName={companyName}
-                  companyCurrency={companyCurrency} onChangeCountry={onChangeCountry}
-                  subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
-                  companyId={companyId} getIdToken={getIdToken}
-                />
-              )}
-              {tab === "equipo" && canManage && (
-                <EquipoTab
-                  employees={employees}
-                  loading={employeesLoading}
-                  showForm={showForm}
-                  setShowForm={setShowForm}
-                  onRegisterEmployee={onRegisterEmployee}
-                  onChangePermissions={onChangePermissions}
-                  onToggleActive={onToggleActive}
-                  currentUid={userProfile?.id}
-                />
-              )}
-              {tab === "facturacion" && userProfile?.role === "owner" && (
-                <BillingTab billing={billing} onSave={onSaveBilling} />
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {showDevices && <DeviceSettingsModal onClose={() => setShowDevices(false)} />}
+        <div className="p-5 sm:p-7">
+          {tab === "perfil" && (
+            <PerfilTab
+              userProfile={userProfile} companyName={companyName} onUpdatePhone={onUpdatePhone}
+              subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
+              companyId={companyId} getIdToken={getIdToken}
+            />
+          )}
+          {tab === "equipo" && canManage && (
+            <EquipoTab
+              employees={employees}
+              loading={employeesLoading}
+              showForm={showForm}
+              setShowForm={setShowForm}
+              onRegisterEmployee={onRegisterEmployee}
+              onChangePermissions={onChangePermissions}
+              onToggleActive={onToggleActive}
+              currentUid={userProfile?.id}
+            />
+          )}
+          {tab === "facturacion" && isOwner && (
+            <BillingTab billing={billing} onSave={onSaveBilling} />
+          )}
+          {tab === "dispositivos" && <DeviceSettingsPanel />}
+          {tab === "soporte" && <SupportTab />}
+        </div>
+      </div>
     </div>
   );
 }
 
+// ── Fila "ETIQUETA ......... valor" ──────────────────────────────────────────
+const InfoRow = ({ label, children }) => (
+  <div className="flex items-center justify-between gap-4 text-sm min-h-[1.75rem]">
+    <span className="text-slate-500 uppercase tracking-wider text-xs">{label}</span>
+    <span className="text-slate-100 font-medium text-right min-w-0">{children}</span>
+  </div>
+);
+
 // ── Pestaña: Mis Datos ────────────────────────────────────────────────────────
-function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry, subscription, isBlocked, trialDaysLeft, companyId, getIdToken }) {
+function PerfilTab({ userProfile, companyName, onUpdatePhone, subscription, isBlocked, trialDaysLeft, companyId, getIdToken }) {
   if (!userProfile) return null;
   const isOwner = userProfile.role === "owner";
   const perms = getEffectivePermissions(userProfile);
   const activeKeys = Object.entries(perms).filter(([, v]) => v).map(([k]) => k);
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3 pb-3 border-b border-slate-800">
-        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-sm font-bold text-slate-900">
+    <div className="space-y-4">
+      <div className="flex items-center gap-4 pb-5 border-b border-slate-800">
+        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-lg font-bold text-slate-900 flex-shrink-0">
           {(userProfile.name || userProfile.email || "?")[0]?.toUpperCase()}
         </div>
-        <div>
-          <p className="text-sm font-semibold text-white">{userProfile.name || "Sin nombre"}</p>
-          <p className="text-xs text-slate-500">{userProfile.email}</p>
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-white truncate">{userProfile.name || "Sin nombre"}</p>
+          <p className="text-sm text-slate-500 truncate">{userProfile.email}</p>
         </div>
       </div>
 
-      <Row label="Rol" value={isOwner ? "Dueño" : "Empleado"} />
-      <Row label="Empresa" value={companyName} />
-      <Row label="Estado" value={userProfile.active === false ? "Desactivado" : "Activo"} />
+      <div className="space-y-3.5">
+        <InfoRow label="Rol">{isOwner ? "Dueño" : "Empleado"}</InfoRow>
+        <InfoRow label="Empresa">{companyName}</InfoRow>
+        <PhoneRow phone={userProfile.phone} onSave={onUpdatePhone} />
+        <InfoRow label="Estado">{userProfile.active === false ? "Desactivado" : "Activo"}</InfoRow>
+      </div>
 
       {isOwner && (
         <SubscriptionSection
           subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
           companyId={companyId} companyName={companyName} getIdToken={getIdToken}
-          paymentGateway={companyCurrency?.paymentGateway}
         />
       )}
 
-      {isOwner && (
-        <CurrencySection companyCurrency={companyCurrency} onChangeCountry={onChangeCountry} />
-      )}
-
       {!isOwner && (
-        <div className="pt-2 border-t border-slate-800">
+        <div className="pt-4 border-t border-slate-800">
           <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-2">Mis permisos activos</p>
           {activeKeys.length === 0 ? (
             <p className="text-xs text-slate-600">Sin permisos asignados todavía.</p>
@@ -306,14 +308,63 @@ function PerfilTab({ userProfile, companyName, companyCurrency, onChangeCountry,
   );
 }
 
+// ── Celular: "Sin registrar · Agregar" → edición en línea ────────────────────
+function PhoneRow({ phone, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [value,   setValue]   = useState("");
+  const [saving,  setSaving]  = useState(false);
+  const [error,   setError]   = useState("");
+
+  function start() { setValue(phone || ""); setError(""); setEditing(true); }
+
+  async function save(e) {
+    e?.preventDefault();
+    setError(""); setSaving(true);
+    try {
+      await onSave(value.trim());
+      setEditing(false);
+    } catch (err) {
+      setError(logAndGetErrorMessage(err, "Error al guardar el celular:", "No se pudo guardar el celular."));
+    }
+    setSaving(false);
+  }
+
+  if (!editing) {
+    return (
+      <InfoRow label="Celular">
+        {phone
+          ? <span>{phone} <button onClick={start} className="ml-2 text-amber-400 hover:text-amber-300 underline underline-offset-2 font-semibold">Cambiar</button></span>
+          : <span><span className="text-slate-500 font-normal">Sin registrar</span> <button onClick={start} className="ml-2 text-amber-400 hover:text-amber-300 underline underline-offset-2 font-semibold">Agregar</button></span>}
+      </InfoRow>
+    );
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-2">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor="panel-phone" className="text-slate-500 uppercase tracking-wider text-xs">Celular</label>
+        <div className="flex items-center gap-2">
+          <input id="panel-phone" autoFocus inputMode="tel" maxLength={20} value={value} onChange={e => setValue(e.target.value)}
+            placeholder="Ej: 987 654 321"
+            className="w-44 px-3 py-1.5 bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none" />
+          <button type="submit" disabled={saving}
+            className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-900 font-semibold text-xs rounded-lg">
+            {saving ? <Loader2 size={13} className="animate-spin" /> : "Guardar"}
+          </button>
+          <button type="button" onClick={() => setEditing(false)} disabled={saving}
+            className="px-2 py-1.5 text-xs text-slate-400 hover:text-slate-200">Cancelar</button>
+        </div>
+      </div>
+      {error && <p className="text-xs text-red-400 text-right">{error}</p>}
+    </form>
+  );
+}
+
 // ── Sección: Suscripción (pagar / renovar / estado — solo Dueño) ────────────
-// A diferencia del bloqueo total de PaywallScreen.jsx (que solo aparece
-// cuando ya venció), esto vive siempre visible en "Mis Datos" — así el
-// Dueño puede ver de un vistazo si está al día, y pagar por adelantado
-// cuando quiera, sin esperar a quedarse bloqueado. Reutiliza PaywallScreen
-// en su modo `embedded` para no duplicar la lógica de cobro con Culqi/
-// Mercado Pago (ver ese archivo).
-function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId, companyName, getIdToken, paymentGateway }) {
+// Vive siempre visible en "Mis Datos": el Dueño ve de un vistazo si está al día y
+// puede pagar por adelantado sin esperar al bloqueo. Reutiliza PaywallScreen en
+// modo `embedded` para no duplicar la lógica de cobro con Culqi.
+function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId, companyName, getIdToken }) {
   const [showPay, setShowPay] = useState(false);
 
   const paidUntilDate = subscription?.paidUntil ? new Date(subscription.paidUntil) : null;
@@ -343,39 +394,39 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   };
 
   return (
-    <div className="pt-3 border-t border-slate-800">
-      <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-        <CreditCard size={11} /> Suscripción
+    <div className="pt-5 border-t border-slate-800">
+      <p className="text-[11px] text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+        <CreditCard size={12} /> Suscripción
       </p>
 
-      {/* flex-wrap: en pantallas angostas el ícono + texto pueden pasar a
-          dos líneas sin romper el recuadro (ej. "Pagado hasta el 15 de
-          septiembre de 2026" es largo). */}
-      <div className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium mb-2 ${TONE_CLASSES[tone]}`}>
-        {tone === "emerald" && <CheckCircle2 size={13} className="flex-shrink-0" />}
-        {tone === "red" && <AlertCircle size={13} className="flex-shrink-0" />}
+      <div className={`flex flex-wrap items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium mb-3 ${TONE_CLASSES[tone]}`}>
+        {tone === "emerald" && <CheckCircle2 size={15} className="flex-shrink-0" />}
+        {tone === "red" && <AlertCircle size={15} className="flex-shrink-0" />}
         <span className="min-w-0 break-words">{statusLabel}</span>
       </div>
+
+      <p className="text-xs text-slate-400 mb-3">
+        Plan <strong className="text-white font-semibold">Pro</strong> · S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes
+      </p>
 
       {!showPay ? (
         <button
           onClick={() => setShowPay(true)}
-          className={`w-full text-xs font-semibold px-3 py-2 rounded-lg transition-colors ${
+          className={`w-full text-sm font-semibold px-4 py-3 rounded-lg transition-colors ${
             isPaidActive
-              ? "bg-transparent border border-slate-700 text-slate-400 hover:border-amber-500/50 hover:text-amber-400"
+              ? "bg-transparent border border-slate-700 text-slate-300 hover:border-amber-500/50 hover:text-amber-400"
               : "bg-amber-500 hover:bg-amber-400 text-slate-900"
           }`}
         >
           {isBlocked ? "Renovar ahora" : isPaidActive ? "Pagar por adelantado" : "Pagar ahora"}
         </button>
       ) : (
-        <div className="p-3 bg-slate-800/50 border border-slate-700/60 rounded-lg">
+        <div className="p-4 bg-slate-800/50 border border-slate-700/60 rounded-lg">
           <PaywallScreen
             embedded isOwner
             companyId={companyId}
             companyName={companyName}
             getIdToken={getIdToken}
-            paymentGateway={paymentGateway}
           />
         </div>
       )}
@@ -383,84 +434,52 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   );
 }
 
-// ── Sección: Moneda y pasarela de pago (solo Dueño) ──────────────────────────
-// Cambiar el país recalcula moneda + pasarela según countryConfig.js. NO
-// convierte montos ya guardados (ver el aviso que se muestra abajo) — solo
-// cambia el símbolo con el que se muestra todo de ahora en adelante y a qué
-// pasarela se le cobra la próxima suscripción.
-function CurrencySection({ companyCurrency, onChangeCountry }) {
-  const [country,  setCountry]  = useState(companyCurrency?.country || "PE");
-  const [saving,   setSaving]   = useState(false);
-  const [saved,    setSaved]    = useState(false);
-  const [error,    setError]    = useState("");
-
-  // Si companyCurrency cambia desde afuera (ej. otra pestaña del navegador),
-  // reflejamos el valor real mientras el Dueño no tenga una edición pendiente.
-  useEffect(() => {
-    if (!saving) setCountry(companyCurrency?.country || "PE");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyCurrency?.country]);
-
-  const preview = getCountryConfig(country);
-  const isDirty = country !== (companyCurrency?.country || "PE");
-
-  async function handleSave() {
-    setError(""); setSaving(true);
-    try {
-      await onChangeCountry(country);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (err) {
-      setError(logAndGetErrorMessage(err, "Error al cambiar la moneda:", "No se pudo cambiar la moneda."));
-    }
-    setSaving(false);
-  }
-
+// ── Pestaña: Soporte ──────────────────────────────────────────────────────────
+function SupportTab() {
+  const digits = String(LEGAL.telefono || "").replace(/\D/g, "");
+  const wa = digits ? `https://wa.me/${digits.length === 9 ? "51" + digits : digits}` : null;
+  const cardCls = "flex items-center gap-3 p-4 bg-slate-800/50 border border-slate-700/60 rounded-xl hover:border-amber-500/40 transition-colors";
   return (
-    <div className="pt-2 border-t border-slate-800 space-y-2">
-      <p className="text-[10px] text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-        <Globe size={11} /> Moneda y pasarela de pago
-      </p>
-
-      <div className="relative">
-        <select
-          value={country}
-          onChange={e => { setCountry(e.target.value); setSaved(false); }}
-          className="w-full pl-3 pr-4 py-2 bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg text-xs text-slate-200 focus:outline-none transition-colors appearance-none"
-        >
-          {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
-        </select>
+    <div className="space-y-4">
+      <div>
+        <p className="text-base font-semibold text-white">¿Necesitas ayuda con Vestiflow?</p>
+        <p className="text-sm text-slate-400 mt-0.5">Escríbenos y te respondemos lo antes posible.</p>
       </div>
 
-      <p className="text-[11px] text-slate-500">
-        {preview.paymentGateway === "culqi"
-          ? `Se mostrará todo en soles (${preview.currencySymbol}) y se cobrará por Culqi.`
-          : `Se mostrará todo en dólares (${preview.currencySymbol}) y se cobrará por Mercado Pago.`}
-      </p>
-
-      {isDirty && (
-        <div className="flex items-start gap-1.5 p-2 bg-amber-500/10 border border-amber-500/30 rounded-lg text-[11px] text-amber-300 leading-snug">
-          <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />
-          Esto no convierte los precios que ya tienes guardados — un producto que cuesta "20" hoy va a seguir costando "20", solo cambia el símbolo. Ajusta tus precios manualmente si corresponde.
-        </div>
-      )}
-
-      {error && (
-        <div className="flex items-start gap-1.5 p-2 bg-red-500/10 border border-red-500/30 rounded-lg text-[11px] text-red-400">
-          <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />{error}
-        </div>
-      )}
-
-      {isDirty && (
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="w-full flex items-center justify-center gap-1.5 py-2 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 text-slate-900 disabled:text-slate-500 font-semibold text-xs rounded-lg transition-colors"
-        >
-          {saving ? <RefreshCw size={13} className="animate-spin" /> : saved ? <CheckCircle size={13} /> : <Save size={13} />}
-          {saved ? "Guardado" : "Guardar cambio de moneda"}
-        </button>
-      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {wa && (
+          <a href={wa} target="_blank" rel="noopener noreferrer" className={cardCls}>
+            <MessageCircle size={18} className="text-amber-400 flex-shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-slate-100">WhatsApp</span>
+              <span className="block text-xs text-slate-500">{LEGAL.telefono}</span>
+            </span>
+          </a>
+        )}
+        {LEGAL.email && (
+          <a href={`mailto:${LEGAL.email}`} className={cardCls}>
+            <Mail size={18} className="text-amber-400 flex-shrink-0" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-slate-100">Correo</span>
+              <span className="block text-xs text-slate-500 truncate">{LEGAL.email}</span>
+            </span>
+          </a>
+        )}
+        <LegalLink href="/libro-de-reclamaciones" className={cardCls}>
+          <BookOpen size={18} className="text-amber-400 flex-shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-100">Libro de Reclamaciones</span>
+            <span className="block text-xs text-slate-500">Registra un reclamo o una queja</span>
+          </span>
+        </LegalLink>
+        <LegalLink href="/terminos" className={cardCls}>
+          <FileText size={18} className="text-amber-400 flex-shrink-0" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-100">Términos y Condiciones</span>
+            <span className="block text-xs text-slate-500">Uso del servicio y suscripción</span>
+          </span>
+        </LegalLink>
+      </div>
     </div>
   );
 }
@@ -472,13 +491,6 @@ function labelFor(key) {
   }
   return key;
 }
-
-const Row = ({ label, value }) => (
-  <div className="flex items-center justify-between text-xs">
-    <span className="text-slate-500 uppercase tracking-wider">{label}</span>
-    <span className="text-slate-200 font-medium">{value}</span>
-  </div>
-);
 
 // ── Pestaña: Equipo (registrar empleados + lista con permisos editables) ────
 function EquipoTab({

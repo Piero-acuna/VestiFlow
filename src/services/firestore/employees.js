@@ -58,3 +58,10 @@ export async function setEmployeeActive(companyId, uid, active) {
   const { error } = await supabase.from("users").update({ active }).eq("id", uid).eq("company_id", companyId);
   assertNoError(error, "setEmployeeActive");
 }
+
+/** Guarda el celular del usuario actual (vacío = borrarlo). Devuelve el valor guardado. */
+export async function setMyPhone(phone) {
+  const { data, error } = await supabase.rpc("set_my_phone", { p_phone: phone });
+  assertNoError(error, "setMyPhone");
+  return data ?? null;
+}

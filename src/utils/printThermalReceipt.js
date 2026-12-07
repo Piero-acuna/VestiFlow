@@ -54,6 +54,7 @@ export function printThermalReceipt({
   billing, docType = "VENTA", partyName = "",
   items = [], total = 0, invoiceNumber, note = "", currencySymbol = "S/",
   paymentMethod, operationType, date, width = "80mm",
+  isCopy = false,   // reimpresión: mismo número que el original, marcado "COPIA"
 }) {
   const serie = (billing?.serie || "F001").toUpperCase();
   const correlativo = String(invoiceNumber || 1).padStart(6, "0");
@@ -118,6 +119,7 @@ export function printThermalReceipt({
 
   <div class="center bold">${isCompra ? "COMPROBANTE DE COMPRA" : "COMPROBANTE DE VENTA"}</div>
   <div class="center bold big">${serie}-${correlativo}</div>
+  ${isCopy ? '<div class="center bold">*** COPIA ***</div>' : ""}
   <div class="center muted">Fecha: ${fecha}</div>
 
   <div class="sep"></div>

@@ -20,10 +20,9 @@ import {
 import { useAuth } from "./contexts/AuthContext";
 import {
   subscribeToEmployees, updateUserPermissions, setEmployeeActive,
-  subscribeToCompany, updateCompanyBilling, updateCompanyCountry, subscribeToSubscription,
+  subscribeToCompany, updateCompanyBilling, subscribeToSubscription,
 } from "./services/firestoreService";
-import { getCountryConfig } from "./config/countryConfig";
-import RolePanel, { RoleBadge } from "./components/RolePanel";
+import PanelPage, { PanelButton, RoleBadge } from "./components/RolePanel";
 import { hasPermission, canSeeTab, TAB_DEFS } from "./config/permissions";
 import { useCollection } from "./hooks/useCollection";
 import { useWarehouseData } from "./hooks/useWarehouseData";
@@ -72,7 +71,7 @@ function ModuleLoader() {
 }
 
 export default function InventoryApp() {
-  const { currentUser, userProfile, companyName, companyCurrency, setCompanyCurrency, logout, registerEmployee } = useAuth();
+  const { currentUser, userProfile, companyName, logout, registerEmployee, updatePhone } = useAuth();
   const companyId = userProfile?.companyId;
   const userName  = userProfile?.name || currentUser?.email || "Usuario";
   const isOwner   = userProfile?.role === "owner";
@@ -98,6 +97,8 @@ export default function InventoryApp() {
   };
 
   const [activeTab, setActiveTab] = useState(visibleTabs[0]?.id || "inventory");
+  // "app" = módulos (Inicio, Inventario…) · "panel" = página Panel (Mis Datos, Equipo…)
+  const [view, setView] = useState("app");
   // Si cambian los permisos (o el usuario) y la pestaña activa ya no está
   // permitida, saltamos a la primera pestaña que sí puede ver.
   useEffect(() => {
@@ -175,23 +176,6 @@ export default function InventoryApp() {
     }
   }
 
-  // ── Cambiar país / moneda / pasarela de pago (ver "Mis Datos" → RolePanel) ──
-  async function handleChangeCountry(country) {
-    try {
-      await updateCompanyCountry(companyId, country);
-    } catch (err) {
-      logError("Error al cambiar el país/moneda de la empresa:", err);
-      throw err;
-    }
-    // Actualizamos el estado local de inmediato — sin esto, el símbolo de
-    // moneda de toda la app seguiría mostrando el valor viejo hasta el
-    // próximo refresh de página, porque companyCurrency no tiene un listener
-    // en vivo (se lee una sola vez al iniciar sesión). Va DESPUÉS del
-    // try/catch a propósito: si updateCompanyCountry falló, no queremos
-    // actualizar el símbolo local como si el cambio hubiera funcionado.
-    setCompanyCurrency(getCountryConfig(country));
-  }
-
   // ── Estado de prueba gratis / pago ──────────────────────────────────────
   // `subscription === undefined` = todavía cargando. `null` = no existe el
   // documento (no debería pasar en una empresa creada normalmente, pero si
@@ -262,8 +246,8 @@ export default function InventoryApp() {
                   <Box size={14} className="text-slate-900" />
                 </div>
                 <div className="hidden xs:block sm:block">
-                  <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Inven</span>
-                  <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">xio</span>
+                  <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
+                  <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
                   <span className="text-xs text-slate-600 ml-1 font-mono">v1</span>
                 </div>
               </div>
@@ -281,25 +265,7 @@ export default function InventoryApp() {
                 función necesaria durante el bloqueo.
               */}
               {!isBlocked && (
-                <RolePanel
-                  userProfile={userProfile}
-                  companyName={companyName}
-                  canManage={canManage}
-                  employees={employees}
-                  employeesLoading={employeesLoading}
-                  onRegisterEmployee={handleRegisterEmployee}
-                  onChangePermissions={handleChangePermissions}
-                  onToggleActive={handleToggleActive}
-                  billing={billing}
-                  onSaveBilling={handleSaveBilling}
-                  companyCurrency={companyCurrency}
-                  onChangeCountry={handleChangeCountry}
-                  subscription={subscription}
-                  isBlocked={isBlocked}
-                  trialDaysLeft={trialDaysLeft}
-                  companyId={companyId}
-                  getIdToken={() => currentUser.getIdToken()}
-                />
+                <PanelButton active={view === "panel"} onClick={() => setView(v => (v === "panel" ? "app" : "panel"))} />
               )}
             </div>
 
@@ -364,7 +330,25 @@ export default function InventoryApp() {
             companyName={companyName}
             getIdToken={() => currentUser.getIdToken()}
             reason={blockReason}
-            paymentGateway={companyCurrency.paymentGateway}
+          />
+        ) : view === "panel" ? (
+          <PanelPage
+            userProfile={userProfile}
+            companyName={companyName}
+            canManage={canManage}
+            employees={employees}
+            employeesLoading={employeesLoading}
+            onRegisterEmployee={handleRegisterEmployee}
+            onChangePermissions={handleChangePermissions}
+            onToggleActive={handleToggleActive}
+            billing={billing}
+            onSaveBilling={handleSaveBilling}
+            onUpdatePhone={updatePhone}
+            subscription={subscription}
+            isBlocked={isBlocked}
+            trialDaysLeft={trialDaysLeft}
+            companyId={companyId}
+            getIdToken={() => currentUser.getIdToken()}
           />
         ) : visibleTabs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-slate-500 gap-2">
@@ -415,7 +399,7 @@ export default function InventoryApp() {
                 {activeTab === "movements" && (
                   <MovementsModule companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
-                    canViewFinance={perms.verMetricas} billing={billing}
+                    canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros} billing={billing}
                     products={products} loadingProducts={loadingProducts}
                     warehouseMovements={movements} supplierSales={supplierSales}
                     />

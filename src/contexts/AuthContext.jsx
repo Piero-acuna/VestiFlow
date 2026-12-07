@@ -25,6 +25,7 @@ import {
   createCompany,
   getUserProfile,
   getCompanyProfile,
+  setMyPhone,
 } from "../services/firestoreService";
 import { getCountryConfig, LEGACY_DEFAULT_CONFIG } from "../config/countryConfig";
 import { parseJsonResponse } from "../utils/errors";
@@ -302,6 +303,13 @@ export function AuthProvider({ children }) {
     return json.uid;
   }
 
+  /** Guarda el celular del usuario actual y lo refleja en el perfil en pantalla. */
+  async function updatePhone(phone) {
+    const saved = await setMyPhone(phone);
+    setUserProfile((p) => (p ? { ...p, phone: saved } : p));
+    return saved;
+  }
+
   async function logout() {
     setRecoveryMode(false);
     writeRecoveryFlag(false);
@@ -364,7 +372,7 @@ export function AuthProvider({ children }) {
       value={{
         currentUser, userProfile, companyId, companyName, companyCurrency,
         loading, authError, setAuthError, recoveryMode,
-        login, loginWithGoogle, register, registerEmployee, logout, resetPassword, changePassword,
+        login, loginWithGoogle, register, registerEmployee, logout, resetPassword, changePassword, updatePhone,
         setCompanyCurrency,
       }}
     >

@@ -397,8 +397,8 @@ function PrinterSection({ value, onChange, capabilities }) {
   );
 }
 
-// ── Modal principal ──────────────────────────────────────────────────────────
-export default function DeviceSettingsModal({ onClose }) {
+// ── Contenido (se usa en la pestaña "Dispositivos" del Panel y en el modal) ──
+export function DeviceSettingsPanel() {
   const [settings, setSettings] = useState(() => loadDeviceSettings());
   const [saved, setSaved] = useState(false);
   const capabilities = getBrowserCapabilities();
@@ -414,6 +414,37 @@ export default function DeviceSettingsModal({ onClose }) {
     setSaved(true);
   }
 
+  return (
+    <div className="space-y-6">
+      <ScannerSection
+        value={settings.scanner}
+        onChange={scanner => setSettings(s => ({ ...s, scanner }))}
+        capabilities={capabilities}
+      />
+      <div className="border-t border-slate-800" />
+      <PrinterSection
+        value={settings.printer}
+        onChange={printer => setSettings(s => ({ ...s, printer }))}
+        capabilities={capabilities}
+      />
+      <div>
+        <button
+          onClick={handleSave}
+          className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold rounded-lg text-sm transition-colors"
+        >
+          {saved ? <CheckCircle2 size={15} /> : <Save size={15} />}
+          {saved ? "Guardado" : "Guardar configuración"}
+        </button>
+        <p className="text-[11px] text-slate-500 text-center mt-2">
+          Esta configuración se guarda solo en este dispositivo/navegador.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ── Modal (ya no se usa desde el Panel; se conserva por compatibilidad) ──────
+export default function DeviceSettingsModal({ onClose }) {
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
@@ -424,32 +455,8 @@ export default function DeviceSettingsModal({ onClose }) {
             <X size={16} />
           </button>
         </div>
-
-        <div className="p-4 space-y-6 overflow-y-auto">
-          <ScannerSection
-            value={settings.scanner}
-            onChange={scanner => setSettings(s => ({ ...s, scanner }))}
-            capabilities={capabilities}
-          />
-          <div className="border-t border-slate-800" />
-          <PrinterSection
-            value={settings.printer}
-            onChange={printer => setSettings(s => ({ ...s, printer }))}
-            capabilities={capabilities}
-          />
-        </div>
-
-        <div className="p-4 border-t border-slate-700 flex-shrink-0">
-          <button
-            onClick={handleSave}
-            className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold rounded-lg text-sm transition-colors"
-          >
-            {saved ? <CheckCircle2 size={15} /> : <Save size={15} />}
-            {saved ? "Guardado" : "Guardar configuración"}
-          </button>
-          <p className="text-[11px] text-slate-500 text-center mt-2">
-            Esta configuración se guarda solo en este dispositivo/navegador.
-          </p>
+        <div className="p-4 overflow-y-auto">
+          <DeviceSettingsPanel />
         </div>
       </div>
     </div>,

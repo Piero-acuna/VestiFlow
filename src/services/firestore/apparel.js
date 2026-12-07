@@ -65,10 +65,13 @@ export async function createGarment(companyId, g) {
   const {
     styleId, baseName, description, category, brand,
     price, cost, minStock, variants, destination, locationId, locationName,
-    registerAsPurchase, photoFiles, userName,
+    registerAsPurchase, photoFiles, existingPhotos, userName,
   } = g;
 
-  const photos = await uploadGarmentPhotos(companyId, styleId, photoFiles);
+  // Al AGREGAR variantes a una prenda existente se reutilizan sus fotos (no se suben de nuevo).
+  const photos = existingPhotos
+    ? { urls: existingPhotos, paths: [], failed: 0 }
+    : await uploadGarmentPhotos(companyId, styleId, photoFiles);
   const common = {
     company_id: companyId, style_id: styleId, base_name: baseName,
     description: description || "", category: category || null, brand: brand || null,
@@ -141,7 +144,7 @@ export async function createGarment(companyId, g) {
 /** Compra de una variante conocida → Piso de venta o Almacén. Costo promedio ponderado. */
 export async function recordGarmentPurchase(companyId, {
   supplierId, supplierName, destination, productId, locationId,
-  qty, unitCost, paymentMethod, note, userName,
+  qty, unitCost, paymentMethod, note, userName, requestId,
 }) {
   const { clientDate, clientTime } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("record_garment_purchase", {
@@ -158,6 +161,7 @@ export async function recordGarmentPurchase(companyId, {
     p_user_name: userName,
     p_client_date: clientDate,
     p_client_time: clientTime,
+    p_request_id: requestId || null,
   });
   assertNoError(error, "recordGarmentPurchase");
   return data; // { transaction_id, total, new_cost, name }
@@ -165,7 +169,7 @@ export async function recordGarmentPurchase(companyId, {
 
 /** Compra a granel sin clasificar (lote surtido): registra el egreso, no el stock. */
 export async function recordAssortedPurchase(companyId, {
-  supplierId, supplierName, description, qty, unitCost, paymentMethod, note, userName,
+  supplierId, supplierName, description, qty, unitCost, paymentMethod, note, userName, requestId,
 }) {
   const { clientDate, clientTime } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("record_assorted_purchase", {
@@ -180,6 +184,7 @@ export async function recordAssortedPurchase(companyId, {
     p_user_name: userName,
     p_client_date: clientDate,
     p_client_time: clientTime,
+    p_request_id: requestId || null,
   });
   assertNoError(error, "recordAssortedPurchase");
   return data; // { lot_id, total }

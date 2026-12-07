@@ -17,11 +17,11 @@
 | A-7 | Baja | Compras, lotes y devoluciones aceptaban el `supplier_id` de **otra empresa** (no filtraba datos, pero dejaba referencias cruzadas y estadísticas ajenas). Reproducido. | **Corregido** (0035, validación en las tres funciones). |
 | A-8 | Baja | Punto de venta: el número de comprobante se calculaba pero no se pasaba al recibo; las boletas salían sin número. | **Corregido.** |
 | A-9 | Baja | 17 tests de cobro (Culqi) fallaban: tenían el precio antiguo fijo (S/ 62,99) y el plan ya cuesta S/ 65,99. El código de cobro rechazaba correctamente el monto distinto. | **Corregido** (los tests leen el precio de la configuración). |
-| A-10 | Info | `is_subscription_active(p_company)` se puede ejecutar para cualquier UUID de empresa (dice si su suscripción está activa). Los UUID no son adivinables. | Abierto, bajo riesgo. Ver "Recomendaciones". |
-| A-11 | Info | `npm audit`: 8 avisos (6 altos), **todos en herramientas de desarrollo/compilación** (vite en modo dev, cadena de tailwind 3). Nada del paquete que corre en producción. `xlsx` ya está en 0.20.3 (versión corregida). | Abierto. `npm audit fix` resuelve vite; tailwind 4 es un cambio mayor. |
-| A-12 | Info | **Anular un lote borra su egreso** de `transactions` (queda constancia en el propio lote: quién, cuándo, motivo). | Decisión de diseño; ver "Recomendaciones". |
-| A-13 | Info | Las compras no usan clave de idempotencia: un reintento de red tras un timeout podría registrar dos veces. El botón se desactiva mientras se envía. | Abierto, bajo. |
-| A-14 | Info | HSTS sin `includeSubDomains`/`preload`. | Abierto, opcional. |
+| A-10 | Info | `is_subscription_active(p_company)` se podía ejecutar para cualquier UUID de empresa. | **Corregido** (0039): quien llama por la API solo puede preguntar por SU empresa; para otra responde `false`. Los triggers de escritura (que usan la empresa de la fila) y `service_role` no cambian. |
+| A-11 | Info | `npm audit`: avisos en dependencias (vite, zod, dompurify, postcss-selector-parser). | **Corregido:** el lockfile se actualizó con versiones menores/parches (vite 8.1.4→8.3.8, zod 4.3.6→4.6.7, dompurify 3.4.16→3.4.18, postcss-selector-parser 6.1.4→6.1.6): `npm audit` = **0 vulnerabilidades**; compila y pasan todas las pruebas. |
+| A-12 | Info | Anular un lote **borraba** su egreso sin más rastro que el propio lote. | **Corregido** (0039): antes de borrarlo se guarda una **copia completa** de la fila en `voided_transactions` (con motivo, quién y cuándo; solo la ve quien tiene métricas financieras; no se puede borrar ni editar desde la API). Las finanzas siguen sin contar el egreso anulado. |
+| A-13 | Info | Sin clave de idempotencia: un reintento tras un corte de red podía registrar dos veces una venta, compra, lote o devolución. | **Corregido** (0039): `record_sale`, `record_garment_purchase`, `record_assorted_purchase`, `record_customer_return` y `return_floor_to_supplier` aceptan `p_request_id`. Mismo envío repetido → el servidor devuelve el resultado de la primera vez (probado con dos sesiones simultáneas: una sola venta). Misma clave con otros datos → se rechaza. Una operación que falla no guarda la clave. El frontend la genera por operación y la reutiliza en los reintentos. |
+| A-14 | Info | HSTS sin `includeSubDomains`. | **Corregido** (`max-age=31536000; includeSubDomains`; sin `preload` a propósito: es un compromiso difícil de deshacer). Si tienes algún subdominio sin HTTPS, quítalo antes de desplegar. |
 
 ## Verificado y sin hallazgos
 - **RLS:** las 20 tablas con `company_id` tienen RLS; el dueño de una empresa **no ve ninguna fila** de otra (0 fugas). Storage igual.
@@ -36,11 +36,40 @@
 ## Recomendaciones (en orden)
 1. **Rota las claves** de A-1 hoy, y revisa los registros de acceso de Supabase/Culqi por uso inusual.
 2. Antes de lanzar, **valida el cobro con tarjetas de prueba** de Culqi en un entorno de staging (los tests con simulación pasan, pero no sustituyen un cobro real).
-3. Recorre en navegador, con la base local (`docs/BASE_DE_DATOS_LOCAL.md`): prenda nueva, compra, lote, clasificación, devolución, importar/exportar Excel, etiquetas y fotos (esta última con Storage real: solo se probó con un simulador).
-4. A-10: si quieres cerrarlo, haz que `is_subscription_active` devuelva `false` cuando `p_company` no sea la empresa del usuario que llama (salvo `service_role`), y vuelve a correr las dos suites SQL.
-5. A-12: si prefieres que el gasto anulado siga visible, en vez de borrar la transacción agrega una marca `voided` y exclúyela en los reportes (requiere tocar el historial y los gráficos).
-6. A-13: si las compras se hacen con mala conexión, agrega un `request_id` único por envío y una restricción única en la base.
-7. `npm audit fix` para vite; planifica la migración a tailwind 4.
+3. Recorre en navegador, con la base local (`docs/BASE_DE_DATOS_LOCAL.md`): prenda nueva, compra, lote, clasificación, devolución, conteo, importar/exportar Excel, etiquetas, comprobantes y fotos (estas últimas con Storage real: solo se probaron con un simulador).
+4. Aplica las migraciones `0035` a `0039` en orden y vuelve a desplegar.
+5. Si algún subdominio de tu dominio no usa HTTPS, quítalo o corrígelo antes de activar HSTS con `includeSubDomains` (A-14).
+6. Descuentos, cierre de caja, reportes y facturación electrónica: ver `docs/FALTANTES_Y_ROADMAP.md`.
 
 ## Límites de esta auditoría
 No se probó contra tu proyecto real de Supabase ni en un navegador; Docker no estaba disponible, así que el Auth y el Storage reales se simularon. No se revisó la configuración del panel de Supabase/Vercel (políticas de contraseñas, SMTP, protección de ramas, variables de entorno en producción). Tampoco es una prueba de penetración externa.
+
+
+---
+
+# Segunda auditoría — completitud, seguridad y manejo de errores
+**Alcance:** devoluciones de clientes (0036), conteo físico (0037), agregar variantes, precio masivo, eliminar prenda, importación/exportación, y revisión transversal de errores. **Métodos nuevos:** invariantes de integridad en la base (15), comparación automática de **cada** llamada `rpc()` del frontend con la firma real de la función (27 llamadas), verificación de tablas `.from()`, pruebas de concurrencia reales (dos sesiones a la vez), y pruebas de ataque a las funciones nuevas.
+**Resultado final:** compilación OK · frontend 87/87 · API 130/130 · SQL ropa 170 verificaciones sin errores · concurrencia OK (ventas, devoluciones, numeración e idempotencia) · invariantes 19/19 en 0 · firmas RPC 27/27 · `npm audit` 0 vulnerabilidades.
+
+| # | Severidad | Hallazgo | Estado |
+|---|-----------|----------|--------|
+| B-1 | **Alta** (funcional) | **No existía devolución ni anulación de ventas.** `cancel_sale` existía en la base pero ninguna pantalla la llamaba y opera sobre `sales`, no sobre las ventas reales (`transactions`). Una tienda de ropa necesita devolver y cambiar. | **Corregido** (0036). Decisión contable: la devolución es un movimiento nuevo de hoy que **resta de ingresos**; no reescribe la venta. Exige `eliminar_registros`; reembolso exacto (la suma nunca supera el total); no se devuelve más de lo vendido; dos devoluciones simultáneas de la misma unidad → solo una (probado con dos sesiones reales). |
+| B-2 | Media | La búsqueda por una letra ("polo **l**") encontraba cualquier prenda con una "l" en el nombre. Afecta Inventario, compras, conteo y punto de venta. | **Corregido** (una letra suelta debe ser una palabra completa; 2+ caracteres siguen siendo subcadena). |
+| B-3 | Media | Importación de Excel sin límites: un archivo enorme congelaba la pestaña y disparaba miles de llamadas seguidas. | **Corregido:** máximo 5 MB y 2000 filas, con mensaje claro. |
+| B-4 | Baja | El estado de stock ("Agotado/En Stock") dependía de lo que mandara quien insertaba la fila; las invariantes lo detectaron en filas de prueba. | **Corregido** (0035: el estado siempre se deriva del stock). |
+| B-5 | Baja | Código muerto: `createUserProfile` llamaba a `join_company`, una función que la migración 0026 **eliminó a propósito** por seguridad. Nadie la usaba, pero fallaría si alguien la llamara. | **Eliminado.** |
+| B-6 | **Media** | **Reimpresión de comprobantes:** cada reimpresión pedía un número **nuevo** y el original no se guardaba; una venta de varias prendas (una fila por línea) se reimprimía como recibos sueltos. | **Corregido** (0038). El número se guarda por recibo y lo comparten todas sus líneas; reimprimir devuelve el MISMO número, imprime el recibo completo y lo marca «COPIA»; el contador solo avanza al asignar (sin saltos). Atómico con candado por empresa: dos impresiones simultáneas reciben el mismo número (probado con dos sesiones). Las ventas anteriores a la migración reciben número en su primera reimpresión (no se puede recuperar el que se entregó). |
+| B-7 | Baja | Conteo físico: si se vendía una prenda mientras se contaba, un conteo "a ciegas" habría pisado el stock. | **Diseñado y probado:** cada ítem lleva el stock que se vio; si cambió, se omite y se pide recontar. |
+| B-8 | Info | Rendimiento: las listas dibujaban todas las filas. | **Corregido:** la lista principal muestra de a 100 con «Mostrar más» (se reinicia al buscar o filtrar); el conteo físico ya estaba limitado a 300 filas visibles. |
+| B-9 | Info | Pequeñas fugas: URL de vista previa de fotos no liberada al quitarla en la edición; exportación a Excel sin manejo de error. | **Corregido.** |
+
+## Verificado (segunda ronda)
+- **Atacando las funciones nuevas:** el cajero no puede devolver ni contar; el dueño de otra empresa no puede devolver ventas ni contar prendas ajenas; cantidades decimales, negativas, repetidas o excesivas se rechazan; un `UPDATE` directo de `returned_qty` no cambia nada; las devoluciones solo se aplican a ventas.
+- **Integridad (15 invariantes):** sin stock negativo, sin devoluciones huérfanas, `returned_qty` = suma de devoluciones, reembolsos ≤ total de la venta, lotes coherentes con su bitácora y su egreso, sin variantes duplicadas, sin referencias entre empresas, y estadísticas de proveedor = suma de sus compras.
+- **Contratos frontend ↔ base:** las 27 llamadas `rpc()` coinciden con las firmas reales (`tests/sql/check_rpc_signatures.py`); todas las tablas usadas existen.
+- **Aislamiento entre empresas:** 20 tablas sin fugas; todas las funciones nuevas y antiguas rechazan a una empresa ajena (salvo el hallazgo informativo A-10 de la primera auditoría).
+- **Ventas (`record_sale`, redefinida para guardar el id de la prenda):** el cajero puede vender; stock insuficiente se rechaza; un carrito de 2 líneas con la 2.ª sin stock se revierte completo; el precio manipulado en el carrito se ignora (manda el servidor); dos ventas simultáneas de la última unidad → una sola.
+- **Manejo de errores:** todas las acciones nuevas muestran un mensaje legible, desactivan el botón mientras guardan, y las que son por partes (alta con fotos y stock, clasificación, precio masivo) informan **qué** quedó a medias en vez de fallar en silencio.
+
+## Pendientes de esta ronda
+Los faltantes de `docs/FALTANTES_Y_ROADMAP.md` (descuentos, cierre de caja, reportes, facturación electrónica). Siguen vigentes los de la primera auditoría: rotar claves (A-1), validar un cobro real, y recorrer las pantallas con la base local.

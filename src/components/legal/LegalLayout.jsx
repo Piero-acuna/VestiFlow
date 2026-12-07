@@ -83,7 +83,7 @@ export default function LegalLayout({ title, updated = true, children }) {
         <div className="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
           <a href="/" className="flex items-center gap-2">
             <span className="w-8 h-8 bg-amber-500 rounded-lg flex items-center justify-center"><Shirt size={16} className="text-slate-900" /></span>
-            <span className="text-lg font-extrabold tracking-tight"><span className="text-white">Inven</span><span className="text-amber-400">xio</span></span>
+            <span className="text-lg font-extrabold tracking-tight"><span className="text-white">Vesti</span><span className="text-amber-400">flow</span></span>
           </a>
           <a href="/" className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200"><ArrowLeft size={14} /> Volver al inicio</a>
         </div>

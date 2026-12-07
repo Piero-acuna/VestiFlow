@@ -134,7 +134,7 @@ export function variantLabel(p) {
 /**
  * Búsqueda por nombre, SKU, talla, color, marca o categoría. Todas las
  * palabras de la consulta deben aparecer (en cualquier campo): "polo m negro"
- * encuentra "Polo Oversize · M · Negro".
+ * encuentra "Polo Oversize · M · Negro" (y "polo l" NO encuentra la talla M).
  */
 export function matchesGarmentSearch(p, query) {
   const q = stripAccents(squeeze(query).toLowerCase());
@@ -142,7 +142,11 @@ export function matchesGarmentSearch(p, query) {
   const hay = stripAccents(
     [p.name, p.baseName, p.sku, p.size, p.color, p.brand, p.category].filter(Boolean).join(" ").toLowerCase()
   );
-  return q.split(" ").every(tok => hay.includes(tok));
+  // Un carácter suelto ("l", "m") es casi siempre una TALLA: debe coincidir con una
+  // palabra completa; si no, "polo l" encontraría cualquier prenda con una "l"
+  // en el nombre ("po-l-o"). Desde 2 caracteres se busca como subcadena.
+  const words = hay.split(/[^a-z0-9ñ]+/);
+  return q.split(" ").every(tok => (tok.length === 1 ? words.includes(tok) : hay.includes(tok)));
 }
 
 /**

@@ -1,8 +1,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // api/_countryCheck.js — evidencia de país para el cobro con Culqi.
 //
-// HALLAZGO MEDIO #4 (auditoría): arbitraje de precio por país. Culqi cobra S/ 62.99 y
-// Mercado Pago US$ 39.99, y el Dueño puede declarar el país de su empresa. Culqi
+// HALLAZGO MEDIO #4 (auditoría): el servicio es solo para empresas de Perú (se cobra en soles con
+// Culqi) y el Dueño puede declarar el país de su empresa. Culqi
 // devuelve, dentro del cargo (`charge.source`, que es el objeto token), DOS señales
 // independientes que el cliente no controla:
 //     iin.issuer.country_code   → país del banco emisor de la tarjeta

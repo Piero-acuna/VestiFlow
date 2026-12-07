@@ -16,14 +16,26 @@
  * @param {File} file
  * @returns {Promise<Array<Object>>}
  */
+// Límites de la importación: un archivo enorme congelaría la pestaña y dispararía
+// miles de llamadas seguidas al servidor (cada fila = una operación).
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 2000;
+
 export async function readExcelRows(file) {
+  if (file.size > MAX_IMPORT_BYTES) {
+    throw new Error(`El archivo pesa ${(file.size / 1048576).toFixed(1)} MB; el máximo es 5 MB.`);
+  }
   const XLSX = await import("xlsx");
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: "array", cellDates: true });
   const firstSheetName = wb.SheetNames[0];
   if (!firstSheetName) return [];
   const ws = wb.Sheets[firstSheetName];
-  return XLSX.utils.sheet_to_json(ws, { defval: "" });
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
+  if (rows.length > MAX_IMPORT_ROWS) {
+    throw new Error(`El archivo tiene ${rows.length} filas; el máximo es ${MAX_IMPORT_ROWS} por importación. Divídelo en varios archivos.`);
+  }
+  return rows;
 }
 
 /**

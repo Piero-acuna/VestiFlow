@@ -365,7 +365,7 @@ declare
   v_time  text := coalesce(p_client_time, to_char(now(),'HH24:MI'));
   v_pay   text := coalesce(nullif(p_payment_method,''), 'Efectivo');
   v_total numeric(14,2);
-  v_lot_id uuid;
+  v_lot_id uuid; v_tx_id uuid;
   v_orders integer; v_spent numeric;
 begin
   if not public.has_perm(p_company,'registrar_compras') then
@@ -403,7 +403,8 @@ begin
   ) values (
     p_company, 'compra', 'lote', v_date, v_time, 'Lote surtido: ' || trim(p_description), '', p_qty,
     p_unit_cost, v_total, p_supplier_name, p_supplier_id, coalesce(p_note,''), p_user_name, v_pay, v_lot_id
-  );
+ 
+  ) returning id into v_tx_id;
 
   if p_supplier_id is not null then
     select total_orders, total_spent into v_orders, v_spent
@@ -416,7 +417,7 @@ begin
     end if;
   end if;
 
-  return jsonb_build_object('lot_id', v_lot_id, 'total', v_total);
+  return jsonb_build_object('lot_id', v_lot_id, 'transaction_id', v_tx_id, 'total', v_total);
 end;
 $$;
 
@@ -778,9 +779,10 @@ set search_path = public, pg_temp
 as $$
 begin
   if current_user in ('authenticated', 'anon') then
-    new.stock  := 0;
-    new.status := public._stock_status(0, coalesce(new.min_stock, 0));
+    new.stock := 0;
   end if;
+  -- El estado SIEMPRE se deriva del stock (no se confía en lo que mande quien inserta).
+  new.status := public._stock_status(coalesce(new.stock, 0), coalesce(new.min_stock, 0));
   return new;
 end;
 $$;

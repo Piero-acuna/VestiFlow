@@ -293,18 +293,21 @@ export default function DashboardModule({
           <div className="space-y-1.5">
             {mv.recent.map((t, i) => {
               const isSale = t.type === "venta";
-              if (isSale && !perms.registrarVentas) return null;
-              if (!isSale && !perms.registrarCompras) return null;
+              const isReturn = t.type === "devolucion_cliente";
+              if ((isSale || isReturn) && !perms.registrarVentas) return null;
+              if (!isSale && !isReturn && !perms.registrarCompras) return null;
+              const dot = isSale ? "bg-emerald-400" : isReturn ? "bg-orange-400" : "bg-sky-400";
+              const tone = isSale ? "text-emerald-400" : isReturn ? "text-orange-300" : "text-sky-400";
               return (
                 <div key={t.id || i} className="flex items-center justify-between gap-3 py-2 px-1 border-b border-slate-700/40 last:border-0 text-xs sm:text-sm">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${isSale ? "bg-emerald-400" : "bg-sky-400"}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${dot}`} />
                     <span className="text-slate-300 truncate">{t.product}</span>
                     <span className="text-slate-600 hidden sm:inline">·</span>
-                    <span className="text-slate-500 hidden sm:inline">{isSale ? "Venta" : "Compra"}</span>
+                    <span className="text-slate-500 hidden sm:inline">{isSale ? "Venta" : isReturn ? "Devolución" : "Compra"}</span>
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
-                    {perms.verMetricas && <span className={`font-mono font-semibold ${isSale ? "text-emerald-400" : "text-sky-400"}`}>{money(t.total)}</span>}
+                    {perms.verMetricas && <span className={`font-mono font-semibold ${tone}`}>{isReturn ? "- " : ""}{money(t.total)}</span>}
                     <span className="text-slate-600 font-mono text-[11px]">{t.date}</span>
                   </div>
                 </div>

@@ -10,7 +10,8 @@ import {
   Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
   Minus, Trash2, Zap, Clock, BookOpen, Loader2, ScanBarcode,
 } from "lucide-react";
-import { recordSale, getNextInvoiceNumber } from "../services/firestoreService";
+import { recordSale, assignReceiptNumber } from "../services/firestoreService";
+import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { useCollection } from "../hooks/useCollection";
@@ -26,7 +27,7 @@ import { logError } from "../utils/logger";
 // MODULE 2 — MOVEMENTS
 // ══════════════════════════════════════════════════════════════════════════════
 const MovementsModule = ({
-  companyId, userName, canPurchase, canSell, canViewFinance, billing,
+  companyId, userName, canPurchase, canSell, canViewFinance, canRefund = false, billing,
   products, loadingProducts: loadingP, warehouseMovements, supplierSales,
 }) => {
   const { companyCurrency } = useAuth();
@@ -151,6 +152,7 @@ const MovementsModule = ({
   const [paymentMethod, setPaymentMethod] = useState("Efectivo");
   const [invoiceMsg,   setInvoiceMsg]   = useState("");
   const [saleError,    setSaleError]    = useState("");
+  const saleReq = useRequestKey();   // idempotencia de la venta (0039)
   const [showScanner,  setShowScanner]  = useState(false);
   const [scanFeedback, setScanFeedback] = useState(""); // mensaje tras escanear
 
@@ -221,7 +223,10 @@ const MovementsModule = ({
     setInvoiceMsg("");
     setSaleError("");
     try {
-      await recordSale(companyId, { cartItems: cart, userName, clientName, paymentMethod });
+      // Clave de idempotencia: si el envío se repite (corte de red, doble toque) el servidor
+      // devuelve la venta ya registrada en vez de cobrar dos veces.
+      const saleIds = await recordSale(companyId, { cartItems: cart, userName, clientName, paymentMethod, requestId: saleReq.get() });
+      saleReq.reset();
       setSSuccess(true);
 
       // ── Emitir comprobante de venta en PDF (sin terceros) ──
@@ -229,7 +234,8 @@ const MovementsModule = ({
         setInvoiceMsg("Venta guardada, pero no se generó comprobante: completa tus Datos de Facturación en el Panel.");
       } else {
         try {
-          const invoiceNumber = await getNextInvoiceNumber(companyId);
+          // UN número para todo el carrito (todas sus líneas), guardado en la base.
+          const { number: invoiceNumber } = await assignReceiptNumber(companyId, "transaction", saleIds, userName);
           emitReceiptDocument({
             billing,
             docType: "VENTA",
@@ -256,6 +262,7 @@ const MovementsModule = ({
       // transacción y lanza un Error con un mensaje legible cuando no
       // alcanza el stock o el producto ya no existe — se lo mostramos
       // directamente al cajero en vez de dejarlo solo en consola.
+      if (isRequestIdConflict(err)) saleReq.reset();   // esa clave ya se usó con OTROS datos: la próxima será nueva
       setSaleError(logAndGetErrorMessage(err, "Error al registrar la venta:", "No se pudo registrar la venta. Intenta de nuevo."));
     }
     setSSaving(false);
@@ -542,7 +549,7 @@ const MovementsModule = ({
             <BookOpen size={16} className="text-amber-400" />Historial General
             <span className="ml-auto text-xs bg-slate-700 text-slate-400 px-2 py-0.5 rounded-full font-mono">Inventario · Almacén · Proveedores</span>
           </h3>
-          <TransactionHistory transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} billing={billing} companyId={companyId} />
+          <TransactionHistory transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} billing={billing} companyId={companyId} canRefund={canRefund} userName={userName} />
         </div>
       )}
 

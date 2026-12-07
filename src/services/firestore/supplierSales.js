@@ -71,13 +71,13 @@ export async function addSupplierSale(companyId, sale) {
 
 /** Devolución a proveedor desde el PISO DE VENTA (desde Almacén se usa sellWarehouseToSupplier). */
 export async function returnFloorToSupplier(companyId, {
-  productId, qty, unitPrice, supplierId, supplierName, note, userName, status = "Entregado",
+  productId, qty, unitPrice, supplierId, supplierName, note, userName, status = "Entregado", requestId,
 }) {
   const { clientDate } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("return_floor_to_supplier", {
     p_company: companyId, p_product_id: productId, p_qty: qty, p_unit_price: unitPrice,
     p_supplier_id: supplierId || null, p_supplier_name: supplierName,
-    p_note: note || "", p_user_name: userName, p_status: status, p_client_date: clientDate,
+    p_note: note || "", p_user_name: userName, p_status: status, p_client_date: clientDate, p_request_id: requestId || null,
   });
   assertNoError(error, "returnFloorToSupplier");
   return data; // id de la devolución

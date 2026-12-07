@@ -16,6 +16,7 @@ import {
   saveVariantIdentity, setStylePhotos, uploadGarmentPhotos,
 } from "../services/firestoreService";
 import { logAndGetErrorMessage } from "../utils/errors";
+import { logError } from "../utils/logger";
 import { StatusBadge, Spinner, STOCK_STATUS } from "../components/shared/StatusUI";
 import ConfirmDialog from "../components/shared/ConfirmDialog";
 import { BarcodeDisplay, BarcodeScanner } from "../components/BarcodeUI";
@@ -30,9 +31,11 @@ import {
   getSellablePresentations, toEditablePresentations,
 } from "../utils/packaging";
 import PresentationsEditor from "../components/inventory/PresentationsEditor";
-import { matchesGarmentSearch, variantLabel, groupByStyle } from "../utils/apparel";
+import { matchesGarmentSearch, variantLabel, groupByStyle, variantKey } from "../utils/apparel";
 import NewGarmentModal from "../components/inventory/NewGarmentModal";
+import StocktakeModal from "../components/inventory/StocktakeModal";
 import { exportToExcel } from "../utils/exportExcel";
+import { ClipboardCheck } from "lucide-react";
 import { printGarmentLabels } from "../utils/printGarmentLabels";
 import { parseApparelImportRows, APPAREL_IMPORT_HEADERS, APPAREL_IMPORT_EXAMPLE } from "../utils/importApparel";
 
@@ -142,7 +145,12 @@ const InventoryModule = ({
       if (canViewFinance) row[`Costo (${currencySymbol})`] = Number(p.cost) || 0;
       return row;
     });
-    exportToExcel(rows, "Vestiflow_Inventario", "Inventario");
+    try {
+      exportToExcel(rows, "Vestiflow_Inventario", "Inventario");
+    } catch (err) {
+      logError("Error al exportar inventario:", err);
+      setCreatedNotice({ tone: "warn", text: "No se pudo generar el archivo de Excel. Inténtalo de nuevo." });
+    }
   };
 
   // ── Importar Excel (una fila = una variante; ver utils/importApparel.js) ──
@@ -179,6 +187,11 @@ const InventoryModule = ({
     }
     return rows;
   }, [filtered, grouped, expandedStyles, search]);
+  // B-8: la lista dibuja de a PAGE_SIZE filas (con miles de variantes dibujar todo congelaba la
+  // pantalla). Se vuelve a la primera página al cambiar la búsqueda o los filtros.
+  const PAGE_SIZE = 100;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, statusFilter, grouped]);
   const toggleStyle = (key) => setExpandedStyles(prev => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const openEdit = (p, e) => {
@@ -190,6 +203,7 @@ const InventoryModule = ({
       color: p.color || "",
       photos: p.photos || [],
       newPhotos: [],
+      applyPriceAll: false,
       sku: p.sku || "",
       description: p.description || "",
       category: p.category || "",
@@ -246,8 +260,24 @@ const InventoryModule = ({
 
   // Tras crear una prenda (NewGarmentModal): cierra el modal y avisa.
   // Si algo quedó a medias (fotos o stock de alguna variante) se dice cuál.
+  // "Agregar tallas o colores" a una prenda que ya existe (muestra NewGarmentModal con `base`).
+  const [addVariantsFor, setAddVariantsFor] = useState(null);
+  const [showStocktake, setShowStocktake] = useState(false);
+  const addVariantsBase = useMemo(() => {
+    const p = addVariantsFor;
+    if (!p?.styleId) return null;
+    const sibs = products.filter(x => x.styleId === p.styleId);
+    return {
+      styleId: p.styleId, baseName: p.baseName || p.name, category: p.category, brand: p.brand,
+      description: p.description, price: p.price, minStock: p.minStock,
+      sku: String(p.sku || "").split("-")[0], photos: p.photos || [],
+      existingKeys: new Set(sibs.map(x => variantKey(x.size || "", x.color || ""))),
+    };
+  }, [addVariantsFor, products]);
+
   const handleGarmentCreated = ({ name, destination, created, photosFailed, stockErrors }) => {
     setShowNewProd(false);
+    setAddVariantsFor(null);
     const where = destination === "piso" ? "el piso de venta" : "el almacén";
     const issues = [];
     if (stockErrors?.length) issues.push(`no se pudo cargar el stock de: ${stockErrors.join(", ")} (ajústalo desde su ficha)`);
@@ -347,6 +377,25 @@ const InventoryModule = ({
         status: statusBeforeStockChange,
       });
 
+      // "Aplicar a todas las variantes": copia el precio de la presentación base
+      // (Unidad ×1) a las hermanas. Solo toca precio y el precio de su "Unidad";
+      // no pisa el stock, costo ni otras presentaciones (packs) de cada una.
+      if (editForm.applyPriceAll && editProd.styleId) {
+        const unitPrice = Number(presentationsToSave.find(p => Number(p.multiplier) === 1)?.price) || price || 0;
+        const failedPrice = [];
+        for (const sib of siblings.filter(x => x.id !== editProd.id)) {
+          try {
+            await updateProduct(companyId, sib.id, {
+              price: unitPrice,
+              presentations: (sib.presentations || []).map(p => (Number(p.multiplier) === 1 ? { ...p, price: unitPrice } : p)),
+            });
+          } catch (err) { logError("Error al aplicar precio a variante:", err); failedPrice.push(sib.name); }
+        }
+        if (failedPrice.length) {
+          setCreatedNotice({ tone: "warn", text: `El precio no se pudo aplicar en: ${failedPrice.join(", ")}.` });
+        }
+      }
+
       // BUG QUE ESTO CORRIGE: con stock decimal (productos por Peso), restar
       // dos numeric(14,3) en JS puede arrastrar un residuo de coma flotante
       // minúsculo (ej. 10.1 - 10 = 0.0999999999999996) — sin un umbral, eso
@@ -376,6 +425,18 @@ const InventoryModule = ({
   // la pasamos como onConfirm — si tira, el propio ConfirmDialog muestra
   // err.message y queda abierto en vez de interrumpir con un alert().
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmDeleteStyleOpen, setConfirmDeleteStyleOpen] = useState(false);
+  // Elimina TODAS las variantes de la prenda seleccionada. Una por una (cada borrado
+  // pasa por RLS/permiso); si alguna falla se informa cuántas quedaron.
+  async function confirmDeleteWholeStyle() {
+    const sibs = products.filter(x => x.styleId && x.styleId === selectedProduct?.styleId);
+    let failed = 0;
+    for (const v of sibs) {
+      try { await deleteProduct(companyId, v.id); } catch (err) { failed += 1; logError("Error al eliminar variante:", err); }
+    }
+    if (failed) throw new Error(`No se pudieron eliminar ${failed} de ${sibs.length} variantes. Revisa tus permisos e inténtalo de nuevo.`);
+    setSelectedProdId(null);
+  }
   const handleDeleteProduct = () => {
     if (!selectedProduct) return;
     setConfirmDeleteOpen(true);
@@ -433,6 +494,11 @@ const InventoryModule = ({
             </button>
           ))}
         </div>
+        {canEdit && products.length > 0 && (
+          <button type="button" onClick={() => setShowStocktake(true)} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
+            <ClipboardCheck size={14} /> <span className="hidden sm:inline">Conteo</span>
+          </button>
+        )}
         {products.length > 0 && (
           <button type="button" onClick={handleExportInventory} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
             <FileSpreadsheet size={14} /> <span className="hidden sm:inline">Exportar</span>
@@ -477,7 +543,7 @@ const InventoryModule = ({
                 </tr>
               </thead>
               <tbody>
-                {displayRows.map((row, idx) => {
+                {displayRows.slice(0, visibleCount).map((row, idx) => {
                   if (row.kind === "group") {
                     const open = search.trim() || expandedStyles.has(row.key);
                     return (
@@ -539,6 +605,16 @@ const InventoryModule = ({
                   );
                 })}
                 {displayRows.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-slate-500">No se encontraron prendas</td></tr>}
+                {displayRows.length > visibleCount && (
+                  <tr>
+                    <td colSpan={6} className="text-center py-3">
+                      <button type="button" onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
+                        className="px-4 py-2 text-xs font-semibold text-amber-400 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors">
+                        Mostrar más ({displayRows.length - visibleCount} restantes)
+                      </button>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -636,6 +712,15 @@ const InventoryModule = ({
                 <StatusBadge status={selectedProduct.status} />
               </div>
 
+              {canCreate && selectedProduct.styleId && (
+                <button
+                  onClick={() => setAddVariantsFor(selectedProduct)}
+                  className="w-full flex items-center justify-center gap-2 py-2 mb-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-xs font-bold rounded-lg transition-colors"
+                >
+                  <Plus size={13} /> Agregar tallas o colores a esta prenda
+                </button>
+              )}
+
               {/* Ajustar Stock */}
               {canEdit && (
                 <div className="bg-slate-800/60 rounded-xl border border-slate-700/50 p-4">
@@ -721,8 +806,16 @@ const InventoryModule = ({
                     onClick={handleDeleteProduct}
                     className="w-full text-center py-2 bg-red-500/20 hover:bg-red-500/40 text-red-400 text-xs font-bold rounded-lg transition-colors"
                   >
-                    Eliminar Producto Permanentemente
+                    {selectedProduct.styleId ? "Eliminar esta variante" : "Eliminar Producto Permanentemente"}
                   </button>
+                  {selectedProduct.styleId && products.filter(x => x.styleId === selectedProduct.styleId).length > 1 && (
+                    <button
+                      onClick={() => setConfirmDeleteStyleOpen(true)}
+                      className="w-full text-center py-2 mt-2 bg-red-500/10 hover:bg-red-500/30 text-red-400 text-xs font-bold rounded-lg transition-colors border border-red-500/30"
+                    >
+                      Eliminar la prenda completa ({products.filter(x => x.styleId === selectedProduct.styleId).length} variantes)
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -738,6 +831,21 @@ const InventoryModule = ({
           products={products} warehouseProducts={warehouseProducts} locations={locations}
           canManageWarehouse={canManageWarehouse}
           onClose={() => setShowNewProd(false)}
+          onCreated={handleGarmentCreated}
+        />
+      )}
+
+      {showStocktake && (
+        <StocktakeModal companyId={companyId} userName={userName} products={products} onClose={() => setShowStocktake(false)} />
+      )}
+
+      {addVariantsBase && (
+        <NewGarmentModal
+          base={addVariantsBase}
+          companyId={companyId} userName={userName}
+          products={products} warehouseProducts={warehouseProducts} locations={locations}
+          canManageWarehouse={canManageWarehouse}
+          onClose={() => setAddVariantsFor(null)}
           onCreated={handleGarmentCreated}
         />
       )}
@@ -797,7 +905,7 @@ const InventoryModule = ({
                       {editForm.newPhotos.map((ph, i) => (
                         <div key={ph.preview} className="relative w-14 h-14 rounded-lg overflow-hidden border border-amber-500/60">
                           <img src={ph.preview} alt="Foto nueva" className="w-full h-full object-cover" />
-                          <button type="button" aria-label="Quitar foto nueva" onClick={() => setEditForm(p => ({ ...p, newPhotos: p.newPhotos.filter((_, k) => k !== i) }))}
+                          <button type="button" aria-label="Quitar foto nueva" onClick={() => { URL.revokeObjectURL(ph.preview); setEditForm(p => ({ ...p, newPhotos: p.newPhotos.filter((_, k) => k !== i) })); }}
                             className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={11} /></button>
                         </div>
                       ))}
@@ -849,6 +957,13 @@ const InventoryModule = ({
                 cost={canViewFinance ? Number(editForm.cost) || 0 : undefined}
                 unitType={editForm.unitType}
               />
+
+              {editProd.styleId && products.filter(x => x.styleId === editProd.styleId).length > 1 && (
+                <label className="flex items-start gap-2 text-xs text-slate-400 cursor-pointer">
+                  <input type="checkbox" checked={!!editForm.applyPriceAll} onChange={e => setEditForm(p => ({ ...p, applyPriceAll: e.target.checked }))} className="mt-0.5 accent-amber-500" />
+                  <span>Aplicar este precio de venta (por unidad) a <strong>todas las tallas y colores</strong> de la prenda.</span>
+                </label>
+              )}
 
               {/* Costo — el precio de venta ya se define arriba, por presentación. */}
               {canViewFinance && (() => {
@@ -978,6 +1093,15 @@ const InventoryModule = ({
         destructive
         onConfirm={confirmDeleteProduct}
         onClose={() => setConfirmDeleteOpen(false)}
+      />
+      <ConfirmDialog
+        open={confirmDeleteStyleOpen}
+        title="Eliminar la prenda completa"
+        message={`Se eliminarán TODAS las tallas y colores de "${selectedProduct?.baseName || selectedProduct?.name}" (${products.filter(x => x.styleId && x.styleId === selectedProduct?.styleId).length} variantes) con su historial. Esta acción no se puede deshacer.`}
+        confirmLabel="Eliminar todo"
+        destructive
+        onConfirm={confirmDeleteWholeStyle}
+        onClose={() => setConfirmDeleteStyleOpen(false)}
       />
     </div>
   );

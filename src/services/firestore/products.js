@@ -89,3 +89,19 @@ export async function adjustProductStock(companyId, productId, { type, qty, user
   assertNoError(error, "adjustProductStock");
   return data; // nuevo stock
 }
+
+/**
+ * Conteo físico: corrige el stock de varias prendas a lo contado, en una sola
+ * operación atómica. `expected` = lo que la persona vio en pantalla; si una
+ * prenda cambió entretanto (venta/compra) se OMITE y vuelve en `conflicts`.
+ * Ver supabase/migrations/0037_stocktake.sql.
+ * @returns {{ adjusted:number, unchanged:number, units_plus:number, units_minus:number, conflicts:Array }}
+ */
+export async function recordStocktake(companyId, { items, userName, note }) {
+  const { clientDate } = getLocalDateTimeParams();
+  const { data, error } = await supabase.rpc("record_stocktake", {
+    p_company: companyId, p_items: items, p_user_name: userName, p_note: note || null, p_client_date: clientDate,
+  });
+  assertNoError(error, "recordStocktake");
+  return data;
+}

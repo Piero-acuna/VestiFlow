@@ -94,7 +94,7 @@ export async function getDashboardTransactionsSummary(companyId) {
  * products.presentations / pack_qty / price reales, nunca contra `qty` o
  * cualquier precio que mande el carrito (ver record_sale() SQL).
  */
-export async function recordSale(companyId, { cartItems, userName, clientName = "Cliente", paymentMethod = "Efectivo" }) {
+export async function recordSale(companyId, { cartItems, userName, clientName = "Cliente", paymentMethod = "Efectivo", requestId }) {
   const cart = cartItems.map((item) => ({
     id: item.id,
     name: item.name,
@@ -111,7 +111,25 @@ export async function recordSale(companyId, { cartItems, userName, clientName = 
     p_client_name: clientName || "Cliente",
     p_payment_method: paymentMethod || "Efectivo",
     p_client_date: clientDate,
+    p_request_id: requestId || null,   // idempotencia (0039): un reintento no duplica la venta
   });
   assertNoError(error, "recordSale");
   return data; // array de ids de transacción creadas
+}
+
+/**
+ * Devolución (total o parcial) de una venta a un cliente. Requiere el permiso
+ * eliminar_registros. `restock`: si la prenda vuelve al piso de venta
+ * (false para prendas defectuosas). Ver supabase/migrations/0036_customer_returns.sql.
+ * @returns {{ transaction_id:string, refund:number, restocked:boolean }}
+ */
+export async function recordCustomerReturn(companyId, { transactionId, qty, restock, refundMethod, reason, userName, requestId }) {
+  const { clientDate, clientTime } = getLocalDateTimeParams();
+  const { data, error } = await supabase.rpc("record_customer_return", {
+    p_company: companyId, p_transaction_id: transactionId, p_qty: qty, p_restock: !!restock,
+    p_refund_method: refundMethod || "Efectivo", p_reason: reason || "", p_user_name: userName,
+    p_client_date: clientDate, p_client_time: clientTime, p_request_id: requestId || null,
+  });
+  assertNoError(error, "recordCustomerReturn");
+  return data;
 }

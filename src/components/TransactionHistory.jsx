@@ -7,13 +7,15 @@
 import { useState, useMemo } from "react";
 import {
   Search, ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
-  FileSpreadsheet, FileDown, Printer,
+  FileSpreadsheet, FileDown, Printer, RotateCcw, X, Loader2, AlertTriangle,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
-import { getNextInvoiceNumber } from "../services/firestoreService";
+import { assignReceiptNumber, recordCustomerReturn } from "../services/firestoreService";
+import { PAYMENT_METHODS } from "../utils/apparel";
+import { newRequestId, isRequestIdConflict } from "../utils/requestId";
 import { exportToExcel } from "../utils/exportExcel";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { printThermalReceipt } from "../utils/printThermalReceipt";
@@ -24,7 +26,7 @@ import { calcGrossProfit, calcGlobalMarginPercent } from "../utils/finance";
 import { logError } from "../utils/logger";
 
 // ─── HISTORY TABLE ────────────────────────────────────────────────────────────
-const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId }) => {
+const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "" }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [search, setSearch] = useState("");
@@ -57,7 +59,39 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     venta: "Venta", compra: "Compra", venta_proveedor: "Venta a Proveedor",
     entrada: "Entrada", salida: "Salida", traslado: "Traslado", envio_inventario: "Envío a Tienda",
     ajuste_entrada: "Ajuste (+)", ajuste_salida: "Merma / Ajuste (-)",
+    devolucion_cliente: "Devolución de cliente",
   };
+  // ── Devolución de cliente (ver 0036_customer_returns.sql) ─────────────────
+  const RETURN_REASONS = ["Talla no le quedó", "No le gustó", "Defecto de fábrica", "Error de cobro", "Otro"];
+  const [ret, setRet] = useState(null); // { t, qty, reason, restock, method }
+  const [retBusy, setRetBusy] = useState(false);
+  const [retErr, setRetErr] = useState("");
+  const [retNotice, setRetNotice] = useState("");
+  const openReturn = (t) => {
+    setRetErr("");
+    // reqId: clave de idempotencia (0039) — vale para ESTE diálogo; un reintento no duplica la devolución.
+    setRet({ t, qty: "1", reason: RETURN_REASONS[0], restock: true, method: t.paymentMethod || "Efectivo", reqId: newRequestId() });
+  };
+  const submitReturn = async () => {
+    const remaining = ret.t.qty - ret.t.returnedQty;
+    const qty = Number(ret.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > remaining) { setRetErr(`Indica un entero entre 1 y ${remaining}.`); return; }
+    setRetBusy(true); setRetErr("");
+    try {
+      const res = await recordCustomerReturn(companyId, {
+        transactionId: ret.t.raw.id, qty, restock: ret.restock, refundMethod: ret.method, reason: ret.reason, userName, requestId: ret.reqId,
+      });
+      setRetNotice(`Devolución registrada: ${qty} × ${ret.t.product} — reembolso ${formatMoney(res.refund, currencySymbol)} (${ret.method})${res.restocked ? "" : ". El stock no se repuso."}`);
+      setRet(null);
+      setTimeout(() => setRetNotice(""), 8000);
+    } catch (err) {
+      logError("Error al registrar devolución:", err);
+      if (isRequestIdConflict(err)) setRet(r => (r ? { ...r, reqId: newRequestId() } : r));
+      setRetErr(err?.message || "No se pudo registrar la devolución.");
+    }
+    setRetBusy(false);
+  };
+
   const unifiedHistory = useMemo(() => {
     const items = [];
 
@@ -72,7 +106,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     const canSeePurchaseHistory = canPurchase || canViewFinance;
 
     rawTransactions.forEach(t => {
-      if (t.type === "venta"  && !canSeeSalesHistory)    return;
+      if ((t.type === "venta" || t.type === "devolucion_cliente") && !canSeeSalesHistory) return;
       if (t.type === "compra" && !canSeePurchaseHistory) return;
       // BUG QUE ESTO EVITA: t.qty en una venta SIEMPRE está en unidades
       // base (ver record_sale() SQL) — incluso cuando se vendió por Pack.
@@ -93,6 +127,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         party: t.supplier || t.client || "—",
         note: t.note || "",
         paymentMethod: t.paymentMethod || null,
+        returnedQty: Number(t.returnedQty) || 0,
         raw: t,
       });
     });
@@ -199,7 +234,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       // "ajuste_salida" (merma / stock perdido-dañado) también es un
       // egreso real de Inventario, igual que una compra — ver el bloque
       // que arma `productAdjustments` más arriba.
-      return unifiedHistory.filter(t => t.type === "venta" || t.type === "compra" || t.type === "ajuste_salida");
+      return unifiedHistory.filter(t => t.type === "venta" || t.type === "devolucion_cliente" || t.type === "compra" || t.type === "ajuste_salida");
     }
     // "proveedores" agrupa Almacén + Proveedores, tal como se ve en la UI ("Almacén / Proveedores")
     return unifiedHistory.filter(t => t.type === "compra" || t.type === "venta_proveedor" || t.source === "Almacén");
@@ -261,6 +296,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       }
       if (!buckets[key]) return; // fuera del rango mostrado
       if (t.type === "venta" || t.type === "venta_proveedor") buckets[key].ingresos += t.amount || 0;
+      // Una devolución de cliente resta de los ingresos del día en que se hizo.
+      if (t.type === "devolucion_cliente") buckets[key].ingresos -= t.amount || 0;
       if (t.type === "compra" || t.type === "ajuste_salida")  buckets[key].egresos  += t.amount || 0;
     });
 
@@ -308,9 +345,11 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   const totalCompras  = unifiedHistory
     .filter(t => t.type === "compra" || t.type === "ajuste_salida")
     .reduce((sum, t) => sum + (t.amount || 0), 0);
+  // Ingresos NETOS: ventas (+ a proveedores) menos las devoluciones a clientes.
   const totalVentas   = unifiedHistory
-    .filter(t => t.type === "venta" || t.type === "venta_proveedor")
-    .reduce((sum, t) => sum + (t.amount || 0), 0);
+    .reduce((sum, t) => sum + (
+      (t.type === "venta" || t.type === "venta_proveedor") ? (t.amount || 0)
+      : t.type === "devolucion_cliente" ? -(t.amount || 0) : 0), 0);
   const gananciaBruta = calcGrossProfit(totalVentas, totalCompras);
   const margenGlobal  = calcGlobalMarginPercent(totalVentas, gananciaBruta);
 
@@ -344,10 +383,19 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   // el reimpreso "por defecto" y el botón explícito de impresión térmica,
   // para no duplicar la lógica de reconstrucción de ítems).
   async function buildReceiptParams(t) {
-    const invoiceNumber = await getNextInvoiceNumber(companyId);
     const raw = t.raw || t;
     const isVenta = t.type === "venta";
     const isVentaProveedor = t.type === "venta_proveedor";
+    // Número GUARDADO (0038_receipt_numbers.sql): reimprimir devuelve el MISMO número
+    // del comprobante original y nunca consume otro del contador. Las ventas
+    // anteriores a esa migración no tenían número: la primera vez se les asigna uno.
+    const rec = await assignReceiptNumber(companyId, isVentaProveedor ? "supplier_sale" : "transaction", [raw.id], userName);
+    // Un carrito de varias prendas son varias filas con el MISMO número: se reimprime
+    // el recibo COMPLETO (todas sus líneas), no una línea suelta.
+    const groupIds = new Set(rec.source_ids || [raw.id]);
+    const lines = (!isVentaProveedor && groupIds.size > 1)
+      ? unifiedHistory.filter(x => x.type === t.type && groupIds.has((x.raw || x).id))
+      : [t];
     // Una transacción puede tener múltiples ítems (carrito) o uno solo.
     // Si se vendió por presentación (Pack/Caja…), se reconstruye la línea
     // con la cantidad y precio REALES de esa presentación (ej. "2 Pack ×
@@ -355,15 +403,18 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     // criterio que el comprobante original (ver handleSale en
     // MovementsModule.jsx), para que un reimpreso se vea igual al que
     // recibió el cliente la primera vez.
-    const items = raw.items?.length
-      ? raw.items.map(i => ({ name: i.name, description: i.description || "", qty: i.qty, unitPrice: i.price ?? i.unitPrice, total: (i.price ?? i.unitPrice) * i.qty }))
-      : t.presCount != null
-        ? [{
-            name: t.unit ? `${t.product || "—"} — ${t.unit}` : (t.product || "—"),
-            description: t.description || "", qty: t.presCount,
-            unitPrice: t.presCount > 0 ? (t.amount ?? 0) / t.presCount : 0, total: t.amount ?? 0,
-          }]
-        : [{ name: t.product || "—", description: t.description || "", qty: t.qty, unitPrice: raw.unitCost ?? raw.unitPrice ?? 0, total: t.amount ?? 0 }];
+    const lineItems = (l) => {
+      const r = l.raw || l;
+      return r.items?.length
+        ? r.items.map(i => ({ name: i.name, description: i.description || "", qty: i.qty, unitPrice: i.price ?? i.unitPrice, total: (i.price ?? i.unitPrice) * i.qty }))
+        : l.presCount != null
+          ? [{
+              name: l.unit ? `${l.product || "—"} — ${l.unit}` : (l.product || "—"),
+              description: l.description || "", qty: l.presCount,
+              unitPrice: l.presCount > 0 ? (l.amount ?? 0) / l.presCount : 0, total: l.amount ?? 0,
+            }]
+          : [{ name: l.product || "—", description: l.description || "", qty: l.qty, unitPrice: r.unitCost ?? r.unitPrice ?? 0, total: l.amount ?? 0 }];
+    };
     return {
       billing,
       docType:     isVenta ? "VENTA" : "PROVEEDOR",
@@ -371,9 +422,10 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       date:        raw.date || t.date,
       partyLabel:  isVenta ? "Cliente" : "Proveedor",
       partyName:   t.party || "—",
-      items,
-      total:       t.amount ?? 0,
-      invoiceNumber,
+      items:       lines.flatMap(lineItems),
+      total:       lines.reduce((sum, l) => sum + (l.amount ?? 0), 0),
+      invoiceNumber: rec.number,
+      isCopy:      true,   // desde el historial siempre es una COPIA del comprobante entregado
       note:        t.note || "",
       paymentMethod: isVenta ? t.paymentMethod : undefined,
       currencySymbol,
@@ -438,6 +490,72 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
 
   return (
     <div className="space-y-6">
+      {retNotice && (
+        <div role="status" className="flex items-start gap-2 p-3 rounded-xl text-sm border bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
+          <span className="flex-1">{retNotice}</span>
+          <button onClick={() => setRetNotice("")} aria-label="Cerrar aviso"><X size={14} /></button>
+        </div>
+      )}
+
+      {/* ── Modal: devolver prendas ── */}
+      {ret && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={retBusy ? undefined : () => setRet(null)} />
+          <div className="relative z-10 w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl" role="dialog" aria-label="Devolución de cliente">
+            <div className="flex items-center justify-between p-5 border-b border-slate-700">
+              <h3 className="font-bold text-white flex items-center gap-2"><RotateCcw size={16} className="text-orange-300" />Devolver prendas</h3>
+              <button onClick={() => setRet(null)} disabled={retBusy} aria-label="Cerrar" className="p-2 hover:bg-slate-800 rounded-lg text-slate-400"><X size={18} /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="p-3 bg-slate-800/60 border border-slate-700/50 rounded-lg text-sm">
+                <p className="text-slate-200 font-medium">{ret.t.product}</p>
+                <p className="text-xs text-slate-500">{ret.t.date} · {ret.t.party} · vendidas {ret.t.qty}, ya devueltas {ret.t.returnedQty}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-400 mb-1 block">Cantidad a devolver</label>
+                  <input type="number" min="1" max={ret.t.qty - ret.t.returnedQty} step="1" value={ret.qty}
+                    onChange={e => setRet(r => ({ ...r, qty: e.target.value }))}
+                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500" />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-400 mb-1 block">Devolver el dinero por</label>
+                  <select value={ret.method} onChange={e => setRet(r => ({ ...r, method: e.target.value }))}
+                    className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+                    {PAYMENT_METHODS.map(m => <option key={m}>{m}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-slate-400 mb-1 block">Motivo</label>
+                <select value={ret.reason} onChange={e => setRet(r => ({ ...r, reason: e.target.value, restock: e.target.value !== "Defecto de fábrica" }))}
+                  className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500">
+                  {RETURN_REASONS.map(m => <option key={m}>{m}</option>)}
+                </select>
+              </div>
+              <label className="flex items-start gap-2 text-xs text-slate-400 cursor-pointer">
+                <input type="checkbox" checked={ret.restock} onChange={e => setRet(r => ({ ...r, restock: e.target.checked }))} className="mt-0.5 accent-amber-500" />
+                <span>La prenda vuelve al piso de venta (suma al stock). Desmárcalo si está defectuosa o no se puede revender.</span>
+              </label>
+              {ret.t.amount != null && Number(ret.qty) > 0 && (
+                <p className="text-xs text-slate-400">Reembolso aproximado: <span className="font-mono text-orange-300">{formatMoney(ret.t.amount * (Number(ret.qty) || 0) / ret.t.qty, currencySymbol)}</span></p>
+              )}
+              <p className="text-[11px] text-slate-500">¿Es un cambio? Registra esta devolución y luego la nueva venta en Movimientos.</p>
+              {retErr && (
+                <div role="alert" className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400">
+                  <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{retErr}
+                </div>
+              )}
+            </div>
+            <div className="flex gap-3 p-5 border-t border-slate-700">
+              <button onClick={() => setRet(null)} disabled={retBusy} className="flex-1 py-2.5 border border-slate-600 text-slate-300 hover:bg-slate-800 rounded-xl text-sm font-semibold disabled:opacity-40">Cancelar</button>
+              <button onClick={submitReturn} disabled={retBusy} className="flex-1 py-2.5 bg-orange-500 hover:bg-orange-400 disabled:bg-slate-700 text-slate-900 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
+                {retBusy && <Loader2 size={15} className="animate-spin" />}Confirmar devolución
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── KPI Cards ── */}
       {canViewFinance && (
@@ -446,7 +564,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
             {
               label: "Total Ingresos",
               value: `${formatMoney(totalVentas, currencySymbol)}`,
-              sub: `${unifiedHistory.filter(t=>t.type==="venta").length} ventas + ${unifiedHistory.filter(t=>t.type==="venta_proveedor").length} a proveedores`,
+              sub: `${unifiedHistory.filter(t=>t.type==="venta").length} ventas + ${unifiedHistory.filter(t=>t.type==="venta_proveedor").length} a proveedores${unifiedHistory.some(t=>t.type==="devolucion_cliente") ? ` − ${unifiedHistory.filter(t=>t.type==="devolucion_cliente").length} devoluciones` : ""}`,
               color: "text-emerald-400",
               bg: "bg-emerald-500/10 border-emerald-500/20",
               icon: <ArrowDownCircle size={16} />,
@@ -633,6 +751,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                     envio_inventario:  "bg-amber-500/15 text-amber-400 border-amber-500/30",
                     ajuste_entrada:    "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
                     ajuste_salida:     "bg-red-500/15 text-red-400 border-red-500/30",
+                    devolucion_cliente: "bg-orange-500/15 text-orange-300 border-orange-500/30",
                   };
                   const canReprint = (t.type === "venta" || t.type === "compra" || t.type === "venta_proveedor") && t.amount != null && canViewFinance;
                   return (
@@ -643,6 +762,11 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                           {TYPE_LABEL[t.type] || t.type}
                         </span>
                         {t.status === "Cancelado" && <span className="ml-1.5 text-[10px] text-red-400">(Cancelada)</span>}
+                        {t.type === "venta" && t.returnedQty > 0 && (
+                          <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-orange-500/15 text-orange-300 border border-orange-500/30">
+                            devuelto {t.returnedQty}/{t.qty}
+                          </span>
+                        )}
                         {t.type === "venta" && t.paymentMethod && (
                           <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-700/60 text-slate-300 border border-slate-600 whitespace-nowrap">
                             {t.paymentMethod}
@@ -664,11 +788,17 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                       </td>
                       {canViewFinance && (
                         <td className={`py-2.5 px-3 text-right font-mono font-bold ${t.amount == null ? "text-slate-600" : (t.type === "compra" || t.type === "ajuste_salida") ? "text-red-400" : "text-emerald-400"}`}>
-                          {t.amount != null ? `${(t.type === "compra" || t.type === "ajuste_salida") ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
+                          {t.amount != null ? `${(t.type === "compra" || t.type === "ajuste_salida" || t.type === "devolucion_cliente") ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
                         </td>
                       )}
                       <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}</td>
                       <td className="py-2.5 px-3 text-center">
+                        {canRefund && t.type === "venta" && (t.qty - t.returnedQty) > 0 && (
+                          <button onClick={() => openReturn(t)} title="Devolver prendas de esta venta" aria-label="Devolver prendas de esta venta"
+                            className="p-1.5 text-slate-500 hover:text-orange-300 hover:bg-slate-700 rounded-lg transition-colors">
+                            <RotateCcw size={13} />
+                          </button>
+                        )}
                         {canReprint && (
                           <div className="flex items-center justify-center gap-1">
                             <button

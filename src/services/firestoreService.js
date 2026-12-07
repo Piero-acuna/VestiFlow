@@ -43,20 +43,19 @@ export {
   TRIAL_DAYS,
   createCompany,
   getUserProfile,
-  createUserProfile,
   getCompanyProfile,
   subscribeToCompany,
   updateCompanyBilling,
-  updateCompanyCountry,
   subscribeToSubscription,
   getSubscription,
-  getNextInvoiceNumber,
+  assignReceiptNumber,
 } from "./firestore/companies";
 
 export {
   subscribeToEmployees,
   updateUserPermissions,
   setEmployeeActive,
+  setMyPhone,
 } from "./firestore/employees";
 
 export {
@@ -64,6 +63,7 @@ export {
   updateProduct,
   deleteProduct,
   adjustProductStock,
+  recordStocktake,
   subscribeToProductHistory,
 } from "./firestore/products";
 
@@ -77,6 +77,7 @@ export {
   recordPurchase,
   recordWarehousePurchase,
   recordSale,
+  recordCustomerReturn,
 } from "./firestore/transactions";
 
 export {

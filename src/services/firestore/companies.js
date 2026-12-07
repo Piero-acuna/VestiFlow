@@ -28,22 +28,6 @@ export async function getUserProfile(uid) {
   return data ? rowToCamel(data) : null;
 }
 
-/**
- * Crea el perfil de un usuario invitado a una empresa existente (flujo
- * joinCompany). Para el alta de EMPLEADOS con cuenta nueva creada por el
- * Dueño, ver registerEmployee() en AuthContext.jsx — esa cuenta se crea en
- * el servidor (api/create-employee.js) porque Supabase, a diferencia de
- * Firebase, no permite crear la cuenta de otro usuario desde el cliente.
- */
-export async function createUserProfile({ name, email, companyId }) {
-  const { error } = await supabase.rpc("join_company", {
-    p_company_id: companyId,
-    p_name: name,
-    p_email: email,
-  });
-  assertNoError(error, "createUserProfile");
-}
-
 export async function getCompanyProfile(companyId) {
   const { data, error } = await supabase.from("companies").select("*").eq("id", companyId).maybeSingle();
   assertNoError(error, "getCompanyProfile");
@@ -59,17 +43,6 @@ export async function updateCompanyBilling(companyId, billing) {
   assertNoError(error, "updateCompanyBilling");
 }
 
-export async function updateCompanyCountry(companyId, country) {
-  const gateway = country === "PE" ? "culqi" : "mercadopago";
-  const currencyCode = gateway === "culqi" ? "PEN" : "USD";
-  const currencySymbol = gateway === "culqi" ? "S/" : "$";
-  const { error } = await supabase
-    .from("companies")
-    .update({ country, payment_gateway: gateway, currency_code: currencyCode, currency_symbol: currencySymbol })
-    .eq("id", companyId);
-  assertNoError(error, "updateCompanyCountry");
-}
-
 export function subscribeToSubscription(companyId, onData) {
   return subscribeToRow("subscriptions", "company_id", companyId, onData);
 }
@@ -80,8 +53,19 @@ export async function getSubscription(companyId) {
   return data ? rowToCamel(data) : null;
 }
 
-export async function getNextInvoiceNumber(companyId) {
-  const { data, error } = await supabase.rpc("next_invoice_number", { p_company: companyId });
-  assertNoError(error, "getNextInvoiceNumber");
+/**
+ * Número de comprobante GUARDADO (ver 0038_receipt_numbers.sql). Asigna el número
+ * una sola vez por recibo: todas las líneas de un carrito comparten UN número, y
+ * reimprimir devuelve el mismo (nunca consume otro). Antes cada impresión pedía un
+ * número nuevo al contador.
+ * @param sourceType "transaction" (venta/compra/devolución) | "supplier_sale"
+ * @param sourceIds  ids de los movimientos que forman el recibo
+ * @returns {{ number:number, is_copy:boolean, source_ids:string[] }}
+ */
+export async function assignReceiptNumber(companyId, sourceType, sourceIds, userName) {
+  const { data, error } = await supabase.rpc("assign_receipt_number", {
+    p_company: companyId, p_source_type: sourceType, p_source_ids: sourceIds, p_user_name: userName || null,
+  });
+  assertNoError(error, "assignReceiptNumber");
   return data;
 }

@@ -50,6 +50,16 @@ test("búsqueda: todas las palabras en cualquier campo, sin tildes ni mayúscula
   assert.ok(matchesGarmentSearch(p, "   "));
 });
 
+test("búsqueda: una letra suelta es una TALLA (palabra completa), no cualquier letra del nombre", () => {
+  const m = { name: "Polo · M · Negro", sku: "001-M-NEG", size: "M", color: "Negro" };
+  const l = { name: "Polo · L · Negro", sku: "001-L-NEG", size: "L", color: "Negro" };
+  assert.ok(matchesGarmentSearch(l, "polo l")); assert.ok(!matchesGarmentSearch(m, "polo l"));
+  assert.ok(matchesGarmentSearch(m, "polo m")); assert.ok(!matchesGarmentSearch(l, "polo m"));
+  assert.ok(matchesGarmentSearch({ name: "Jean · 32 · Azul", size: "32", color: "Azul" }, "jean 32"));
+  assert.ok(matchesGarmentSearch(l, "xl") === false && matchesGarmentSearch({ name: "Polo", size: "XL", color: "Negro" }, "xl"));
+  assert.ok(matchesGarmentSearch(l, "001"));   // SKU parcial: 2+ caracteres siguen siendo subcadena
+});
+
 test("siguiente SKU base: cuenta el número inicial de AMBOS catálogos y de SKU de variante", () => {
   assert.equal(nextStyleSku([], []), "001");
   assert.equal(nextStyleSku([{ sku: "002-M-NEG" }, { sku: "001" }], [{ sku: "007" }, { sku: "ABC" }]), "008");

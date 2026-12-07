@@ -56,6 +56,8 @@ export async function generateInvoicePDF({
   billing, docType = "VENTA", partyLabel = "Cliente", partyName = "",
   items = [], total = 0, invoiceNumber, note = "", currencySymbol = "S/",
   paymentMethod,
+  // `isCopy`: reimpresión de un comprobante ya entregado (mismo número, marcado "COPIA").
+  isCopy = false,
   // `operationType`: "compra" | "venta" — reemplaza a la ambigüedad de
   // docType==="PROVEEDOR" (que antes se usaba tanto para una COMPRA a un
   // proveedor como para una VENTA a un proveedor, imprimiendo "COMPROBANTE
@@ -142,6 +144,12 @@ export async function generateInvoicePDF({
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
   pdf.text(`Fecha de emisión: ${fecha}`, boxX + boxW / 2, boxY + 21, { align: "center" });
+  if (isCopy) {
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(10);
+    setText(pdf, COLOR.ink);
+    pdf.text("COPIA", boxX + boxW / 2, boxY + boxH + 5, { align: "center" });
+  }
 
   y = Math.max(y, boxY + boxH) + 8;
 

@@ -35,8 +35,8 @@ export default function LegalLayout({ title, subtitle, badge, children }) {
             </div>
             <div>
               <span className="text-lg font-extrabold tracking-tight">
-                <span className="text-white">Inven</span>
-                <span className="text-amber-400">xio</span>
+                <span className="text-white">Vesti</span>
+                <span className="text-amber-400">flow</span>
               </span>
               <span className="hidden sm:inline-block ml-2 text-[10px] uppercase font-mono tracking-widest text-slate-500 border-l border-slate-800 pl-2">
                 Legal

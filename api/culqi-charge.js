@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // api/culqi-charge.js        →  POST /api/culqi-charge
 //
-// ÚNICO lugar (junto al webhook de Mercado Pago) que puede marcar una empresa
+// ÚNICO lugar que puede marcar una empresa
 // como "pagada". Corre en el servidor: necesita CULQI_SECRET_KEY y el cliente
 // service_role de Supabase (la tabla subscriptions no es escribible por el
 // cliente — ver 0002_rls.sql).
@@ -159,7 +159,7 @@ export function createHandler(overrides = {}) {
     if (company.country !== "PE") {
       return res.status(403).json({
         ok: false,
-        error: "Culqi solo cobra a empresas registradas en Perú. Tu empresa usa Mercado Pago (USD).",
+        error: "Vestiflow solo está disponible para empresas registradas en Perú.",
       });
     }
 
@@ -176,7 +176,7 @@ export function createHandler(overrides = {}) {
       if ((count || 0) >= MAX_MISMATCHES_PER_DAY) {
         return res.status(403).json({
           ok: false,
-          error: "Detectamos varios intentos de pago con tarjetas de fuera de Perú. Si tu empresa está fuera de Perú, usa Mercado Pago (USD). Si crees que es un error, contáctanos.",
+          error: "Detectamos varios intentos de pago con tarjetas de fuera de Perú. Vestiflow está disponible para empresas de Perú. Si crees que es un error, contáctanos.",
         });
       }
     } catch (err) {
@@ -342,7 +342,7 @@ export function createHandler(overrides = {}) {
           ok: false,
           refunded: true,
           reference,
-          error: `Culqi es para empresas de Perú y ni tu tarjeta ni tu conexión parecen de Perú, así que reembolsamos el cobro (ref. ${reference}); puede tardar unos días en reflejarse. Si tu empresa está fuera de Perú, usa Mercado Pago (USD).`,
+          error: `Culqi es para empresas de Perú y ni tu tarjeta ni tu conexión parecen de Perú, así que reembolsamos el cobro (ref. ${reference}); puede tardar unos días en reflejarse.`,
         });
       }
       await alert("culqi.activation_failed_refunded", { paymentId, companyId, chargeId, err: applyErr?.message });
