@@ -18,6 +18,7 @@ import { useCollection } from "../hooks/useCollection";
 import { StatusBadge, Spinner } from "../components/shared/StatusUI";
 import TransactionHistory from "../components/TransactionHistory";
 import { BarcodeScanner } from "../components/BarcodeUI";
+import { PhotoThumb } from "../components/shared/PhotoViewer";
 import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
 import { getSellablePresentations, findPresentationByCode } from "../utils/packaging";
@@ -134,12 +135,12 @@ const MovementsModule = ({
           const cappedQty = Math.min(item.qty, maxQty);
           if (
             livePrice !== item.price || liveMultiplier !== item.multiplier || livePres?.id !== item.presentationId ||
-            live.name !== item.name || live.description !== item.description || cappedQty !== item.qty || liveUnitType !== item.unitType
+            live.name !== item.name || live.description !== item.description || (live.photos?.[0] || "") !== (item.photos?.[0] || "") || cappedQty !== item.qty || liveUnitType !== item.unitType
           ) {
             changed = true;
             return {
               ...item, price: livePrice, multiplier: liveMultiplier, presentationId: livePres?.id,
-              presentationName: livePres?.name, name: live.name, description: live.description,
+              presentationName: livePres?.name, name: live.name, description: live.description, photos: live.photos || [],
               stock: liveStock, qty: cappedQty, unitType: liveUnitType,
             };
           }
@@ -183,7 +184,7 @@ const MovementsModule = ({
       return ex
         ? prev.map(i => (i === ex ? { ...i, qty: Math.min(i.qty + 1, maxQty) } : i))
         : [...prev, {
-            id: product.id, name: product.name, sku: product.sku, description: product.description,
+            id: product.id, name: product.name, sku: product.sku, description: product.description, photos: product.photos || [],
             stock: product.stock || 0, unitType,
             presentationId: presentation.id, presentationName: presentation.name, multiplier,
             price: Number(presentation.price) || 0, qty: Math.min(1, maxQty),
@@ -318,7 +319,7 @@ const MovementsModule = ({
                         className={`w-full text-left p-3 bg-slate-700/50 border border-slate-600/50 rounded-xl transition-all ${single ? "hover:bg-slate-700 hover:border-amber-500/40 cursor-pointer" : ""}`}
                         {...(single ? { onClick: () => addToCart(p, single) } : {})}>
                         <div className="flex items-center gap-3 group">
-                          <div className="w-9 h-9 bg-slate-600 rounded-lg flex items-center justify-center flex-shrink-0"><Package size={15} className="text-slate-400" /></div>
+                          <PhotoThumb photos={p.photos} title={p.name} />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <p className="text-sm font-medium text-slate-200 group-hover:text-amber-400 transition-colors">{p.name}</p>
@@ -370,9 +371,13 @@ const MovementsModule = ({
                           <div key={p.id}
                             className={`p-3 bg-slate-700/40 border border-slate-600/40 rounded-xl transition-all text-left group ${single ? "hover:bg-slate-700 hover:border-amber-500/40 cursor-pointer" : ""}`}
                             {...(single ? { onClick: () => addToCart(p, single) } : {})}>
-                            <div className="w-8 h-8 bg-slate-600 rounded-lg flex items-center justify-center mb-2">
-                              <Package size={14} className="text-slate-400 group-hover:text-amber-400 transition-colors" />
-                            </div>
+                            {p.photos?.[0]
+                              ? <PhotoThumb photos={p.photos} title={p.name} className="w-full aspect-[4/5] mb-2" />
+                              : (
+                                <div className="w-8 h-8 bg-slate-600 rounded-lg flex items-center justify-center mb-2">
+                                  <Package size={14} className="text-slate-400 group-hover:text-amber-400 transition-colors" />
+                                </div>
+                              )}
                             <p className="text-xs font-semibold text-slate-200 leading-tight line-clamp-2 group-hover:text-amber-400 transition-colors">{p.name}</p>
                             {p.sku && <p className="text-[10px] text-slate-500 font-mono truncate">{p.sku}</p>}
                             {p.description && <p className="text-[11px] text-slate-500 leading-tight line-clamp-1 mt-0.5">{p.description}</p>}
@@ -434,6 +439,7 @@ const MovementsModule = ({
                 const isSameLine = i => i.id === item.id && i.presentationId === item.presentationId;
                 return (
                   <div key={`${item.id}:${item.presentationId}`} className="flex items-start gap-2 p-3 bg-slate-700/50 rounded-lg border border-slate-600/40">
+                    {item.photos?.[0] && <PhotoThumb photos={item.photos} title={item.name} className="w-10 h-[3.25rem]" iconSize={14} />}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-slate-200 truncate">
                         {item.name}

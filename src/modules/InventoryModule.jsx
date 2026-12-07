@@ -19,6 +19,7 @@ import { logAndGetErrorMessage } from "../utils/errors";
 import { logError } from "../utils/logger";
 import { StatusBadge, Spinner, STOCK_STATUS } from "../components/shared/StatusUI";
 import ConfirmDialog from "../components/shared/ConfirmDialog";
+import { PhotoThumb } from "../components/shared/PhotoViewer";
 import { BarcodeDisplay, BarcodeScanner } from "../components/BarcodeUI";
 import { generateBarcode } from "../lib/barcode";
 import { useAuth } from "../contexts/AuthContext";
@@ -182,7 +183,7 @@ const InventoryModule = ({
       const stock = g.items.reduce((sum, x) => sum + (Number(x.stock) || 0), 0);
       const prices = g.items.map(x => Number(x.price) || 0);
       const status = stock === 0 ? "Agotado" : g.items.some(x => x.status !== "En Stock") ? "Stock Bajo" : "En Stock";
-      rows.push({ kind: "group", key: g.key, name: g.baseName, items: g.items, stock, status, minPrice: Math.min(...prices), maxPrice: Math.max(...prices), photo: g.items.find(x => x.photos?.[0])?.photos[0], sku: (g.items[0].sku || "").split("-")[0] });
+      rows.push({ kind: "group", key: g.key, name: g.baseName, items: g.items, stock, status, minPrice: Math.min(...prices), maxPrice: Math.max(...prices), photo: g.items.find(x => x.photos?.[0])?.photos[0], photos: g.items.find(x => x.photos?.length)?.photos || [], sku: (g.items[0].sku || "").split("-")[0] });
       if (search.trim() || expandedStyles.has(g.key)) g.items.forEach(item => rows.push({ kind: "item", item, nested: true }));
     }
     return rows;
@@ -552,9 +553,7 @@ const InventoryModule = ({
                         <td className="py-3 px-4 font-mono text-xs text-slate-400">{row.sku}</td>
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
-                            <div className="w-9 h-9 rounded-lg bg-slate-700 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                              {row.photo ? <img src={row.photo} alt="" loading="lazy" className="w-full h-full object-cover" /> : <Package size={13} className="text-slate-400" />}
-                            </div>
+                            <PhotoThumb photos={row.photos} title={row.name} />
                             <div className="min-w-0">
                               <span className="block text-slate-100 font-semibold truncate">{row.name}</span>
                               <span className="text-[10px] text-slate-400">{open ? "▾" : "▸"} {row.items.length} variantes</span>
@@ -575,11 +574,7 @@ const InventoryModule = ({
                     <td className={`py-3 ${row.nested ? "pl-8 pr-4" : "px-4"} font-mono text-xs text-slate-400`}>{p.sku}</td>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
-                        <div className="w-9 h-9 rounded-lg bg-slate-700 flex items-center justify-center flex-shrink-0 overflow-hidden">
-                          {p.photos?.[0]
-                            ? <img src={p.photos[0]} alt="" loading="lazy" className="w-full h-full object-cover" />
-                            : <Package size={13} className="text-slate-400" />}
-                        </div>
+                        <PhotoThumb photos={p.photos} title={p.baseName || p.name} />
                         <div className="min-w-0">
                           <span className="block text-slate-200 font-medium group-hover:text-amber-400 transition-colors truncate">{p.baseName || p.name}</span>
                           {variantLabel(p) && (
