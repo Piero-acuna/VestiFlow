@@ -20,6 +20,7 @@ import { useDashboardTransactionsSummary } from "../hooks/useDashboardSummary";
 import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
 import { calcInventoryValue } from "../utils/finance";
+import { buildSmartAlerts } from "../utils/smartAlerts";
 
 export default function DashboardModule({
   companyId, userName, companyName, perms, onNavigate,
@@ -142,34 +143,10 @@ export default function DashboardModule({
     );
   }
 
-  // Lotes surtidos con unidades todavía sin clasificar: plata ya gastada pero
-  // sin stock visible (ni en piso ni en almacén) hasta que se clasifiquen.
-  const pendingLots = assortedLots.filter(l => l.status === "pendiente");
-  const pendingUnits = pendingLots.reduce((s, l) => s + (l.qtyTotal - l.qtyClassified), 0);
-
-  // ── Alertas agregadas de los 3 lados (tienda / almacén / proveedores) ──────
-  const alerts = [
-    perms.verProveedores && pendingLots.length > 0 && {
-      icon: <Boxes size={14} />, label: `${pendingLots.length} lote${pendingLots.length === 1 ? "" : "s"} surtido${pendingLots.length === 1 ? "" : "s"} por clasificar (${pendingUnits} prenda${pendingUnits === 1 ? "" : "s"} sin ubicar)`,
-      tone: "sky", nav: "suppliers",
-    },
-    perms.verInventario && inv.outStock > 0 && {
-      icon: <PackageX size={14} />, label: `${inv.outStock} prenda${inv.outStock === 1 ? "" : "s"} agotada${inv.outStock === 1 ? "" : "s"} en el piso de venta`,
-      tone: "red", nav: "inventory",
-    },
-    perms.verInventario && inv.lowStock > 0 && {
-      icon: <AlertTriangle size={14} />, label: `${inv.lowStock} prenda${inv.lowStock === 1 ? "" : "s"} con stock bajo en el piso de venta`,
-      tone: "amber", nav: "inventory",
-    },
-    perms.verAlmacen && wh.outCount > 0 && {
-      icon: <Boxes size={14} />, label: `${wh.outCount} prenda${wh.outCount === 1 ? "" : "s"} sin stock en almacén`,
-      tone: "amber", nav: "warehouse",
-    },
-    perms.verProveedores && sup.pending > 0 && {
-      icon: <Clock size={14} />, label: `${sup.pending} venta${sup.pending === 1 ? "" : "s"} a proveedor pendiente${sup.pending === 1 ? "" : "s"}`,
-      tone: "sky", nav: "suppliers",
-    },
-  ].filter(Boolean);
+  // ── Alertas inteligentes (tienda / almacén / proveedores): misma fuente que el
+  // aviso del encabezado (utils/smartAlerts.js).
+  const alerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock, supplierSales, assortedLots });
+  const ALERT_ICONS = { lots: Boxes, out: PackageX, low: AlertTriangle, wh: Boxes, ss: Clock };
 
   const toneCls = {
     red:   "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20",
@@ -224,13 +201,13 @@ export default function DashboardModule({
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {alerts.map((a, i) => (
-              <button key={i} onClick={() => onNavigate(a.nav)}
+            {alerts.map((a) => { const AlertIcon = ALERT_ICONS[a.kind] || AlertTriangle; return (
+              <button key={a.id} onClick={() => onNavigate(a.nav)}
                 className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border text-xs sm:text-sm font-medium transition-colors text-left ${toneCls[a.tone]}`}>
-                <span className="flex items-center gap-2">{a.icon}{a.label}</span>
+                <span className="flex items-center gap-2"><AlertIcon size={14} />{a.label}</span>
                 <ArrowRight size={14} className="flex-shrink-0" />
               </button>
-            ))}
+            ); })}
           </div>
         )}
       </div>

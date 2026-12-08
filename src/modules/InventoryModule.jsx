@@ -32,7 +32,7 @@ import {
   getSellablePresentations, toEditablePresentations,
 } from "../utils/packaging";
 import PresentationsEditor from "../components/inventory/PresentationsEditor";
-import { matchesGarmentSearch, variantLabel, groupByStyle, variantKey } from "../utils/apparel";
+import { matchesGarmentSearch, variantLabel, groupByStyle, variantKey, normalizeColor } from "../utils/apparel";
 import NewGarmentModal from "../components/inventory/NewGarmentModal";
 import StocktakeModal from "../components/inventory/StocktakeModal";
 import { exportToExcel } from "../utils/exportExcel";
@@ -183,7 +183,7 @@ const InventoryModule = ({
       const stock = g.items.reduce((sum, x) => sum + (Number(x.stock) || 0), 0);
       const prices = g.items.map(x => Number(x.price) || 0);
       const status = stock === 0 ? "Agotado" : g.items.some(x => x.status !== "En Stock") ? "Stock Bajo" : "En Stock";
-      rows.push({ kind: "group", key: g.key, name: g.baseName, items: g.items, stock, status, minPrice: Math.min(...prices), maxPrice: Math.max(...prices), photo: g.items.find(x => x.photos?.[0])?.photos[0], photos: g.items.find(x => x.photos?.length)?.photos || [], sku: (g.items[0].sku || "").split("-")[0] });
+      rows.push({ kind: "group", key: g.key, name: g.baseName, items: g.items, stock, status, minPrice: Math.min(...prices), maxPrice: Math.max(...prices), photo: g.items.find(x => x.photos?.[0])?.photos[0], photos: [...new Set(g.items.flatMap(x => x.photos || []))], sku: (g.items[0].sku || "").split("-")[0] });
       if (search.trim() || expandedStyles.has(g.key)) g.items.forEach(item => rows.push({ kind: "item", item, nested: true }));
     }
     return rows;
@@ -271,7 +271,9 @@ const InventoryModule = ({
     return {
       styleId: p.styleId, baseName: p.baseName || p.name, category: p.category, brand: p.brand,
       description: p.description, price: p.price, minStock: p.minStock,
-      sku: String(p.sku || "").split("-")[0], photos: p.photos || [],
+      sku: String(p.sku || "").split("-")[0],
+      // Fotos que ya tiene cada color de la prenda (las tallas nuevas de ese color las reutilizan).
+      photosByColor: Object.fromEntries(sibs.filter(x => x.photos?.length).map(x => [normalizeColor(x.color || ""), x.photos])),
       existingKeys: new Set(sibs.map(x => variantKey(x.size || "", x.color || ""))),
     };
   }, [addVariantsFor, products]);
@@ -350,7 +352,8 @@ const InventoryModule = ({
         size: editForm.size, color: editForm.color,
         category: editForm.category, brand: editForm.brand, description: editForm.description,
       });
-      // Fotos: se suben las nuevas y se aplican a TODAS las variantes de la prenda.
+      // Fotos: se suben las nuevas y se aplican a las tallas de ESTE COLOR (cada color tiene las suyas).
+      const colorMates = [editProd, ...siblings.filter(x => x.id !== editProd.id && normalizeColor(x.color || "") === normalizeColor(editProd.color || ""))];
       let photoWarn = "";
       const photosChanged = editForm.newPhotos.length > 0 || editForm.photos.length !== (editProd.photos || []).length;
       if (photosChanged) {
@@ -360,7 +363,7 @@ const InventoryModule = ({
           urls = [...urls, ...up.urls];
           if (up.failed) photoWarn = `${up.failed} foto(s) no se pudieron subir. `;
         }
-        await setStylePhotos(companyId, "piso", siblings.length ? siblings : [editProd], urls);
+        await setStylePhotos(companyId, "piso", colorMates, urls);
       }
       if (identity.failed.length || photoWarn) {
         setCreatedNotice({ tone: "warn", text: `${photoWarn}${identity.failed.length ? `No se pudo actualizar el nombre en: ${identity.failed.join(", ")}.` : ""}` });
@@ -888,7 +891,7 @@ const InventoryModule = ({
                     </div>
                   )}
                   <div className="col-span-2">
-                    <label className="text-xs text-slate-400 mb-1 block">Fotos <span className="text-slate-500">(valen para todas las variantes · la primera es la portada)</span></label>
+                    <label className="text-xs text-slate-400 mb-1 block">Fotos <span className="text-slate-500">({editProd?.color ? `valen para todas las tallas del color ${editProd.color}` : "valen para esta prenda"} · la primera es la portada)</span></label>
                     <div className="flex flex-wrap gap-2">
                       {editForm.photos.map((url, i) => (
                         <div key={url} className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-700">

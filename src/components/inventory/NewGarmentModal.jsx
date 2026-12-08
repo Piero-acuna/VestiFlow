@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/inventory/NewGarmentModal.jsx
-// Formulario "Nueva Prenda": identificación, fotos, precios, variantes
-// (tallas × colores), y a dónde va el stock (Piso de venta o Almacén).
+// Formulario "Nueva Prenda": identificación, precios, variantes (tallas × colores),
+// fotos POR COLOR (cada color tiene las suyas), y a dónde va el stock (Piso de venta o Almacén).
 // Crea UNA fila por variante (ver services/firestore/apparel.js → createGarment).
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useMemo, useRef, useEffect } from "react";
-import { Plus, X, ImagePlus, Camera, Upload, Save, Loader2, AlertTriangle, Store, Warehouse } from "lucide-react";
+import { Plus, X, Camera, Upload, Save, Loader2, AlertTriangle, Store, Warehouse } from "lucide-react";
 import { createGarment } from "../../services/firestoreService";
 import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
@@ -24,8 +24,9 @@ export default function NewGarmentModal({
   companyId, userName, products, warehouseProducts, locations,
   canManageWarehouse, onClose, onCreated,
   // Modo "Agregar variantes": { styleId, baseName, category, brand, description, price,
-  // minStock, sku (base), photos, existingKeys:Set<variantKey> }. El nombre, SKU base y
-  // fotos son los de la prenda; las tallas/colores que ya existen no se vuelven a crear.
+  // minStock, sku (base), photosByColor:{ Color: urls[] }, existingKeys:Set<variantKey> }. El nombre y
+  // SKU base son los de la prenda; las tallas/colores que ya existen no se vuelven a crear, y un color
+  // que ya tiene fotos las reutiliza (un color nuevo sube las suyas).
   base = null,
 }) {
   const { companyCurrency } = useAuth();
@@ -41,14 +42,17 @@ export default function NewGarmentModal({
   }));
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
-  const [photos, setPhotos] = useState([]); // [{ file, preview }]
-  const [dragOver, setDragOver] = useState(false);
+  // Fotos POR COLOR: { Negro: [{ file, preview }], Blanco: [...] }. Todas las tallas de un color
+  // comparten sus fotos; cada color tiene las suyas.
+  const [photosByColor, setPhotosByColor] = useState({});
+  const [dragColor, setDragColor] = useState(null);
   const fileRef = useRef(null);
   const camRef = useRef(null);
-  const photosRef = useRef(photos);
-  useEffect(() => { photosRef.current = photos; }, [photos]);
+  const pickColorRef = useRef("");       // color al que se asignan las fotos elegidas con el selector/cámara
+  const photosRef = useRef(photosByColor);
+  useEffect(() => { photosRef.current = photosByColor; }, [photosByColor]);
   // Libera las URLs de vista previa al cerrar el modal.
-  useEffect(() => () => photosRef.current.forEach(p => URL.revokeObjectURL(p.preview)), []);
+  useEffect(() => () => Object.values(photosRef.current).flat().forEach(p => URL.revokeObjectURL(p.preview)), []);
 
   const [sizes, setSizes] = useState([]);
   const [extraSizes, setExtraSizes] = useState([]);   // tallas propias agregadas
@@ -65,16 +69,27 @@ export default function NewGarmentModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  // ── Fotos ──────────────────────────────────────────────────────────────
-  const addFiles = (fileList) => {
+  // ── Fotos (por color) ──────────────────────────────────────────────────
+  const addFiles = (color, fileList) => {
     const imgs = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
-    if (!imgs.length) return;
-    setPhotos(prev => [...prev, ...imgs.map(file => ({ file, preview: URL.createObjectURL(file) }))].slice(0, MAX_PHOTOS));
+    if (!imgs.length || !color) return;
+    setPhotosByColor(prev => ({
+      ...prev,
+      [color]: [...(prev[color] || []), ...imgs.map(file => ({ file, preview: URL.createObjectURL(file) }))].slice(0, MAX_PHOTOS),
+    }));
   };
-  const removePhoto = (i) => setPhotos(prev => {
-    URL.revokeObjectURL(prev[i].preview);
-    return prev.filter((_, idx) => idx !== i);
+  const removePhoto = (color, i) => setPhotosByColor(prev => {
+    const list = prev[color] || [];
+    if (list[i]) URL.revokeObjectURL(list[i].preview);
+    return { ...prev, [color]: list.filter((_, idx) => idx !== i) };
   });
+  const pickFor = (color, ref) => { pickColorRef.current = color; ref.current?.click(); };
+  // Al quitar un color también se descartan sus fotos.
+  const removeColor = (c) => {
+    (photosByColor[c] || []).forEach(p => URL.revokeObjectURL(p.preview));
+    setPhotosByColor(prev => { const n = { ...prev }; delete n[c]; return n; });
+    setColors(prev => prev.filter(x => x !== c));
+  };
 
   // ── Tallas / colores ───────────────────────────────────────────────────
   const sizeOptions = [...SIZE_PRESETS, ...extraSizes.filter(s => !SIZE_PRESETS.includes(s))];
@@ -147,8 +162,8 @@ export default function NewGarmentModal({
         variants: matrix.map(v => ({ ...v, sku: skuByKey[v.key], qty: qtyOf(v.key) })),
         destination, locationId, locationName: loc?.name || "",
         registerAsPurchase: showPurchaseToggle && registerAsPurchase,
-        photoFiles: base ? [] : photos.map(p => p.file),
-        existingPhotos: base ? (base.photos || []) : undefined,
+        photoFilesByColor: Object.fromEntries(colors.map(c => [c, (photosByColor[c] || []).map(p => p.file)])),
+        existingPhotosByColor: base?.photosByColor,
         userName,
       });
       onCreated?.({ name, destination, ...result });
@@ -200,49 +215,6 @@ export default function NewGarmentModal({
             </div>
           </div>
 
-          {/* Fotos */}
-          {base ? (
-            <p className="text-[11px] text-slate-500">Las variantes nuevas usan las fotos de la prenda.</p>
-          ) : (
-          <div>
-            <p className={SECTION}>Fotos</p>
-            <div
-              onDragOver={e => { e.preventDefault(); setDragOver(true); }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={e => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
-              className={`border-2 border-dashed rounded-xl p-4 text-center transition-colors ${dragOver ? "border-amber-500 bg-amber-500/5" : "border-slate-700"}`}
-            >
-              {photos.length > 0 && (
-                <div className="flex flex-wrap gap-2 justify-center mb-3">
-                  {photos.map((p, i) => (
-                    <div key={p.preview} className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-700">
-                      <img src={p.preview} alt={`Foto ${i + 1}`} className="w-full h-full object-cover" />
-                      {i === 0 && <span className="absolute bottom-0 inset-x-0 text-[9px] bg-amber-500 text-slate-900 font-bold">Portada</span>}
-                      <button type="button" onClick={() => removePhoto(i)} aria-label={`Quitar foto ${i + 1}`}
-                        className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={11} /></button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <ImagePlus size={20} className="mx-auto text-slate-500 mb-1" />
-              <p className="text-xs text-slate-400 mb-2">Arrastra fotos aquí, o…</p>
-              <div className="flex justify-center gap-2">
-                <button type="button" onClick={() => fileRef.current?.click()} disabled={photos.length >= MAX_PHOTOS}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-lg text-xs font-semibold text-slate-300 disabled:opacity-40">
-                  <Upload size={12} />Subir fotos
-                </button>
-                <button type="button" onClick={() => camRef.current?.click()} disabled={photos.length >= MAX_PHOTOS}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-lg text-xs font-semibold text-slate-300 disabled:opacity-40">
-                  <Camera size={12} />Tomar foto
-                </button>
-              </div>
-              <p className="text-[10px] text-slate-500 mt-2">La primera foto es la portada del catálogo (máx. {MAX_PHOTOS})</p>
-              <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { addFiles(e.target.files); e.target.value = ""; }} />
-              <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { addFiles(e.target.files); e.target.value = ""; }} />
-            </div>
-          </div>
-          )}
-
           {/* Precios */}
           <div className="bg-slate-800/50 border border-slate-700/60 rounded-xl p-4">
             <p className={SECTION}>Precios</p>
@@ -293,7 +265,7 @@ export default function NewGarmentModal({
               {colors.map(c => (
                 <span key={c} className="flex items-center gap-1 pl-3 pr-1.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-900">
                   {c}
-                  <button type="button" onClick={() => setColors(prev => prev.filter(x => x !== c))} aria-label={`Quitar color ${c}`}><X size={12} /></button>
+                  <button type="button" onClick={() => removeColor(c)} aria-label={`Quitar color ${c}`}><X size={12} /></button>
                 </span>
               ))}
               {colorOpen ? (
@@ -312,6 +284,60 @@ export default function NewGarmentModal({
                 </button>
               )}
             </div>
+
+            {colors.length > 0 && (
+              <div className="mb-3">
+                <p className={SECTION}>Fotos por color <span className="normal-case tracking-normal text-slate-600">(opcional · cada color con su foto · la primera es la portada)</span></p>
+                <div className="space-y-2">
+                  {colors.map(c => {
+                    const list = photosByColor[c] || [];
+                    const reused = base?.photosByColor?.[c];
+                    return (
+                      <div key={c}
+                        onDragOver={e => { if (!reused) { e.preventDefault(); setDragColor(c); } }}
+                        onDragLeave={() => setDragColor(null)}
+                        onDrop={e => { if (reused) return; e.preventDefault(); setDragColor(null); addFiles(c, e.dataTransfer.files); }}
+                        className={`rounded-xl border-2 border-dashed p-3 transition-colors ${dragColor === c ? "border-amber-500 bg-amber-500/5" : "border-slate-700"}`}>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-900">{c}</span>
+                          <div className="flex flex-wrap gap-2 flex-1 min-w-0">
+                            {(reused || []).map((url, i) => (
+                              <div key={url} className="relative w-12 h-16 rounded-lg overflow-hidden border border-slate-700">
+                                <img src={url} alt={`${c} — foto ${i + 1}`} className="w-full h-full object-cover object-top" />
+                              </div>
+                            ))}
+                            {list.map((p, i) => (
+                              <div key={p.preview} className="relative w-12 h-16 rounded-lg overflow-hidden border border-slate-700">
+                                <img src={p.preview} alt={`${c} — foto ${i + 1}`} className="w-full h-full object-cover object-top" />
+                                {i === 0 && <span className="absolute bottom-0 inset-x-0 text-[8px] text-center bg-amber-500 text-slate-900 font-bold">Portada</span>}
+                                <button type="button" onClick={() => removePhoto(c, i)} aria-label={`Quitar foto ${i + 1} de ${c}`}
+                                  className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={10} /></button>
+                              </div>
+                            ))}
+                            {!reused && list.length === 0 && <span className="self-center text-[11px] text-slate-500">Sin foto todavía</span>}
+                            {reused && <span className="self-center text-[11px] text-slate-500">Las tallas nuevas usan las fotos que ya tiene este color.</span>}
+                          </div>
+                          {!reused && (
+                            <div className="flex gap-1.5">
+                              <button type="button" onClick={() => pickFor(c, fileRef)} disabled={list.length >= MAX_PHOTOS} aria-label={`Subir foto de ${c}`}
+                                className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-lg text-xs font-semibold text-slate-300 disabled:opacity-40">
+                                <Upload size={12} />Subir
+                              </button>
+                              <button type="button" onClick={() => pickFor(c, camRef)} disabled={list.length >= MAX_PHOTOS} aria-label={`Tomar foto de ${c}`}
+                                className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-lg text-xs font-semibold text-slate-300 disabled:opacity-40">
+                                <Camera size={12} />Cámara
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { addFiles(pickColorRef.current, e.target.files); e.target.value = ""; }} />
+                <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { addFiles(pickColorRef.current, e.target.files); e.target.value = ""; }} />
+              </div>
+            )}
 
             {alreadyThere > 0 && (
               <p className="text-[11px] text-slate-500 mb-2">{alreadyThere} combinación{alreadyThere === 1 ? "" : "es"} ya existe{alreadyThere === 1 ? "" : "n"} en la prenda y se omite{alreadyThere === 1 ? "" : "n"}.</p>

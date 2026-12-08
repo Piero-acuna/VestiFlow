@@ -12,9 +12,9 @@
 // proyecto y reduce el riesgo de conflictos de merge entre módulos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { LegalFooter } from "./components/legal/LegalLayout";
-import { useState, useEffect, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import {
-  AlertTriangle, Box, LogOut, Loader2, Warehouse,
+  AlertTriangle, LogOut, Loader2, Warehouse,
   Package, BarChart2, Truck, LayoutDashboard,
 } from "lucide-react";
 import { useAuth } from "./contexts/AuthContext";
@@ -26,7 +26,9 @@ import PanelPage, { PanelButton, RoleBadge } from "./components/RolePanel";
 import { hasPermission, canSeeTab, TAB_DEFS } from "./config/permissions";
 import { useCollection } from "./hooks/useCollection";
 import { useWarehouseData } from "./hooks/useWarehouseData";
-import { StatusBadge } from "./components/shared/StatusUI";
+import AlertsMenu from "./components/shared/AlertsMenu";
+import BrandLogo from "./components/shared/BrandLogo";
+import { buildSmartAlerts } from "./utils/smartAlerts";
 import PaywallScreen from "./components/PaywallScreen";
 import TrialBanner   from "./components/TrialBanner";
 import { logError } from "./utils/logger";
@@ -228,11 +230,9 @@ export default function InventoryApp() {
   // compartida por Proveedores (clasificar) y Inicio (alerta). Sin permiso,
   // RLS devuelve vacío.
   const [assortedLots] = useCollection(companyId, "assortedLots", "createdAt");
-  const lowStock     = products.filter(p => p.status !== "En Stock").length;
-  const alertCount = lowStock;
-  const [showAlerts, setShowAlerts] = useState(false);
-
-  const lowStockItems = useMemo(() => products.filter(p => p.status !== "En Stock"), [products]);
+  // Alertas inteligentes (stock del piso, almacén, lotes por clasificar, ventas a proveedor
+  // pendientes): misma fuente que la tarjeta "Alertas" del Inicio.
+  const smartAlerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots });
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100" style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
@@ -242,9 +242,7 @@ export default function InventoryApp() {
             {/* LEFT: logo + insignia + panel */}
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 flex-shrink-0">
-                <div className="w-7 h-7 sm:w-8 sm:h-8 bg-amber-500 rounded-lg flex items-center justify-center shadow-md shadow-amber-500/30">
-                  <Box size={14} className="text-slate-900" />
-                </div>
+                <BrandLogo className="w-8 h-8 sm:w-9 sm:h-9" />
                 <div className="hidden xs:block sm:block">
                   <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
                   <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
@@ -271,36 +269,7 @@ export default function InventoryApp() {
 
             {/* RIGHT: alertas + usuario + cerrar sesión */}
             <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
-              {alertCount > 0 && (
-                <div className="relative">
-                  <button
-                    onClick={() => setShowAlerts(v => !v)}
-                    title={`${lowStock} prenda${lowStock === 1 ? "" : "s"} con stock bajo o agotadas`}
-                    className="flex items-center gap-1 sm:gap-1.5 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 sm:px-3 py-1.5 rounded-lg hover:bg-amber-500/20 transition-colors"
-                  >
-                    <AlertTriangle size={11} />
-                    <span className="hidden sm:inline">{alertCount} alertas</span>
-                    <span className="sm:hidden">{alertCount}</span>
-                  </button>
-                  {showAlerts && (
-                    <div className="absolute right-0 mt-2 w-72 sm:w-80 max-h-96 overflow-y-auto bg-slate-800 border border-slate-700 rounded-xl shadow-2xl z-50 p-3 space-y-4">
-                      {lowStockItems.length > 0 && (
-                        <div>
-                          <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">Stock bajo / agotado</p>
-                          <div className="space-y-1.5">
-                            {lowStockItems.map(p => (
-                              <div key={p.id} className="flex items-center justify-between gap-2 text-xs">
-                                <p className="text-slate-200 truncate">{p.name}</p>
-                                <StatusBadge status={p.status} />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
+              <AlertsMenu alerts={smartAlerts} onNavigate={(tab) => { setView("app"); setActiveTab(tab); }} />
               <div className="flex items-center gap-1.5">
                 <div className="w-7 h-7 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-xs font-bold text-slate-900 flex-shrink-0">
                   {userName[0]?.toUpperCase()}

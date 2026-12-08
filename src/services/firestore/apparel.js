@@ -54,6 +54,10 @@ async function removePhotos(paths) {
  * Almacén (`warehouse_products`) y carga el stock inicial.
  *
  *  · El INSERT de variantes es una sola sentencia: o se crean todas o ninguna.
+ *  · Las fotos son POR COLOR: todas las tallas de un color comparten sus fotos, pero
+ *    cada color tiene las suyas (`photoFilesByColor` → { Negro: File[], Blanco: File[] }).
+ *    Al agregar variantes a una prenda existente, un color que ya tiene fotos las
+ *    reutiliza (`existingPhotosByColor`) y un color nuevo sube las suyas.
  *  · Las fotos se suben ANTES (si fallan alguna, la prenda se crea igual).
  *  · El stock inicial va por RPC auditadas (nunca por UPDATE directo): si
  *    alguna falla, la prenda ya existe y se informa cuáles variantes
@@ -65,17 +69,23 @@ export async function createGarment(companyId, g) {
   const {
     styleId, baseName, description, category, brand,
     price, cost, minStock, variants, destination, locationId, locationName,
-    registerAsPurchase, photoFiles, existingPhotos, userName,
+    registerAsPurchase, photoFiles, photoFilesByColor, existingPhotosByColor, userName,
   } = g;
 
-  // Al AGREGAR variantes a una prenda existente se reutilizan sus fotos (no se suben de nuevo).
-  const photos = existingPhotos
-    ? { urls: existingPhotos, paths: [], failed: 0 }
-    : await uploadGarmentPhotos(companyId, styleId, photoFiles);
+  // Fotos por color. `photoFiles` (lista única, sin colores) solo se usa si no llega
+  // `photoFilesByColor` y se aplica a todos los colores (compatibilidad con la importación).
+  const photos = { byColor: {}, paths: [], failed: 0 };
+  for (const color of [...new Set(variants.map(v => v.color))]) {
+    const reuse = existingPhotosByColor?.[color];
+    if (reuse?.length) { photos.byColor[color] = reuse; continue; }          // ya tenía fotos: no se suben de nuevo
+    const files = photoFilesByColor ? (photoFilesByColor[color] || []) : (photoFiles || []);
+    if (!files.length) continue;
+    const up = await uploadGarmentPhotos(companyId, styleId, files);
+    photos.byColor[color] = up.urls; photos.paths.push(...up.paths); photos.failed += up.failed;
+  }
   const common = {
     company_id: companyId, style_id: styleId, base_name: baseName,
     description: description || "", category: category || null, brand: brand || null,
-    photos: photos.urls,
   };
 
   let rows;
@@ -83,7 +93,7 @@ export async function createGarment(companyId, g) {
     const payload = variants.map(v => {
       const barcode = generateBarcode();
       return {
-        ...common,
+        ...common, photos: photos.byColor[v.color] || [],
         name: variantName(baseName, v.size, v.color), sku: v.sku, size: v.size, color: v.color,
         price: Number(price) || 0, cost: 0, stock: 0, min_stock: Number(minStock) || 0,
         status: "Agotado", barcode, unit_type: "unidad",
@@ -96,7 +106,7 @@ export async function createGarment(companyId, g) {
     rows = data;
   } else {
     const payload = variants.map(v => ({
-      ...common,
+      ...common, photos: photos.byColor[v.color] || [],
       name: variantName(baseName, v.size, v.color), sku: v.sku, size: v.size, color: v.color,
       pack_name: "Prenda", pack_qty: 1, packs_per_case: 1, units_per_pack: 1,
       unit_price: Number(price) || null, cost: Number(cost) || null, unit_type: "unidad",

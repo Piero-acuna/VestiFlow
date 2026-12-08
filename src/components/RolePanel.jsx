@@ -15,16 +15,15 @@ import {
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
   Power, PowerOff, ChevronDown, Settings2, Save, Receipt, Building2,
   Package, BarChart2, Warehouse, Truck, Sliders, Zap, Loader2,
-  ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, BookOpen, FileText,
+  ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, Instagram, Copy, Check, ExternalLink,
 } from "lucide-react";
 import { PERMISSION_GROUPS, defaultPermissions, getEffectivePermissions } from "../config/permissions";
 import { PLAN_AMOUNT_SOLES } from "../config/pricing";
-import { LEGAL } from "../config/legal";
+import { SUPPORT_CHANNELS } from "../config/support";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
 import PaywallScreen from "./PaywallScreen";
 import { DeviceSettingsPanel } from "./DeviceSettingsModal";
-import LegalLink from "./legal/LegalLink";
 
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
@@ -435,50 +434,56 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
 }
 
 // ── Pestaña: Soporte ──────────────────────────────────────────────────────────
+// Canales de contacto (editables en src/config/support.js): cada uno con botón
+// para COPIAR el dato y para ABRIRLO (WhatsApp / correo / Instagram).
+const SUPPORT_STYLE = {
+  whatsapp:  { Icon: MessageCircle, box: "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" },
+  email:     { Icon: Mail,          box: "bg-sky-500/10 border-sky-500/30 text-sky-400" },
+  instagram: { Icon: Instagram,     box: "bg-pink-500/10 border-pink-500/30 text-pink-400" },
+};
+
 function SupportTab() {
-  const digits = String(LEGAL.telefono || "").replace(/\D/g, "");
-  const wa = digits ? `https://wa.me/${digits.length === 9 ? "51" + digits : digits}` : null;
-  const cardCls = "flex items-center gap-3 p-4 bg-slate-800/50 border border-slate-700/60 rounded-xl hover:border-amber-500/40 transition-colors";
+  const [copied, setCopied] = useState(null);
+
+  async function copy(ch) {
+    try {
+      await navigator.clipboard.writeText(ch.value);
+      setCopied(ch.id);
+      setTimeout(() => setCopied(c => (c === ch.id ? null : c)), 1800);
+    } catch { /* sin permiso de portapapeles: el dato sigue visible para copiarlo a mano */ }
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
-        <p className="text-base font-semibold text-white">¿Necesitas ayuda con Vestiflow?</p>
-        <p className="text-sm text-slate-400 mt-0.5">Escríbenos y te respondemos lo antes posible.</p>
+        <p className="flex items-center gap-2 text-base font-bold text-white">
+          <LifeBuoy size={16} className="text-amber-400" /> ¿Necesitas ayuda?
+        </p>
+        <p className="text-sm text-slate-500 mt-1">Escríbenos por el canal que prefieras.</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {wa && (
-          <a href={wa} target="_blank" rel="noopener noreferrer" className={cardCls}>
-            <MessageCircle size={18} className="text-amber-400 flex-shrink-0" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-slate-100">WhatsApp</span>
-              <span className="block text-xs text-slate-500">{LEGAL.telefono}</span>
-            </span>
-          </a>
-        )}
-        {LEGAL.email && (
-          <a href={`mailto:${LEGAL.email}`} className={cardCls}>
-            <Mail size={18} className="text-amber-400 flex-shrink-0" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-slate-100">Correo</span>
-              <span className="block text-xs text-slate-500 truncate">{LEGAL.email}</span>
-            </span>
-          </a>
-        )}
-        <LegalLink href="/libro-de-reclamaciones" className={cardCls}>
-          <BookOpen size={18} className="text-amber-400 flex-shrink-0" />
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-slate-100">Libro de Reclamaciones</span>
-            <span className="block text-xs text-slate-500">Registra un reclamo o una queja</span>
-          </span>
-        </LegalLink>
-        <LegalLink href="/terminos" className={cardCls}>
-          <FileText size={18} className="text-amber-400 flex-shrink-0" />
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold text-slate-100">Términos y Condiciones</span>
-            <span className="block text-xs text-slate-500">Uso del servicio y suscripción</span>
-          </span>
-        </LegalLink>
+      <div className="space-y-3">
+        {SUPPORT_CHANNELS.map(ch => {
+          const st = SUPPORT_STYLE[ch.id] || SUPPORT_STYLE.email;
+          const Icon = st.Icon;
+          return (
+            <div key={ch.id} className="flex items-center gap-4 px-4 py-3.5 bg-slate-800/60 border border-slate-700/60 rounded-xl">
+              <span className={`w-11 h-11 rounded-lg border flex items-center justify-center flex-shrink-0 ${st.box}`}><Icon size={19} /></span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] text-slate-500 uppercase tracking-wider">{ch.label}</p>
+                <p className="text-base text-slate-100 truncate">{ch.value}</p>
+              </div>
+              <button type="button" onClick={() => copy(ch)} aria-label={`Copiar ${ch.label}`} title={copied === ch.id ? "¡Copiado!" : "Copiar"}
+                className="p-2 rounded-lg text-slate-500 hover:text-amber-400 hover:bg-slate-700/60 transition-colors">
+                {copied === ch.id ? <Check size={16} className="text-emerald-400" /> : <Copy size={16} />}
+              </button>
+              <a href={ch.href} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${ch.label}`} title="Abrir"
+                className="p-2 rounded-lg text-slate-500 hover:text-amber-400 hover:bg-slate-700/60 transition-colors">
+                <ExternalLink size={16} />
+              </a>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

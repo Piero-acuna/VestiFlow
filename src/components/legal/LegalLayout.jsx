@@ -4,7 +4,8 @@
 // Incluye también los bloques de texto (H2, P, UL…) para que todas las páginas
 // se vean igual sin depender del plugin de tipografía de Tailwind.
 // ─────────────────────────────────────────────────────────────────────────────
-import { Shirt, ArrowLeft, AlertTriangle } from "lucide-react";
+import { ArrowLeft, AlertTriangle } from "lucide-react";
+import BrandLogo from "../shared/BrandLogo";
 import { LEGAL, LEGAL_LINKS, legalPending } from "../../config/legal";
 import LegalLink from "./LegalLink";
 import { useLegalModal } from "./legalModalContext";
@@ -82,7 +83,7 @@ export default function LegalLayout({ title, updated = true, children }) {
       <header className="border-b border-slate-800 print:hidden">
         <div className="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
           <a href="/" className="flex items-center gap-2">
-            <span className="w-8 h-8 bg-amber-500 rounded-lg flex items-center justify-center"><Shirt size={16} className="text-slate-900" /></span>
+            <BrandLogo className="w-8 h-8" />
             <span className="text-lg font-extrabold tracking-tight"><span className="text-white">Vesti</span><span className="text-amber-400">flow</span></span>
           </a>
           <a href="/" className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200"><ArrowLeft size={14} /> Volver al inicio</a>

@@ -21,6 +21,7 @@ for (const file of tests) {
     name: "alias",
     setup(b) {
       b.onResolve({ filter: /lib\/supabaseClient$/ }, () => ({ path: path.join(here, "stubs/supabaseClient.js") }));
+      b.onResolve({ filter: /utils\/imageUpload$/ }, () => ({ path: path.join(here, "stubs/imageUpload.js") }));
       b.onResolve({ filter: /services\/firestoreService$/ }, () => ({ path: path.join(here, "stubs/firestoreService.js") }));
       if (!realAuth) b.onResolve({ filter: /contexts\/AuthContext(\.jsx)?$/ }, () => ({ path: path.join(here, "stubs/AuthContext.jsx") }));
       if (file.startsWith("App.")) {   // App.jsx: se sustituyen las pantallas pesadas; ChangePasswordScreen y ErrorBoundary son los reales

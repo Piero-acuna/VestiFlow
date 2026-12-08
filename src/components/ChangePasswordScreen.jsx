@@ -12,7 +12,8 @@
 // la bandera en la misma llamada; App.jsx entonces deja pasar a la aplicación.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState } from "react";
-import { Box, Lock, Eye, EyeOff, AlertCircle, ShieldCheck } from "lucide-react";
+import { Lock, Eye, EyeOff, AlertCircle, ShieldCheck } from "lucide-react";
+import BrandLogo from "./shared/BrandLogo";
 import { useAuth } from "../contexts/AuthContext";
 import { validatePassword, PASSWORD_HINT } from "../utils/passwordPolicy";
 
@@ -49,9 +50,7 @@ export default function ChangePasswordScreen() {
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
       <form onSubmit={handleSubmit} className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4" noValidate>
         <div className="text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 bg-amber-500 rounded-xl mb-3">
-            <Box size={22} className="text-slate-900" />
-          </div>
+          <BrandLogo className="w-12 h-12 mx-auto mb-3" rounded="rounded-xl" />
           <h1 className="text-lg font-semibold text-slate-100" data-testid="cp-title">
             {recoveryMode ? "Crea tu nueva contraseña" : "Crea tu contraseña personal"}
           </h1>

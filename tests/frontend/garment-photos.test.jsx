@@ -1,0 +1,98 @@
+// Fotos POR COLOR: cada color de una prenda guarda las suyas (antes todas las variantes
+// repetían la misma foto).
+import "./setup.mjs";
+import test, { beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { createGarment } from "../../src/services/firestore/apparel.js";
+import NewGarmentModal from "../../src/components/inventory/NewGarmentModal.jsx";
+
+let inserted, uploads;
+beforeEach(() => {
+  inserted = null; uploads = [];
+  globalThis.__auth = { companyCurrency: { currencySymbol: "S/" } };
+  globalThis.__fakeSupabase = {
+    storage: { from: () => ({
+      upload: async (path) => { uploads.push(path); return { error: null }; },
+      getPublicUrl: (path) => ({ data: { publicUrl: `https://cdn.test/${path}` } }),
+      remove: async () => ({}),
+    }) },
+    from: () => ({ insert: (payload) => { inserted = payload; return { select: async () => ({ data: payload.map((r, i) => ({ id: `id${i}`, name: r.name, sku: r.sku })), error: null }) }; } }),
+  };
+  globalThis.URL.createObjectURL = () => `blob:${Math.random()}`;
+  globalThis.URL.revokeObjectURL = () => {};
+});
+afterEach(cleanup);
+
+const f = (n) => new File([n], `${n}.jpg`, { type: "image/jpeg" });
+const base = { styleId: "st1", baseName: "Polo", price: 59.9, cost: 0, minStock: 2, destination: "piso", registerAsPurchase: false, userName: "Ana" };
+const V = (size, color) => ({ key: `${size}|${color}`, size, color, sku: `POL-${size}-${color.slice(0, 3).toUpperCase()}`, qty: 0 });
+
+test("servicio: cada color recibe SUS fotos (no se repite la misma foto)", async () => {
+  await createGarment("c1", { ...base, variants: [V("S", "Negro"), V("M", "Negro"), V("S", "Blanco")], photoFilesByColor: { Negro: [f("n1")], Blanco: [f("b1"), f("b2")] } });
+  assert.equal(uploads.length, 3);
+  const byName = Object.fromEntries(inserted.map(r => [`${r.size}${r.color}`, r.photos]));
+  assert.equal(byName.SNegro.length, 1); assert.equal(byName.MNegro.length, 1); assert.equal(byName.SBlanco.length, 2);
+  assert.deepEqual(byName.SNegro, byName.MNegro);                 // tallas del mismo color comparten foto
+  assert.equal(byName.SNegro.some(u => byName.SBlanco.includes(u)), false);   // colores distintos: fotos distintas
+});
+
+test("servicio: color sin fotos queda sin fotos (no hereda las de otro color)", async () => {
+  await createGarment("c1", { ...base, variants: [V("S", "Negro"), V("S", "Beige")], photoFilesByColor: { Negro: [f("n1")], Beige: [] } });
+  assert.equal(inserted.find(r => r.color === "Beige").photos.length, 0);
+  assert.equal(inserted.find(r => r.color === "Negro").photos.length, 1);
+});
+
+test("servicio: agregar variantes — color existente reutiliza sus fotos, color nuevo sube las suyas", async () => {
+  await createGarment("c1", { ...base, variants: [V("L", "Negro"), V("S", "Beige")], photoFilesByColor: { Negro: [], Beige: [f("be1")] }, existingPhotosByColor: { Negro: ["https://old/negro.jpg"] } });
+  assert.equal(uploads.length, 1);                                     // solo se sube la del color nuevo
+  assert.deepEqual(inserted.find(r => r.color === "Negro").photos, ["https://old/negro.jpg"]);
+  assert.equal(inserted.find(r => r.color === "Beige").photos.length, 1);
+});
+
+test("servicio: importación (photoFiles vacío) no sube nada", async () => {
+  await createGarment("c1", { ...base, variants: [V("S", "Negro")], photoFiles: [] });
+  assert.equal(uploads.length, 0); assert.deepEqual(inserted[0].photos, []);
+});
+
+test("formulario: una zona de fotos por cada color y se envían por color", async () => {
+  let sent;
+  globalThis.__svc = { createGarment: async (_c, g) => { sent = g; return { created: 2, photosFailed: 0, stockErrors: [] }; } };
+  const { container } = render(<NewGarmentModal companyId="c1" userName="Ana" products={[]} warehouseProducts={[]} locations={[]} canManageWarehouse onClose={() => {}} onCreated={() => {}} />);
+  fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Polo" } });
+  fireEvent.change(screen.getAllByPlaceholderText("0.00")[0], { target: { value: "59.9" } });   // precio de venta
+  fireEvent.click(screen.getByRole("button", { name: "S" }));
+  for (const c of ["Negro", "Blanco"]) {
+    if (!screen.queryByLabelText("Nuevo color")) fireEvent.click(screen.getByRole("button", { name: /^Color$/ }));
+    const inp = screen.getByLabelText("Nuevo color");
+    fireEvent.change(inp, { target: { value: c } });
+    fireEvent.keyDown(inp, { key: "Enter" });
+  }
+  // una zona por color, con su botón "Subir"
+  fireEvent.click(screen.getByRole("button", { name: "Subir foto de Negro" }));
+  const fileInput = container.querySelector('input[type="file"]:not([capture])');
+  fireEvent.change(fileInput, { target: { files: [f("negro")] } });
+  fireEvent.click(screen.getByRole("button", { name: "Subir foto de Blanco" }));
+  fireEvent.change(fileInput, { target: { files: [f("blanco1"), f("blanco2")] } });
+  assert.ok(screen.getByAltText("Negro — foto 1")); assert.ok(screen.getByAltText("Blanco — foto 2"));
+  fireEvent.click(screen.getByRole("button", { name: /Crear|Guardar/ }));
+  await new Promise(r => setTimeout(r, 30));
+  assert.ok(sent, "se llamó a createGarment");
+  assert.equal(sent.photoFilesByColor.Negro.length, 1);
+  assert.equal(sent.photoFilesByColor.Blanco.length, 2);
+  assert.notEqual(sent.photoFilesByColor.Negro[0], sent.photoFilesByColor.Blanco[0]);
+});
+
+test("formulario: quitar un color descarta sus fotos", () => {
+  const { container } = render(<NewGarmentModal companyId="c1" userName="Ana" products={[]} warehouseProducts={[]} locations={[]} canManageWarehouse onClose={() => {}} onCreated={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: /^Color$/ }));
+  const inp = screen.getByLabelText("Nuevo color");
+  fireEvent.change(inp, { target: { value: "Negro" } }); fireEvent.keyDown(inp, { key: "Enter" });
+  fireEvent.click(screen.getByRole("button", { name: "Subir foto de Negro" }));
+  fireEvent.change(container.querySelector('input[type="file"]:not([capture])'), { target: { files: [f("n")] } });
+  assert.ok(screen.getByAltText("Negro — foto 1"));
+  fireEvent.click(screen.getByRole("button", { name: "Quitar color Negro" }));
+  assert.equal(screen.queryByAltText("Negro — foto 1"), null);
+  assert.equal(screen.queryByRole("button", { name: "Subir foto de Negro" }), null);
+  void within;
+});

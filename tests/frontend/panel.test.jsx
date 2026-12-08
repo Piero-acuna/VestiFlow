@@ -50,8 +50,17 @@ test("Empleado: solo Mis Datos, Dispositivos y Soporte; sin suscripción", () =>
   assert.equal(screen.queryByText(/Suscripción/), null);
 });
 
-test("Soporte: enlaces de contacto", () => {
+test("Soporte: WhatsApp, correo e Instagram con copiar y abrir", async () => {
+  const copied = [];
+  Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText: async (t) => { copied.push(t); } }, configurable: true });
   render(<PanelPage {...base()} />);
   fireEvent.click(screen.getByRole("tab", { name: /Soporte/ }));
-  assert.ok(screen.getByText("WhatsApp")); assert.ok(screen.getByText("Libro de Reclamaciones"));
+  assert.ok(screen.getByText("¿Necesitas ayuda?")); assert.ok(screen.getByText("Escríbenos por el canal que prefieras."));
+  for (const n of ["WhatsApp", "Correo", "Instagram"]) assert.ok(screen.getByText(n), n);
+  assert.ok(screen.getByText("+51 938431397")); assert.ok(screen.getByText("@pio_cu18"));
+  assert.equal(screen.getByRole("link", { name: "Abrir WhatsApp" }).getAttribute("href"), "https://wa.me/51938431397");
+  assert.equal(screen.getByRole("link", { name: "Abrir Instagram" }).getAttribute("href"), "https://instagram.com/pio_cu18");
+  assert.match(screen.getByRole("link", { name: "Abrir Correo" }).getAttribute("href"), /^mailto:/);
+  fireEvent.click(screen.getByRole("button", { name: "Copiar Instagram" }));
+  await waitFor(() => assert.deepEqual(copied, ["@pio_cu18"]));
 });

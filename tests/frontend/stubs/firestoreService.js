@@ -5,3 +5,4 @@ export const getCompanyProfile = (...a) => globalThis.__svc.getCompanyProfile(..
 export const recordStocktake = (...a) => globalThis.__svc.recordStocktake(...a);
 export const recordCustomerReturn = (...a) => globalThis.__svc.recordCustomerReturn(...a);
 export const setMyPhone = (...a) => globalThis.__svc.setMyPhone?.(...a);
+export const createGarment = (...a) => globalThis.__svc.createGarment(...a);

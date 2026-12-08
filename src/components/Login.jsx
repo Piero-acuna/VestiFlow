@@ -2,10 +2,11 @@
 // src/components/auth/Login.jsx  —  Vestiflow
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState } from "react";
+import BrandLogo from "./shared/BrandLogo";
 import {
   Mail, Lock, User, Building2, Eye, EyeOff,
   ArrowRight, RefreshCw, AlertCircle, CheckCircle,
-  ChevronLeft, Shirt,
+  ChevronLeft,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { logError } from "../utils/logger";
@@ -149,9 +150,7 @@ export default function Login() {
       <div className="relative w-full max-w-sm">
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-amber-500 rounded-2xl shadow-lg shadow-amber-500/30 mb-4">
-            <Shirt size={26} className="text-slate-900" />
-          </div>
+          <BrandLogo className="w-14 h-14 mx-auto mb-4" rounded="rounded-2xl" />
           <h1 className="text-2xl font-extrabold tracking-tight">
             <span className="text-white">Vesti</span>
             <span className="text-amber-400">flow</span>
