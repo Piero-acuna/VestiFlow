@@ -145,6 +145,7 @@ export async function createGarment(companyId, g) {
 export async function recordGarmentPurchase(companyId, {
   supplierId, supplierName, destination, productId, locationId,
   qty, unitCost, paymentMethod, note, userName, requestId,
+  extraCost = 0, extraType = null, // viáticos / envío (opcional, se suma al total)
 }) {
   const { clientDate, clientTime } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("record_garment_purchase", {
@@ -162,14 +163,17 @@ export async function recordGarmentPurchase(companyId, {
     p_client_date: clientDate,
     p_client_time: clientTime,
     p_request_id: requestId || null,
+    p_extra_cost: extraCost > 0 ? extraCost : 0,
+    p_extra_type: extraCost > 0 ? extraType : null,
   });
   assertNoError(error, "recordGarmentPurchase");
-  return data; // { transaction_id, total, new_cost, name }
+  return data; // { transaction_id, total, new_cost, name, extra_cost }
 }
 
 /** Compra a granel sin clasificar (lote surtido): registra el egreso, no el stock. */
 export async function recordAssortedPurchase(companyId, {
   supplierId, supplierName, description, qty, unitCost, paymentMethod, note, userName, requestId,
+  extraCost = 0, extraType = null,
 }) {
   const { clientDate, clientTime } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("record_assorted_purchase", {
@@ -185,9 +189,11 @@ export async function recordAssortedPurchase(companyId, {
     p_client_date: clientDate,
     p_client_time: clientTime,
     p_request_id: requestId || null,
+    p_extra_cost: extraCost > 0 ? extraCost : 0,
+    p_extra_type: extraCost > 0 ? extraType : null,
   });
   assertNoError(error, "recordAssortedPurchase");
-  return data; // { lot_id, total }
+  return data; // { lot_id, transaction_id, total, extra_cost }
 }
 
 /**

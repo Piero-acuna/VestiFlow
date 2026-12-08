@@ -213,3 +213,10 @@ export function buildVariantIndex(products, warehouseProducts, warehouseStock) {
   for (const p of warehouseProducts || []) { const e = ensure(p, "w"); e.wh = p; e.whStock = whQty[p.id] || 0; }
   return [...map.values()];
 }
+
+/** Costo extra opcional de una compra (se suma al total). */
+export const EXTRA_COST_TYPES = {
+  viaticos: { label: "Viáticos", hint: "Voy a comprar presencialmente" },
+  envio:    { label: "Envío / Delivery", hint: "Pido por internet" },
+};
+export const extraCostLabel = (type) => EXTRA_COST_TYPES[type]?.label || "Costo extra";

@@ -19,7 +19,7 @@ import {
 import { exportToExcel } from "../utils/exportExcel";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { logAndGetErrorMessage } from "../utils/errors";
-import { buildVariantIndex, matchesGarmentSearch } from "../utils/apparel";
+import { buildVariantIndex, matchesGarmentSearch, extraCostLabel } from "../utils/apparel";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
 import { useCollection } from "../hooks/useCollection";
 import SupplierListTab from "../components/suppliers/SupplierListTab";
@@ -102,8 +102,9 @@ const SuppliersModule = ({
   );
   const purchases = useMemo(() => transactions.filter(t => t.type === "compra"), [transactions]);
 
-  const EMPTY_KNOWN = { supplier: "", product: null, dest: "", qty: "", unitCost: "", payment: "Efectivo", note: "" };
-  const EMPTY_LOT   = { supplier: "", what: "", qty: "", unitCost: "", payment: "Efectivo", note: "" };
+  // extraType/extraAmount = viáticos o envío (opcional; extraAmount "" = sin costo extra).
+  const EMPTY_KNOWN = { supplier: "", product: null, dest: "", qty: "", unitCost: "", payment: "Efectivo", note: "", extraType: "viaticos", extraAmount: "" };
+  const EMPTY_LOT   = { supplier: "", what: "", qty: "", unitCost: "", payment: "Efectivo", note: "", extraType: "viaticos", extraAmount: "" };
   const [pMode,   setPMode]   = useState("known");
   const [kForm,   setKForm]   = useState(EMPTY_KNOWN);
   const [lForm,   setLForm]   = useState(EMPTY_LOT);
@@ -128,6 +129,8 @@ const SuppliersModule = ({
     const qty = Number(f.qty); const cost = Number(f.unitCost);
     if (!Number.isInteger(qty) || qty <= 0) { setPError("La cantidad debe ser un número entero mayor que cero."); return; }
     if (!(cost >= 0)) { setPError("El costo unitario no es válido."); return; }
+    const extra = Number(f.extraAmount) || 0;
+    if (!(extra >= 0)) { setPError("El monto de viáticos o envío no es válido."); return; }
     setPSaving(true);
     try {
       const sup = suppliers.find(s => s.name === f.supplier);
@@ -145,14 +148,19 @@ const SuppliersModule = ({
         supplierId: sup?.id || "", supplierName: f.supplier, destination,
         productId: row.id, locationId: loc?.id || null, locationName: loc?.name || "",
         qty, unitCost: cost, paymentMethod: f.payment, note: f.note, userName, requestId: kReq.get(),
+        extraCost: extra, extraType: f.extraType,
       });
       kReq.reset();
-      const total = Number(res.total) || qty * cost;
-      flashPurchase(`${warning ? "⚠️ " : ""}Compra registrada: ${qty} × "${f.product.name}" a ${formatMoney(cost, currencySymbol)} c/u (${destination === "piso" ? "piso de venta" : `almacén · ${loc?.name}`}).${warning.replace("⚠️", "")}`);
+      const total = Number(res.total) || qty * cost + extra;
+      const extraMsg = extra > 0 ? ` + ${extraCostLabel(f.extraType).toLowerCase()} ${formatMoney(extra, currencySymbol)} (total ${formatMoney(total, currencySymbol)})` : "";
+      flashPurchase(`${warning ? "⚠️ " : ""}Compra registrada: ${qty} × "${f.product.name}" a ${formatMoney(cost, currencySymbol)} c/u${extraMsg} (${destination === "piso" ? "piso de venta" : `almacén · ${loc?.name}`}).${warning.replace("⚠️", "")}`);
       setKForm(prev => ({ ...EMPTY_KNOWN, supplier: prev.supplier, dest: prev.dest, payment: prev.payment }));
       await emitInvoice({
         partyName: f.supplier,
-        items: [{ name: f.product.name, description: "", qty, unitPrice: cost, total }],
+        items: [
+          { name: f.product.name, description: "", qty, unitPrice: cost, total: qty * cost },
+          ...(extra > 0 ? [{ name: extraCostLabel(f.extraType), description: "", qty: 1, unitPrice: extra, total: extra }] : []),
+        ],
         total, note: f.note, operationType: "compra",
         source: { type: "transaction", ids: [res.transaction_id] },
       });
@@ -170,20 +178,27 @@ const SuppliersModule = ({
     const qty = Number(f.qty); const cost = Number(f.unitCost);
     if (!Number.isInteger(qty) || qty <= 0) { setPError("La cantidad total debe ser un número entero mayor que cero."); return; }
     if (!(cost >= 0)) { setPError("El costo unitario no es válido."); return; }
+    const extra = Number(f.extraAmount) || 0;
+    if (!(extra >= 0)) { setPError("El monto de viáticos o envío no es válido."); return; }
     setPSaving(true);
     try {
       const sup = suppliers.find(s => s.name === f.supplier);
       const res = await recordAssortedPurchase(companyId, {
         supplierId: sup?.id || "", supplierName: f.supplier, description: f.what.trim(),
         qty, unitCost: cost, paymentMethod: f.payment, note: f.note, userName, requestId: lReq.get(),
+        extraCost: extra, extraType: f.extraType,
       });
       lReq.reset();
-      const total = Number(res.total) || qty * cost;
-      flashPurchase(`Lote registrado: ${qty} prendas a ${formatMoney(cost, currencySymbol)} c/u. El gasto ya está contado; clasifícalo más abajo a medida que lo desempaques.`);
+      const total = Number(res.total) || qty * cost + extra;
+      const extraMsg = extra > 0 ? ` + ${extraCostLabel(f.extraType).toLowerCase()} ${formatMoney(extra, currencySymbol)} (total ${formatMoney(total, currencySymbol)})` : "";
+      flashPurchase(`Lote registrado: ${qty} prendas a ${formatMoney(cost, currencySymbol)} c/u${extraMsg}. El gasto ya está contado; clasifícalo más abajo a medida que lo desempaques.`);
       setLForm(prev => ({ ...EMPTY_LOT, supplier: prev.supplier, payment: prev.payment }));
       await emitInvoice({
         partyName: f.supplier,
-        items: [{ name: `Lote surtido: ${f.what.trim()}`, description: "", qty, unitPrice: cost, total }],
+        items: [
+          { name: `Lote surtido: ${f.what.trim()}`, description: "", qty, unitPrice: cost, total: qty * cost },
+          ...(extra > 0 ? [{ name: extraCostLabel(f.extraType), description: "", qty: 1, unitPrice: extra, total: extra }] : []),
+        ],
         total, note: f.note, operationType: "compra",
         source: { type: "transaction", ids: [res.transaction_id] },
       });

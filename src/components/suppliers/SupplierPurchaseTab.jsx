@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
-import { PAYMENT_METHODS, matchesGarmentSearch } from "../../utils/apparel";
+import { PAYMENT_METHODS, matchesGarmentSearch, EXTRA_COST_TYPES, extraCostLabel } from "../../utils/apparel";
 
 const LABEL = "text-[10px] text-slate-400 uppercase tracking-wider mb-1.5 block";
 const INPUT = "w-full px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors";
@@ -84,6 +84,65 @@ function VariantPicker({ index, value, onChange, placeholder = "Buscar por nombr
       {open && query.trim() && results.length === 0 && (
         <p className="text-[11px] text-slate-500 mt-1.5">Sin resultados. Crea la prenda primero en Inventario → «+ Prenda».</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Sección desplegable y OPCIONAL: "+ Agregar viáticos o costo de envío".
+ * Viáticos = compra presencial · Envío/Delivery = compra por internet.
+ * Al cerrarla se descarta el monto (no queda un costo oculto sumándose).
+ */
+function ExtraCostSection({ form, setForm, sym }) {
+  const [open, setOpen] = useState(() => form.extraAmount !== "" && form.extraAmount != null);
+  const toggle = () => {
+    if (open) setForm(f => ({ ...f, extraAmount: "" }));
+    setOpen(o => !o);
+  };
+  return (
+    <div>
+      <button type="button" onClick={toggle} aria-expanded={open}
+        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border border-dashed border-slate-600 hover:border-amber-500/60 text-xs font-semibold text-slate-300 hover:text-amber-400 transition-colors">
+        <span className="flex items-center gap-1.5">{open ? <Truck size={13} /> : <Plus size={13} />}{open ? "Viáticos o costo de envío" : "Agregar viáticos o costo de envío"}</span>
+        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+      </button>
+      {open && (
+        <div className="mt-2 p-3 space-y-3 bg-slate-900/40 border border-slate-700/50 rounded-lg">
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de costo extra">
+            {Object.entries(EXTRA_COST_TYPES).map(([id, t]) => (
+              <button key={id} type="button" onClick={() => setForm(f => ({ ...f, extraType: id }))} aria-pressed={form.extraType === id}
+                className={`px-2 py-2 rounded-lg text-left border transition-colors ${form.extraType === id ? "bg-amber-500/15 border-amber-500 text-amber-400" : "bg-slate-700/60 border-slate-600 text-slate-300 hover:border-slate-500"}`}>
+                <span className="block text-xs font-semibold">{t.label}</span>
+                <span className="block text-[10px] opacity-70 leading-tight mt-0.5">{t.hint}</span>
+              </button>
+            ))}
+          </div>
+          <div>
+            <label htmlFor="extra-amount" className={LABEL}>Monto ({sym})</label>
+            <input id="extra-amount" type="number" min="0" step="0.01" inputMode="decimal" value={form.extraAmount}
+              onChange={e => setForm(f => ({ ...f, extraAmount: e.target.value }))} placeholder="0.00" className={INPUT} />
+            <p className="text-[10px] text-slate-500 mt-1">Se suma al total de esta compra. No cambia el costo unitario de la prenda.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Total de la compra: si hay costo extra, muestra el desglose. */
+function PurchaseTotal({ subtotal, extra, extraType, sym }) {
+  return (
+    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg space-y-1">
+      {extra > 0 && (
+        <>
+          <div className="flex justify-between text-xs text-slate-400"><span>Subtotal prendas</span><span className="font-mono">{formatMoney(subtotal, sym)}</span></div>
+          <div className="flex justify-between text-xs text-slate-400"><span>{extraCostLabel(extraType)}</span><span className="font-mono">+ {formatMoney(extra, sym)}</span></div>
+        </>
+      )}
+      <div className="flex justify-between items-center">
+        <span className="text-sm text-amber-400 font-semibold">Total</span>
+        <span className="text-lg font-bold font-mono text-amber-400">{formatMoney(subtotal + extra, sym)}</span>
+      </div>
     </div>
   );
 }
@@ -197,10 +256,12 @@ export default function SupplierPurchaseTab({
 
   const kQty = Number(kForm.qty) || 0;
   const kCost = Number(kForm.unitCost) || 0;
-  const kValid = kForm.supplier && kForm.product && kForm.dest && Number.isInteger(kQty) && kQty > 0 && kForm.unitCost !== "" && kCost >= 0;
+  const kExtra = Number(kForm.extraAmount) || 0;
+  const kValid = kForm.supplier && kForm.product && kForm.dest && Number.isInteger(kQty) && kQty > 0 && kForm.unitCost !== "" && kCost >= 0 && kExtra >= 0;
   const lQty = Number(lForm.qty) || 0;
   const lCost = Number(lForm.unitCost) || 0;
-  const lValid = lForm.supplier && lForm.what.trim() && Number.isInteger(lQty) && lQty > 0 && lForm.unitCost !== "" && lCost >= 0;
+  const lExtra = Number(lForm.extraAmount) || 0;
+  const lValid = lForm.supplier && lForm.what.trim() && Number.isInteger(lQty) && lQty > 0 && lForm.unitCost !== "" && lCost >= 0 && lExtra >= 0;
   const refCost = kForm.product ? Number(kForm.product.floor?.cost || kForm.product.wh?.cost) || 0 : 0;
   const pendingLots = (lots || []).filter(l => l.status === "pendiente");
 
@@ -262,16 +323,14 @@ export default function SupplierPurchaseTab({
                     <label className={LABEL}>Costo unitario ({sym}) *</label>
                     <input type="number" min="0" step="0.01" value={kForm.unitCost} onChange={e => setKForm(f => ({ ...f, unitCost: e.target.value }))} className={INPUT} />
                   </div>
+                  <ExtraCostSection form={kForm} setForm={setKForm} sym={sym} />
                   <PaymentPicker value={kForm.payment} onChange={payment => setKForm(f => ({ ...f, payment }))} />
                   <div>
                     <label className={LABEL}>Nota (opcional)</label>
                     <input value={kForm.note} onChange={e => setKForm(f => ({ ...f, note: e.target.value }))} placeholder="N° de guía, observaciones…" className={INPUT} />
                   </div>
                   {kQty > 0 && kForm.unitCost !== "" && (
-                    <div className="flex justify-between items-center p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
-                      <span className="text-sm text-amber-400 font-semibold">Total</span>
-                      <span className="text-lg font-bold font-mono text-amber-400">{formatMoney(kQty * kCost, sym)}</span>
-                    </div>
+                    <PurchaseTotal subtotal={kQty * kCost} extra={kExtra} extraType={kForm.extraType} sym={sym} />
                   )}
                   <button onClick={onSubmitKnown} disabled={!kValid || saving}
                     className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
@@ -297,16 +356,14 @@ export default function SupplierPurchaseTab({
                       <input type="number" min="0" step="0.01" value={lForm.unitCost} onChange={e => setLForm(f => ({ ...f, unitCost: e.target.value }))} className={INPUT} />
                     </div>
                   </div>
+                  <ExtraCostSection form={lForm} setForm={setLForm} sym={sym} />
                   <PaymentPicker value={lForm.payment} onChange={payment => setLForm(f => ({ ...f, payment }))} />
                   <div>
                     <label className={LABEL}>Nota (opcional)</label>
                     <input value={lForm.note} onChange={e => setLForm(f => ({ ...f, note: e.target.value }))} placeholder="N° de guía, observaciones…" className={INPUT} />
                   </div>
                   {lQty > 0 && lForm.unitCost !== "" && (
-                    <div className="flex justify-between items-center p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
-                      <span className="text-sm text-amber-400 font-semibold">Total</span>
-                      <span className="text-lg font-bold font-mono text-amber-400">{formatMoney(lQty * lCost, sym)}</span>
-                    </div>
+                    <PurchaseTotal subtotal={lQty * lCost} extra={lExtra} extraType={lForm.extraType} sym={sym} />
                   )}
                   <button onClick={onSubmitLot} disabled={!lValid || saving}
                     className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
@@ -343,6 +400,11 @@ export default function SupplierPurchaseTab({
                     {t.target === "lote" ? "Lote surtido" : t.target === "almacen" ? `Almacén${t.locationName ? ` · ${t.locationName}` : ""}` : "Piso de venta"}
                   </span>
                   {t.paymentMethod && <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-700/70 text-slate-300">{t.paymentMethod}</span>}
+                  {canViewFinance && Number(t.extraCost) > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                      Incluye {extraCostLabel(t.extraCostType).toLowerCase()} {formatMoney(t.extraCost, sym)}
+                    </span>
+                  )}
                 </div>
                 {t.note && <p className="text-xs text-slate-500 mt-1 italic">{t.note}</p>}
               </div>

@@ -14,7 +14,7 @@ import {
   Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
 import { assignReceiptNumber, recordCustomerReturn } from "../services/firestoreService";
-import { PAYMENT_METHODS } from "../utils/apparel";
+import { PAYMENT_METHODS, extraCostLabel } from "../utils/apparel";
 import { newRequestId, isRequestIdConflict } from "../utils/requestId";
 import { exportToExcel } from "../utils/exportExcel";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
@@ -124,6 +124,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         date: t.date, time: t.time || "",
         product: t.product, sku: t.sku, description: t.description || "", qty: t.qty, unit: t.packName || "", presCount,
         amount: t.total ?? null,
+        extraCost: t.type === "compra" ? (Number(t.extraCost) || 0) : 0,   // viáticos/envío incluido en amount
+        extraCostType: t.extraCostType || null,
         party: t.supplier || t.client || "—",
         note: t.note || "",
         paymentMethod: t.paymentMethod || null,
@@ -413,8 +415,12 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
               description: l.description || "", qty: l.presCount,
               unitPrice: l.presCount > 0 ? (l.amount ?? 0) / l.presCount : 0, total: l.amount ?? 0,
             }]
-          : [{ name: l.product || "—", description: l.description || "", qty: l.qty, unitPrice: r.unitCost ?? r.unitPrice ?? 0, total: l.amount ?? 0 }];
+          : [{ name: l.product || "—", description: l.description || "", qty: l.qty, unitPrice: r.unitCost ?? r.unitPrice ?? 0, total: (l.amount ?? 0) - (l.extraCost || 0) }];
     };
+    // Compras con viáticos/envío: el comprobante lo lista como una línea aparte (la suma cuadra con el total).
+    const extraLines = (l) => (l.extraCost > 0
+      ? [{ name: extraCostLabel(l.extraCostType), description: "", qty: 1, unitPrice: l.extraCost, total: l.extraCost }]
+      : []);
     return {
       billing,
       docType:     isVenta ? "VENTA" : "PROVEEDOR",
@@ -422,7 +428,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       date:        raw.date || t.date,
       partyLabel:  isVenta ? "Cliente" : "Proveedor",
       partyName:   t.party || "—",
-      items:       lines.flatMap(lineItems),
+      items:       lines.flatMap(l => [...lineItems(l), ...extraLines(l)]),
       total:       lines.reduce((sum, l) => sum + (l.amount ?? 0), 0),
       invoiceNumber: rec.number,
       isCopy:      true,   // desde el historial siempre es una COPIA del comprobante entregado
@@ -789,6 +795,11 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                       {canViewFinance && (
                         <td className={`py-2.5 px-3 text-right font-mono font-bold ${t.amount == null ? "text-slate-600" : (t.type === "compra" || t.type === "ajuste_salida") ? "text-red-400" : "text-emerald-400"}`}>
                           {t.amount != null ? `${(t.type === "compra" || t.type === "ajuste_salida" || t.type === "devolucion_cliente") ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
+                          {t.extraCost > 0 && (
+                            <div className="text-[10px] font-normal text-amber-300/80 whitespace-nowrap">
+                              incl. {extraCostLabel(t.extraCostType).toLowerCase()} {formatMoney(t.extraCost, currencySymbol)}
+                            </div>
+                          )}
                         </td>
                       )}
                       <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}</td>
