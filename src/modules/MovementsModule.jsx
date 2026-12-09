@@ -13,6 +13,9 @@ import {
 import { recordSale, assignReceiptNumber } from "../services/firestoreService";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
+import { emitElectronicDocument } from "../services/einvoice";
+import CustomerFields from "../components/einvoice/CustomerFields";
+import { EMPTY_CUSTOMER, toApiCustomer, customerError } from "../components/einvoice/helpers";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { useCollection } from "../hooks/useCollection";
 import { StatusBadge, Spinner } from "../components/shared/StatusUI";
@@ -29,7 +32,7 @@ import { logError } from "../utils/logger";
 // ══════════════════════════════════════════════════════════════════════════════
 const MovementsModule = ({
   companyId, userName, canPurchase, canSell, canViewFinance, canRefund = false, billing,
-  products, loadingProducts: loadingP, warehouseMovements, supplierSales,
+  products, loadingProducts: loadingP, warehouseMovements, supplierSales, einvoice,
 }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
@@ -93,6 +96,11 @@ const MovementsModule = ({
   const [sSaving,      setSSaving]      = useState(false);
   const [sSuccess,     setSSuccess]     = useState(false);
   const [clientName,   setClientName]   = useState("");
+  // Comprobante electrónico SUNAT al cobrar: "none" (comprobante interno de siempre) | "boleta" | "factura".
+  const [sunatType,     setSunatType]     = useState("none");
+  const [sunatCustomer, setSunatCustomer] = useState(EMPTY_CUSTOMER);
+  const [sunatDoc,      setSunatDoc]      = useState(null);   // comprobante emitido en la última venta
+  const sunatEnabled = Boolean(einvoice?.settings?.enabled);
 
   // BUG QUE ESTO CORRIGE: el carrito guarda una "foto" de cada producto al
   // agregarlo (precio, nombre, stock). Si alguien cambia el precio de ese
@@ -220,9 +228,15 @@ const MovementsModule = ({
       setSaleError("Hay un producto con cantidad vacía o en 0 en el carrito. Corrígela antes de cobrar.");
       return;
     }
+    // Comprobante SUNAT: se valida ANTES de cobrar para no registrar una venta que luego no se pueda facturar.
+    if (sunatType !== "none") {
+      const err = customerError(sunatType, sunatCustomer, cartTotal);
+      if (err) { setSaleError(err); return; }
+    }
     setSSaving(true);
     setInvoiceMsg("");
     setSaleError("");
+    setSunatDoc(null);
     try {
       // Clave de idempotencia: si el envío se repite (corte de red, doble toque) el servidor
       // devuelve la venta ya registrada en vez de cobrar dos veces.
@@ -230,8 +244,20 @@ const MovementsModule = ({
       saleReq.reset();
       setSSuccess(true);
 
+      // ── Comprobante ELECTRÓNICO SUNAT (boleta / factura) ──
+      // La venta ya está guardada: si la emisión falla NO se pierde nada, se reintenta desde Historial.
+      if (sunatType !== "none") {
+        const r = await emitElectronicDocument(einvoice.getIdToken, {
+          companyId, sourceIds: saleIds, docType: sunatType, customer: toApiCustomer(sunatType, { ...sunatCustomer, name: sunatCustomer.name || clientName }),
+        });
+        if (r.ok) setSunatDoc(r.document);
+        else setInvoiceMsg(`Venta guardada, pero NO se emitió la ${sunatType} electrónica: ${r.error} Puedes reintentarla desde Historial.`);
+      }
+
       // ── Emitir comprobante de venta en PDF (sin terceros) ──
-      if (!billing?.razonSocial) {
+      if (sunatType !== "none") {
+        // con SUNAT el comprobante válido es el electrónico: no se imprime además un recibo interno
+      } else if (!billing?.razonSocial) {
         setInvoiceMsg("Venta guardada, pero no se generó comprobante: completa tus Datos de Facturación en el Panel.");
       } else {
         try {
@@ -257,7 +283,9 @@ const MovementsModule = ({
         }
       }
 
-      setTimeout(() => { setSSuccess(false); setCart([]); setClientName(""); setPaymentMethod("Efectivo"); setInvoiceMsg(""); }, 3500);
+      // Con comprobante SUNAT el cajero necesita tiempo para abrir el PDF: la pantalla de éxito dura más.
+      setTimeout(() => { setSSuccess(false); setCart([]); setClientName(""); setPaymentMethod("Efectivo"); setInvoiceMsg(""); setSunatDoc(null);
+        setSunatType("none"); setSunatCustomer(EMPTY_CUSTOMER); }, sunatType !== "none" ? 12000 : 3500);
     } catch (err) {
       // recordSale ahora valida el stock real del servidor dentro de la
       // transacción y lanza un Error con un mensaje legible cuando no
@@ -500,6 +528,25 @@ const MovementsModule = ({
                 <input value={clientName} onChange={e => setClientName(e.target.value)} placeholder="Cliente varios"
                   className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
               </div>
+              {sunatEnabled && (
+                <div className="mb-3">
+                  <label className="text-xs text-slate-400 uppercase tracking-wider mb-1.5 block">Comprobante</label>
+                  <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Tipo de comprobante">
+                    {[["none", "Interno"], ["boleta", "Boleta SUNAT"], ["factura", "Factura SUNAT"]].map(([id, label]) => (
+                      <button key={id} type="button" aria-pressed={sunatType === id}
+                        onClick={() => { setSunatType(id); setSunatCustomer(c => ({ ...c, idType: id === "factura" ? "6" : (cartTotal > 700 ? "1" : "-"), idNumber: "" })); }}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold border transition-colors ${sunatType === id ? "bg-amber-500 border-amber-500 text-slate-900" : "bg-slate-700/60 border-slate-600 text-slate-300 hover:border-slate-500"}`}>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {sunatType !== "none" && (
+                    <div className="mt-3 p-3 bg-slate-900/40 border border-slate-700/60 rounded-lg">
+                      <CustomerFields docType={sunatType} total={cartTotal} value={sunatCustomer} onChange={setSunatCustomer} />
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mb-3">
                 <label className="text-xs text-slate-400 uppercase tracking-wider mb-1.5 block">Método de pago</label>
                 {/* flex-wrap: en pantallas angostas los 4 botones pasan a 2
@@ -524,6 +571,12 @@ const MovementsModule = ({
               {sSuccess ? (
                 <div className="space-y-2">
                   <div className="py-3 px-4 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-center text-emerald-400 font-semibold flex items-center justify-center gap-2"><CheckCircle size={16} />¡Venta guardada!</div>
+                  {sunatDoc && (
+                    <a href={sunatDoc.pdf_url || sunatDoc.public_url || "#"} target="_blank" rel="noopener noreferrer"
+                      className="block py-2.5 px-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 text-center font-semibold hover:bg-emerald-500/20">
+                      {sunatDoc.doc_type === "factura" ? "Factura" : "Boleta"} {sunatDoc.serie}-{sunatDoc.numero} emitida · Ver / imprimir PDF
+                    </a>
+                  )}
                   {invoiceMsg && (
                     <div className="py-2 px-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-300 flex items-start gap-2">
                       <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{invoiceMsg}
@@ -555,7 +608,7 @@ const MovementsModule = ({
             <BookOpen size={16} className="text-amber-400" />Historial General
             <span className="ml-auto text-xs bg-slate-700 text-slate-400 px-2 py-0.5 rounded-full font-mono">Inventario · Almacén · Proveedores</span>
           </h3>
-          <TransactionHistory transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} billing={billing} companyId={companyId} canRefund={canRefund} userName={userName} />
+          <TransactionHistory transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} billing={billing} companyId={companyId} canRefund={canRefund} userName={userName} einvoice={einvoice} />
         </div>
       )}
 

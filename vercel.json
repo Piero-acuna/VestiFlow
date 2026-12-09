@@ -38,5 +38,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/einvoice-emit.js": {
+      "maxDuration": 60
+    }
+  }
 }

@@ -28,6 +28,7 @@ import { useCollection } from "./hooks/useCollection";
 import { useWarehouseData } from "./hooks/useWarehouseData";
 import AlertsMenu from "./components/shared/AlertsMenu";
 import BrandLogo from "./components/shared/BrandLogo";
+import useEinvoice from "./hooks/useEinvoice";
 import { buildSmartAlerts } from "./utils/smartAlerts";
 import PaywallScreen from "./components/PaywallScreen";
 import TrialBanner   from "./components/TrialBanner";
@@ -97,6 +98,10 @@ export default function InventoryApp() {
     verMetricas:          hasPermission(userProfile, "ver_metricas_financieras"),
     eliminarRegistros:    hasPermission(userProfile, "eliminar_registros"),
   };
+
+  // Facturación electrónica SUNAT: configuración pública + comprobantes emitidos (en vivo).
+  const einvoiceState = useEinvoice(companyId, Boolean(companyId) && (perms.registrarVentas || perms.verMetricas));
+  const einvoice = { ...einvoiceState, getIdToken: () => currentUser.getIdToken() };
 
   const [activeTab, setActiveTab] = useState(visibleTabs[0]?.id || "inventory");
   // "app" = módulos (Inicio, Inventario…) · "panel" = página Panel (Mis Datos, Equipo…)
@@ -313,6 +318,7 @@ export default function InventoryApp() {
             billing={billing}
             onSaveBilling={handleSaveBilling}
             onUpdatePhone={updatePhone}
+            einvoice={einvoice}
             subscription={subscription}
             isBlocked={isBlocked}
             trialDaysLeft={trialDaysLeft}
@@ -371,6 +377,7 @@ export default function InventoryApp() {
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros} billing={billing}
                     products={products} loadingProducts={loadingProducts}
                     warehouseMovements={movements} supplierSales={supplierSales}
+                    einvoice={einvoice}
                     />
                 )}
                 {activeTab === "warehouse" && (

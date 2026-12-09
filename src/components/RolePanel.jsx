@@ -23,6 +23,7 @@ import { SUPPORT_CHANNELS } from "../config/support";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
 import PaywallScreen from "./PaywallScreen";
+import EinvoiceSettings from "./einvoice/EinvoiceSettings";
 import { DeviceSettingsPanel } from "./DeviceSettingsModal";
 
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
@@ -180,7 +181,7 @@ export default function PanelPage({
   userProfile, companyName, canManage,
   employees, employeesLoading,
   onRegisterEmployee, onChangePermissions, onToggleActive,
-  billing, onSaveBilling, onUpdatePhone,
+  billing, onSaveBilling, onUpdatePhone, einvoice,
   subscription, isBlocked, trialDaysLeft, companyId, getIdToken,
 }) {
   const [tab,      setTab]      = useState("perfil");
@@ -237,7 +238,15 @@ export default function PanelPage({
             />
           )}
           {tab === "facturacion" && isOwner && (
-            <BillingTab billing={billing} onSave={onSaveBilling} />
+            <div className="space-y-6">
+              <BillingTab billing={billing} onSave={onSaveBilling} />
+              {einvoice?.settings ? (
+                <EinvoiceSettings companyId={companyId} getIdToken={getIdToken}
+                  settings={einvoice.settings} onSaved={einvoice.reload} />
+              ) : (
+                <p className="text-xs text-slate-500 pt-6 border-t border-slate-800">Cargando facturación electrónica…</p>
+              )}
+            </div>
           )}
           {tab === "dispositivos" && <DeviceSettingsPanel />}
           {tab === "soporte" && <SupportTab />}

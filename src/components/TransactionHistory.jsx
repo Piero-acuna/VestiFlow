@@ -7,7 +7,7 @@
 import { useState, useMemo } from "react";
 import {
   Search, ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
-  FileSpreadsheet, FileDown, Printer, RotateCcw, X, Loader2, AlertTriangle,
+  FileSpreadsheet, FileDown, Printer, RotateCcw, X, Loader2, AlertTriangle, FileCheck2,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -24,12 +24,23 @@ import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
 import { calcGrossProfit, calcGlobalMarginPercent } from "../utils/finance";
 import { logError } from "../utils/logger";
+import EmitDocumentModal from "./einvoice/EmitDocumentModal";
+import EinvoiceBadge from "./einvoice/EinvoiceBadge";
 
 // ─── HISTORY TABLE ────────────────────────────────────────────────────────────
-const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "" }) => {
+const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "", einvoice }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [search, setSearch] = useState("");
+  // ── Comprobantes electrónicos SUNAT: qué ventas ya tienen el suyo, y la ventana para emitirlo ──
+  const [emitSale, setEmitSale] = useState(null);
+  const [emitBusyId, setEmitBusyId] = useState(null);
+  const docByTx = useMemo(() => {
+    const m = new Map();
+    for (const d of einvoice?.docs || []) for (const id of d.sourceIds || []) m.set(id, d);
+    return m;
+  }, [einvoice?.docs]);
+  const canEmitSunat = Boolean(einvoice?.settings?.enabled) && canSell;
   const [sourceF, setSourceF] = useState("all"); // "all" | "inventario" | "almacen" | "proveedores"
   const [chartPeriod, setChartPeriod] = useState("monthly"); // "daily" | "weekly" | "monthly"
   // Fuente de datos que alimenta el GRÁFICO de rentabilidad (separado del
@@ -384,6 +395,24 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   // Arma los parámetros del comprobante de una transacción (compartido por
   // el reimpreso "por defecto" y el botón explícito de impresión térmica,
   // para no duplicar la lógica de reconstrucción de ítems).
+  // Abre la ventana de emisión SUNAT para TODA la venta (todas las líneas del carrito), no solo la fila tocada.
+  async function openEmit(t) {
+    const raw = t.raw || t;
+    setEmitBusyId(raw.id);
+    try {
+      const rec = await assignReceiptNumber(companyId, "transaction", [raw.id], userName);
+      const ids = rec.source_ids || [raw.id];
+      const lines = unifiedHistory.filter(x => x.type === "venta" && ids.includes((x.raw || x).id));
+      setEmitSale({
+        ids, total: lines.reduce((s, x) => s + (Number(x.amount) || 0), 0) || Number(t.amount) || 0,
+        label: lines.length > 1 ? `Venta de ${lines.length} prendas` : (t.product || "Venta"), clientName: raw.client || "",
+      });
+    } catch (err) {
+      logError("No se pudo preparar el comprobante electrónico:", err);
+    }
+    setEmitBusyId(null);
+  }
+
   async function buildReceiptParams(t) {
     const raw = t.raw || t;
     const isVenta = t.type === "venta";
@@ -778,6 +807,9 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                             {t.paymentMethod}
                           </span>
                         )}
+                        {t.type === "venta" && docByTx.get((t.raw || t).id) && (
+                          <span className="ml-1.5 inline-block align-middle"><EinvoiceBadge doc={docByTx.get((t.raw || t).id)} /></span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">{t.date}{t.time ? <span className="text-slate-600"> · {t.time}</span> : ""}</td>
                       <td className="py-2.5 px-3">
@@ -804,6 +836,13 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                       )}
                       <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}</td>
                       <td className="py-2.5 px-3 text-center">
+                        {canEmitSunat && t.type === "venta" && t.status !== "Cancelado" && !(t.returnedQty > 0) && docByTx.get((t.raw || t).id)?.status !== "issued" && (
+                          <button onClick={() => openEmit(t)} disabled={emitBusyId === (t.raw || t).id}
+                            title="Emitir boleta o factura electrónica (SUNAT)" aria-label="Emitir comprobante electrónico SUNAT"
+                            className="p-1.5 text-slate-500 hover:text-emerald-300 hover:bg-slate-700 rounded-lg transition-colors disabled:opacity-50">
+                            {emitBusyId === (t.raw || t).id ? <Loader2 size={13} className="animate-spin" /> : <FileCheck2 size={13} />}
+                          </button>
+                        )}
                         {canRefund && t.type === "venta" && (t.qty - t.returnedQty) > 0 && (
                           <button onClick={() => openReturn(t)} title="Devolver prendas de esta venta" aria-label="Devolver prendas de esta venta"
                             className="p-1.5 text-slate-500 hover:text-orange-300 hover:bg-slate-700 rounded-lg transition-colors">
@@ -838,6 +877,11 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
             </table>
           </div>
         </div>
+      )}
+
+      {emitSale && (
+        <EmitDocumentModal companyId={companyId} sale={emitSale} settings={einvoice?.settings} getIdToken={einvoice?.getIdToken}
+          currencySymbol={currencySymbol} onClose={() => setEmitSale(null)} />
       )}
     </div>
   );
