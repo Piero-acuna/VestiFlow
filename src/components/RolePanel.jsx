@@ -240,7 +240,19 @@ export default function PanelPage({
           {tab === "facturacion" && isOwner && (
             <div className="space-y-6">
               <BillingTab billing={billing} onSave={onSaveBilling} />
-              {einvoice?.settings ? (
+              {einvoice?.status === "unavailable" ? (
+                <div role="status" className="pt-6 border-t border-slate-800">
+                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-200 leading-relaxed">
+                    <p className="font-semibold text-amber-300 mb-1">La facturación electrónica SUNAT aún no está instalada en tu base de datos.</p>
+                    <p>Falta aplicar la migración <span className="font-mono">0042_einvoice_sunat.sql</span> en Supabase (SQL Editor) y recargar esta página. Mientras tanto el resto de la app funciona normal.</p>
+                  </div>
+                </div>
+              ) : einvoice?.status === "error" ? (
+                <div role="alert" className="pt-6 border-t border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-400">
+                  <span>No se pudo cargar la facturación electrónica. Revisa tu conexión.</span>
+                  <button type="button" onClick={einvoice.reload} className="px-3 py-1.5 bg-slate-800 border border-slate-700 hover:border-amber-500/50 rounded-lg text-slate-200 font-semibold">Reintentar</button>
+                </div>
+              ) : einvoice?.settings ? (
                 <EinvoiceSettings companyId={companyId} getIdToken={getIdToken}
                   settings={einvoice.settings} onSaved={einvoice.reload} />
               ) : (

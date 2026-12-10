@@ -11,7 +11,15 @@ import { assertNoError, subscribeToCollection } from "./firestore/shared";
 /** Configuración no secreta: { configured, enabled, api_url, has_token, token_last4, serie_boleta, serie_factura, send_to_customer } */
 export async function getEinvoiceSettings(companyId) {
   const { data, error } = await supabase.rpc("get_einvoice_public", { p_company: companyId });
-  assertNoError(error, "getEinvoiceSettings");
+  if (error) {
+    // La migración 0042 aún no se aplicó en esta base: la función no existe (PostgREST 404 / PGRST202).
+    const notInstalled = error.code === "PGRST202" || error.code === "42883" || error.status === 404
+      || /could not find the function|schema cache/i.test(error.message || "");
+    if (!notInstalled) assertNoError(error, "getEinvoiceSettings");
+    const e = new Error("La facturación electrónica no está instalada en la base de datos (falta la migración 0042).");
+    e.notInstalled = true;
+    throw e;
+  }
   return data;
 }
 

@@ -4,7 +4,7 @@ SUNAT no tiene una API pública para "emitir": se emite a través de un **PSE/OS
 Vestiflow se conecta a **Nubefact** (API JSON). Cada empresa usa **su propia cuenta** de Nubefact.
 
 ## Puesta en marcha (una sola vez)
-1. **Base de datos:** aplicar `supabase/migrations/0042_einvoice_sunat.sql` (y 0040, 0041 si faltan).
+1. **Base de datos:** pegar `supabase/PENDIENTES_0040_0042.sql` en Supabase → SQL Editor → Run (es repetible). Aplica 0040, 0041 y 0042.
 2. **Vercel → Environment Variables:** crear `EINVOICE_ENC_KEY` (32 bytes). Se genera con:
    `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
    Con esta clave se cifra el TOKEN de cada empresa. **Si la pierdes o la cambias, cada Dueño debe volver a guardar su token.**
