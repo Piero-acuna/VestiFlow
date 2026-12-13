@@ -20,7 +20,7 @@ export function einvoiceState(doc) {
   if (!doc) return null;
   if (doc.status === "error") return { tone: "red", label: "Error", Icon: AlertCircle, hint: doc.errorMessage || "No se pudo emitir. Reintenta." };
   if (doc.status === "pending") return { tone: "amber", label: "Pendiente", Icon: Clock, hint: "Emisión sin confirmar: reintenta para completarla." };
-  if (doc.sunatAccepted === true) return { tone: "emerald", label: "Aceptada por SUNAT", Icon: CheckCircle2, hint: doc.sunatDescription || "" };
+  if (doc.sunatAccepted === true) return { tone: "emerald", label: doc.environment === "beta" ? "Aceptada (prueba)" : "Aceptada por SUNAT", Icon: CheckCircle2, hint: doc.sunatDescription || "" };
   if (doc.sunatAccepted === false) return { tone: "red", label: "Rechazada por SUNAT", Icon: AlertCircle, hint: doc.sunatDescription || "SUNAT rechazó el comprobante." };
   return { tone: "amber", label: "Enviada a SUNAT", Icon: Clock, hint: "Esperando la respuesta de SUNAT." };
 }

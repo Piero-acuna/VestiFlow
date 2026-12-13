@@ -1,23 +1,23 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // api/_einvoice.js — piezas puras de la facturación electrónica SUNAT (sin red ni BD)
 //
-// SUNAT no ofrece una API pública para "emitir": se emite a través de un PSE/OSE
-// autorizado. Hoy: Nubefact (API JSON, RUTA + TOKEN por cuenta). Todo lo que el
-// servidor hace con el comprobante vive aquí para poder probarlo sin llamar a nadie:
-//   · cifrado del token (AES-256-GCM) · lista blanca de URLs (anti-SSRF)
-//   · validación de RUC/DNI y reglas SUNAT (boleta > S/ 700 pide identificar)
-//   · cálculo de IGV línea por línea · armado del JSON de Nubefact
-//   · cliente HTTP con timeout y lectura del resultado
+// Vestiflow emite DIRECTO a SUNAT (SEE – Del Contribuyente): arma el XML UBL 2.1, lo firma con el
+// certificado digital de la empresa y lo envía al servicio SOAP de SUNAT (ver api/_sunat/*).
+// Aquí viven: el cifrado de credenciales, las reglas de cliente, el cálculo de IGV, el QR y la hora de Lima.
 // ─────────────────────────────────────────────────────────────────────────────
 import crypto from "node:crypto";
+import { BOLETA_ID_THRESHOLD, isValidRuc, isValidDni, normalizeCustomer, clean } from "../src/utils/einvoiceRules.js";
+import { ANON_CUSTOMER_DOC, DOC_CODES } from "./_sunat/ubl.js";
+export { BOLETA_ID_THRESHOLD, isValidRuc, isValidDni, normalizeCustomer, clean };
+export { amountInWords } from "./_sunat/words.js";
 
 export const IGV_RATE = 18;                 // %
-export const DOC_TYPES = { factura: 1, boleta: 2 };   // tipo_de_comprobante de Nubefact
+export const DOC_TYPES = { factura: 1, boleta: 2 };
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const round10 = (n) => Math.round((Number(n) + Number.EPSILON) * 1e10) / 1e10;
 
-// ── Cifrado del TOKEN en reposo ───────────────────────────────────────────────
+// ── Cifrado de credenciales en reposo (clave SOL, certificado .pfx y su clave) ───────────────
 // EINVOICE_ENC_KEY: 32 bytes en hex (64 caracteres) o base64. Genérala con:
 //   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 function encKey() {
@@ -38,30 +38,13 @@ export function encryptSecret(plain) {
 }
 export function decryptSecret(stored) {
   const [v, iv, tag, enc] = String(stored || "").split(":");
-  if (v !== "v1" || !iv || !tag || !enc) throw new Error("Credencial ilegible: vuelve a guardar el token.");
+  if (v !== "v1" || !iv || !tag || !enc) throw new Error("Credencial ilegible: vuelve a guardarla en Panel → Facturación.");
   const d = crypto.createDecipheriv("aes-256-gcm", encKey(), Buffer.from(iv, "base64"));
   d.setAuthTag(Buffer.from(tag, "base64"));
   return Buffer.concat([d.update(Buffer.from(enc, "base64")), d.final()]).toString("utf8");
 }
 
-// ── URL del proveedor: SOLO hosts de Nubefact (el servidor hará la llamada) ───
-export function validateApiUrl(input) {
-  let u;
-  try { u = new URL(String(input || "").trim()); } catch { return { ok: false, error: "La RUTA no es una URL válida." }; }
-  const host = u.hostname.toLowerCase();
-  const allowed = host === "nubefact.com" || host.endsWith(".nubefact.com") || host.endsWith(".pse.pe");
-  if (u.protocol !== "https:") return { ok: false, error: "La RUTA debe empezar con https://" };
-  if (!allowed) return { ok: false, error: "La RUTA debe ser de Nubefact (…nubefact.com). Cópiala tal cual desde tu cuenta, opción API." };
-  if (u.username || u.password || (u.port && u.port !== "443")) return { ok: false, error: "La RUTA no es válida." };
-  if (!u.pathname.startsWith("/api/v1/") || u.pathname.length < 12) return { ok: false, error: "La RUTA debe tener la forma https://api.nubefact.com/api/v1/…" };
-  return { ok: true, url: `${u.origin}${u.pathname.replace(/\/+$/, "")}` };
-}
-
-// ── Documentos de identidad y reglas por tipo de comprobante (compartidas con la pantalla) ──
-import { BOLETA_ID_THRESHOLD, isValidRuc, isValidDni, normalizeCustomer, clean } from "../src/utils/einvoiceRules.js";
-export { BOLETA_ID_THRESHOLD, isValidRuc, isValidDni, normalizeCustomer };
-
-// ── Montos: los precios de la tienda YA incluyen IGV (18%) ───────────────────
+// ── Montos: los precios de la tienda YA incluyen IGV (18%) ───────────────────────────────────
 /**
  * @param {Array<{ description:string, sku?:string, qty:number, total:number }>} lines  total = importe de la línea CON IGV
  * @returns {{ items, totalGravada, totalIgv, total }} sumas de líneas ya redondeadas (cuadran exacto con el total)
@@ -72,123 +55,41 @@ export function computeDocument(lines, igvRate = IGV_RATE) {
   const items = lines.map((l) => {
     const qty = Number(l.qty);
     const lineTotal = round2(l.total);
-    const subtotal = round2(lineTotal / f);
-    const igv = round2(lineTotal - subtotal);
-    totalGravada += subtotal; totalIgv += igv; total += lineTotal;
+    const lineValue = round2(lineTotal / f);
+    const igv = round2(lineTotal - lineValue);
+    totalGravada += lineValue; totalIgv += igv; total += lineTotal;
     return {
-      unidad_de_medida: "NIU",
-      codigo: clean(l.sku, 30),
-      descripcion: clean(l.description, 250) || "Prenda",
-      cantidad: qty,
-      valor_unitario: round10(subtotal / qty),
-      precio_unitario: round10(lineTotal / qty),
-      descuento: "",
-      subtotal,
-      tipo_de_igv: 1,                 // gravado – operación onerosa
-      igv,
-      total: lineTotal,
-      anticipo_regularizacion: false,
-      anticipo_comprobante_serie: "",
-      anticipo_comprobante_numero: "",
+      sku: clean(l.sku, 30), description: clean(l.description, 250) || "Prenda", qty,
+      unitValue: round10(lineValue / qty),     // valor unitario (sin IGV)
+      unitPrice: round10(lineTotal / qty),     // precio unitario (con IGV)
+      lineValue, igv, total: lineTotal,
     };
   });
   return { items, totalGravada: round2(totalGravada), totalIgv: round2(totalIgv), total: round2(total) };
 }
 
-const ddmmyyyy = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split("-"); return `${d}-${m}-${y}`; };
-
-export function buildNubefactPayload({ docType, serie, numero, customer, computed, issueDate, sendToCustomer, note = "" }) {
-  return {
-    operacion: "generar_comprobante",
-    tipo_de_comprobante: DOC_TYPES[docType],
-    serie,
-    numero,
-    sunat_transaction: 1,             // venta interna
-    cliente_tipo_de_documento: customer.docType,
-    cliente_numero_de_documento: customer.docNumber,
-    cliente_denominacion: customer.name,
-    cliente_direccion: customer.address || "",
-    cliente_email: customer.email || "",
-    cliente_email_1: "",
-    cliente_email_2: "",
-    fecha_de_emision: ddmmyyyy(issueDate),
-    fecha_de_vencimiento: "",
-    moneda: 1,                        // soles
-    tipo_de_cambio: "",
-    porcentaje_de_igv: IGV_RATE,
-    descuento_global: "",
-    total_descuento: "",
-    total_anticipo: "",
-    total_gravada: computed.totalGravada,
-    total_inafecta: "",
-    total_exonerada: "",
-    total_igv: computed.totalIgv,
-    total_gratuita: "",
-    total_otros_cargos: "",
-    total: computed.total,
-    percepcion_tipo: "",
-    percepcion_base_imponible: "",
-    total_percepcion: "",
-    total_incluido_percepcion: "",
-    detraccion: false,
-    observaciones: clean(note, 250),
-    documento_que_se_modifica_tipo: "",
-    documento_que_se_modifica_serie: "",
-    documento_que_se_modifica_numero: "",
-    tipo_de_nota_de_credito: "",
-    tipo_de_nota_de_debito: "",
-    enviar_automaticamente_a_la_sunat: true,
-    enviar_automaticamente_al_cliente: Boolean(sendToCustomer && customer.email),
-    condiciones_de_pago: "",
-    medio_de_pago: "",
-    placa_vehiculo: "",
-    orden_compra_servicio: "",
-    items: computed.items,
-  };
+/** Texto del QR de la representación impresa (formato SUNAT): RUC|TIPO|SERIE|NÚMERO|IGV|TOTAL|FECHA|TIPO DOC CLIENTE|N.º DOC CLIENTE| */
+export function buildQrText({ ruc, docType, serie, numero, igv, total, issueDate, customer }) {
+  const c = customer.docType === "-" ? ANON_CUSTOMER_DOC : { type: customer.docType, number: customer.docNumber };
+  return [ruc, DOC_CODES[docType], serie, numero, round2(igv).toFixed(2), round2(total).toFixed(2), issueDate, c.type, c.number].join("|") + "|";
 }
 
-// ── Cliente HTTP ──────────────────────────────────────────────────────────────
-/** Llama a Nubefact. Devuelve { data, status }. Lanza con `.code = "timeout" | "network"` si no hubo respuesta. */
-export async function callNubefact({ url, token, payload, fetchFn = fetch, timeoutMs = 25_000 }) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Token token="${token}"` },
-      body: JSON.stringify(payload),
-      signal: ctl.signal,
-    });
-    let data = null;
-    try { data = await res.json(); } catch { data = null; }
-    return { data, status: res.status };
-  } catch (err) {
-    const e = new Error(err?.name === "AbortError" ? "Nubefact no respondió a tiempo." : "No se pudo conectar con Nubefact.");
-    e.code = err?.name === "AbortError" ? "timeout" : "network";
-    throw e;
-  } finally {
-    clearTimeout(timer);
-  }
+/** Fecha y hora en Lima: { date: "YYYY-MM-DD", time: "HH:MM:SS" } */
+export function limaDateTime(ms = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}:${p.second}` };
 }
 
-/** ¿La respuesta es un comprobante generado? (si trae `errors` no lo es) */
-export function readNubefactResult({ data, status }) {
-  if (!data || typeof data !== "object") return { ok: false, code: String(status || ""), message: "Respuesta inválida de Nubefact." };
-  if (data.errors) return { ok: false, code: data.codigo != null ? String(data.codigo) : "", message: String(data.errors) };
-  if (!data.serie || data.numero == null) return { ok: false, code: String(status || ""), message: "Nubefact no devolvió el comprobante." };
-  return {
-    ok: true,
-    doc: {
-      serie: String(data.serie), numero: Number(data.numero),
-      public_url: data.enlace || null, pdf_url: data.enlace_del_pdf || null,
-      xml_url: data.enlace_del_xml || null, cdr_url: data.enlace_del_cdr || null,
-      sunat_accepted: data.aceptada_por_sunat === true ? true : data.aceptada_por_sunat === false ? false : null,
-      sunat_code: data.sunat_responsecode != null ? String(data.sunat_responsecode) : null,
-      sunat_description: data.sunat_description || data.sunat_note || null,
-      doc_hash: data.codigo_hash || null, qr_text: data.cadena_para_codigo_qr || null,
-    },
-  };
+/** ¿Falta algo para poder emitir? → lista legible (vacía = listo). */
+export function missingForEmission(cfg) {
+  const m = [];
+  if (!cfg.ruc) m.push("RUC");
+  if (!cfg.razon_social) m.push("razón social");
+  if (!cfg.direccion) m.push("dirección fiscal");
+  if (!cfg.ubigeo) m.push("ubigeo");
+  if (!cfg.cert_pfx_enc || !cfg.cert_pass_enc) m.push("certificado digital");
+  if (cfg.environment === "produccion" && (!cfg.sol_user || !cfg.sol_pass_enc)) m.push("usuario y clave SOL");
+  return m;
 }
-
-/** Mensajes que significan "ese número ya fue generado antes" → hay que CONSULTAR, no generar otra vez. */
-export const isAlreadyExists = (r) => r.code === "23" || /ya (existe|fue (generado|enviado))|ya se (encuentra|generó)/i.test(r.message || "");

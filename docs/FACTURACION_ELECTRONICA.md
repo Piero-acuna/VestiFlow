@@ -1,37 +1,52 @@
-# Facturación electrónica SUNAT (boleta y factura)
+# Facturación electrónica SUNAT (boleta y factura) — emisión directa
 
-SUNAT no tiene una API pública para "emitir": se emite a través de un **PSE/OSE autorizado**.
-Vestiflow se conecta a **Nubefact** (API JSON). Cada empresa usa **su propia cuenta** de Nubefact.
+Vestiflow emite **directo a SUNAT** (sistema SEE – *Del Contribuyente*), sin proveedor intermedio:
+
+```
+venta guardada → XML UBL 2.1 → firma digital (tu certificado) → ZIP → SOAP sendBill → CDR de SUNAT
+```
+Todo ocurre en el servidor (`api/einvoice-emit.js` + `api/_sunat/*`). El navegador solo manda *qué ventas* y los
+datos del cliente; los montos salen de la base. El PDF (representación impresa con QR y hash) se arma en el navegador.
 
 ## Puesta en marcha (una sola vez)
-1. **Base de datos:** pegar `supabase/PENDIENTES_0040_0042.sql` en Supabase → SQL Editor → Run (es repetible). Aplica 0040, 0041 y 0042.
-2. **Vercel → Environment Variables:** crear `EINVOICE_ENC_KEY` (32 bytes). Se genera con:
-   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-   Con esta clave se cifra el TOKEN de cada empresa. **Si la pierdes o la cambias, cada Dueño debe volver a guardar su token.**
-   Variables que ya existían y se usan igual: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
-3. **Cada empresa (Dueño):** Panel → Facturación → *Facturación electrónica SUNAT*:
-   pegar **RUTA** y **TOKEN** (Nubefact → API/Integración), confirmar las series y activar.
-   Con una cuenta **demo** de Nubefact las series son `BBB1` (boleta) y `FFF1` (factura).
-   Si ya emitías con esa serie en otro sistema, indicar el **número que sigue** (solo antes de emitir desde Vestiflow).
+1. **Base de datos:** pegar `supabase/PENDIENTES_0040_0043.sql` en Supabase → SQL Editor → Run (se puede repetir).
+2. **Vercel → Environment Variables:** crear `EINVOICE_ENC_KEY` (32 bytes), con:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+   Cifra la clave SOL, el certificado y su clave. **Si la cambias, hay que volver a guardarlos.** Luego hacer *redeploy*.
+   (Opcional) `SUNAT_SIGN_ALGO=sha1` fuerza firma SHA-1; por defecto es SHA-256.
+3. **Panel → Facturación → Facturación electrónica SUNAT (Dueño):** elegir **Pruebas (beta)**, completar RUC, razón social,
+   dirección fiscal y ubigeo, pulsar **Usar certificado de prueba**, activar y guardar.
+4. Emitir una boleta de prueba (cobrando con *Boleta SUNAT* o desde Historial) y revisar el PDF, el XML y el CDR.
+5. Para producción: certificado digital real (.pfx/.p12), **usuario SOL secundario** con perfil de envío de comprobantes,
+   y que la empresa esté **autorizada como emisor electrónico** en SUNAT. Cambiar a **Producción**, subir el certificado,
+   cargar usuario/clave SOL y, si ya emitías en esas series con otro sistema, indicar el número que sigue.
 
-## Cómo se usa
-- **Al cobrar** (Registrar Venta): elegir *Boleta SUNAT* o *Factura SUNAT*, completar el cliente y confirmar.
-  La venta se guarda primero; si la emisión falla no se pierde nada y se reintenta desde Historial.
-- **Después** (Movimientos → Historial): botón "Emitir comprobante electrónico" en la venta. La insignia
-  muestra serie-número y estado (aceptada / enviada a SUNAT / pendiente / error) con enlace al PDF.
+## Ambientes
+- **Pruebas (beta):** servicio de pruebas de SUNAT (`e-beta`), credenciales públicas `MODDATOS`/`moddatos`, sin validez
+  tributaria. Los comprobantes salen marcados **PRUEBA**. Tiene su **propia numeración**: probar no gasta números reales.
+- **Producción:** servicio real de SUNAT. Usa tu clave SOL y tu certificado.
 
 ## Reglas que aplica el sistema
 - Precios con IGV incluido (18%); el IGV se calcula por línea y la suma cuadra con el total.
-- **Factura:** exige RUC válido (con dígito verificador), razón social y dirección.
-- **Boleta:** a "clientes varios" hasta S/ 700; por encima SUNAT exige DNI, carnet de extranjería o pasaporte.
-- Una venta = un comprobante. Repetir la emisión devuelve el ya emitido. Numeración correlativa sin saltos.
+- **Factura:** RUC válido (con dígito verificador), razón social y dirección. **Boleta:** a "clientes varios" hasta S/ 700;
+  por encima SUNAT exige DNI, carnet de extranjería o pasaporte.
+- Una venta = un comprobante (por ambiente). Repetir devuelve el ya emitido. Numeración correlativa sin saltos.
+- Si se corta la conexión después de enviar, el reintento **conserva número, fecha y datos** y, si SUNAT dice que ya lo
+  tiene (error 1033), **recupera su CDR** (producción) en vez de duplicar.
 - Solo Dueño o empleados con permiso *registrar ventas*, y con suscripción activa.
+- Se guarda por comprobante: XML firmado, CDR de SUNAT y los datos del PDF (descargables desde la ventana de emisión).
+  **SUNAT exige conservar el XML**: no los borres.
 
 ## Seguridad
-- El token se cifra (AES-256-GCM) en el servidor, la tabla de credenciales no es legible desde el navegador,
-  y la RUTA solo acepta hosts de Nubefact (el servidor hace la llamada).
-- El navegador no envía montos: el servidor los lee de las ventas guardadas.
+- Certificado, su clave y la clave SOL se cifran (AES-256-GCM) en el servidor; la tabla de credenciales no se puede leer ni
+  escribir desde el navegador, y nunca se devuelven. En el navegador solo se ve quién emitió el certificado y hasta cuándo vale.
+- El certificado de prueba no se acepta en producción.
 
 ## Alcance actual (no incluido todavía)
-Notas de crédito/débito y anulación de comprobantes, guías de remisión, operaciones exoneradas/inafectas,
-moneda distinta de soles. Una venta con devoluciones no se puede facturar desde la pantalla (requiere nota de crédito).
+Notas de crédito/débito y comunicación de baja (anulación), resumen diario, guías de remisión, operaciones exoneradas/
+inafectas, moneda distinta de soles y envío del comprobante por correo. Una venta con devoluciones no se puede facturar
+desde la pantalla (requiere nota de crédito).
+
+## Importante
+Esta integración se probó con simulaciones del servicio de SUNAT y verificando la firma localmente. **La prueba definitiva es
+tu primera emisión en el ambiente beta**; si SUNAT observa algún dato, el mensaje aparece tal cual en la pantalla.

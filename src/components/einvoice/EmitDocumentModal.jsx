@@ -3,11 +3,12 @@
 // capturan los datos del cliente. Si algo falla, la venta sigue intacta y se puede reintentar.
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, FileCheck2, CheckCircle2, AlertCircle, ExternalLink } from "lucide-react";
+import { X, Loader2, FileCheck2, CheckCircle2, AlertCircle, Printer, FileCode2 } from "lucide-react";
 import CustomerFields from "./CustomerFields";
 import { EMPTY_CUSTOMER, toApiCustomer, customerError } from "./helpers";
 import { emitElectronicDocument } from "../../services/einvoice";
 import { formatMoney } from "../../utils/currency";
+import PdfButton from "./PdfButton";
 
 export default function EmitDocumentModal({ companyId, sale, settings, getIdToken, currencySymbol = "S/", onClose, onDone }) {
   const [docType, setDocType] = useState("boleta");
@@ -48,15 +49,19 @@ export default function EmitDocumentModal({ companyId, sale, settings, getIdToke
             <CheckCircle2 size={40} className="text-emerald-400 mx-auto" />
             <div>
               <p className="text-white font-bold">{issued.doc_type === "factura" ? "Factura" : "Boleta"} {issued.serie}-{issued.numero} {result.already ? "ya emitida" : "emitida"}</p>
-              <p className="text-sm text-slate-400 mt-1">{issued.sunat_accepted === true ? "Aceptada por SUNAT." : issued.sunat_accepted === false ? `SUNAT la rechazó: ${issued.sunat_description || "revisa el detalle en tu cuenta"}.` : "Enviada a SUNAT; la respuesta puede tardar unos minutos."}</p>
+              <p className="text-sm text-slate-400 mt-1">{issued.sunat_accepted === true ? (issued.environment === "beta" ? "Aceptada por SUNAT (pruebas)." : "Aceptada por SUNAT.") : issued.sunat_accepted === false ? `SUNAT la rechazó: ${issued.sunat_description || "revisa el detalle en tu cuenta"}.` : "Enviada a SUNAT; la respuesta puede tardar unos minutos."}</p>
               <p className="text-sm text-slate-300 mt-1 font-mono">{formatMoney(issued.total, currencySymbol)}</p>
             </div>
+            {issued.environment === "beta" && (
+              <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">Comprobante de PRUEBA (ambiente beta de SUNAT): no tiene validez tributaria.</p>
+            )}
             <div className="flex gap-2">
-              {(issued.pdf_url || issued.public_url) && (
-                <a href={issued.pdf_url || issued.public_url} target="_blank" rel="noopener noreferrer"
-                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold rounded-lg text-sm"><ExternalLink size={14} /> Ver / imprimir PDF</a>
-              )}
+              <PdfButton docId={issued.id} className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold rounded-lg text-sm"><Printer size={14} /> Ver / imprimir PDF</PdfButton>
               <button type="button" onClick={onClose} className="px-4 py-2.5 bg-slate-800 border border-slate-700 text-slate-300 rounded-lg text-sm font-semibold">Cerrar</button>
+            </div>
+            <div className="flex justify-center gap-4 text-[11px]">
+              <PdfButton docId={issued.id} kind="xml" title="Descargar el XML firmado" className="flex items-center gap-1 text-slate-400 hover:text-amber-400"><FileCode2 size={12} /> XML firmado</PdfButton>
+              <PdfButton docId={issued.id} kind="cdr" title="Descargar la constancia de recepción de SUNAT" className="flex items-center gap-1 text-slate-400 hover:text-amber-400"><FileCode2 size={12} /> CDR de SUNAT</PdfButton>
             </div>
           </div>
         ) : (

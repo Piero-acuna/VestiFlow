@@ -197,27 +197,27 @@ export default function PanelPage({
   ].filter(t => t.show);
 
   return (
-    <div className="max-w-[960px] mx-auto">
-      <h1 className="flex items-center gap-2.5 text-2xl font-extrabold text-white mb-5 mt-2">
-        <LayoutPanelLeft size={22} className="text-amber-400" /> Panel
+    <div className="max-w-[740px] mx-auto">
+      <h1 className="flex items-center gap-2 text-xl font-extrabold text-white mb-4 mt-1">
+        <LayoutPanelLeft size={18} className="text-amber-400" /> Panel
       </h1>
 
-      <div className="bg-slate-900 border border-slate-700/80 rounded-2xl overflow-hidden">
+      <div className="bg-slate-900 border border-slate-700/80 rounded-xl overflow-hidden shadow-lg shadow-black/20">
         <div role="tablist" className="flex border-b border-slate-800 overflow-x-auto">
           {tabs.map(t => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
               <button key={t.id} role="tab" aria-selected={active} onClick={() => setTab(t.id)}
-                className={`flex items-center gap-2 px-5 py-4 text-sm font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
+                className={`flex items-center gap-1.5 px-3.5 py-3 text-[13px] font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
                   active ? "text-amber-400 border-amber-400" : "text-slate-500 border-transparent hover:text-slate-300"}`}>
-                <Icon size={15} /> {t.label}
+                <Icon size={14} /> {t.label}
               </button>
             );
           })}
         </div>
 
-        <div className="p-5 sm:p-7">
+        <div className="p-4 sm:p-5">
           {tab === "perfil" && (
             <PerfilTab
               userProfile={userProfile} companyName={companyName} onUpdatePhone={onUpdatePhone}
@@ -270,8 +270,8 @@ export default function PanelPage({
 
 // ── Fila "ETIQUETA ......... valor" ──────────────────────────────────────────
 const InfoRow = ({ label, children }) => (
-  <div className="flex items-center justify-between gap-4 text-sm min-h-[1.75rem]">
-    <span className="text-slate-500 uppercase tracking-wider text-xs">{label}</span>
+  <div className="flex items-center justify-between gap-4 text-[13px] min-h-[1.5rem]">
+    <span className="text-slate-500 uppercase tracking-wider text-[11px]">{label}</span>
     <span className="text-slate-100 font-medium text-right min-w-0">{children}</span>
   </div>
 );
@@ -283,18 +283,18 @@ function PerfilTab({ userProfile, companyName, onUpdatePhone, subscription, isBl
   const perms = getEffectivePermissions(userProfile);
   const activeKeys = Object.entries(perms).filter(([, v]) => v).map(([k]) => k);
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-4 pb-5 border-b border-slate-800">
-        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-lg font-bold text-slate-900 flex-shrink-0">
+    <div className="space-y-3.5">
+      <div className="flex items-center gap-3 pb-4 border-b border-slate-800">
+        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-base font-bold text-slate-900 flex-shrink-0">
           {(userProfile.name || userProfile.email || "?")[0]?.toUpperCase()}
         </div>
         <div className="min-w-0">
-          <p className="text-base font-semibold text-white truncate">{userProfile.name || "Sin nombre"}</p>
-          <p className="text-sm text-slate-500 truncate">{userProfile.email}</p>
+          <p className="text-[15px] font-semibold text-white truncate">{userProfile.name || "Sin nombre"}</p>
+          <p className="text-xs text-slate-500 truncate">{userProfile.email}</p>
         </div>
       </div>
 
-      <div className="space-y-3.5">
+      <div className="space-y-2.5">
         <InfoRow label="Rol">{isOwner ? "Dueño" : "Empleado"}</InfoRow>
         <InfoRow label="Empresa">{companyName}</InfoRow>
         <PhoneRow phone={userProfile.phone} onSave={onUpdatePhone} />
@@ -414,25 +414,25 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   };
 
   return (
-    <div className="pt-5 border-t border-slate-800">
-      <p className="text-[11px] text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+    <div className="pt-4 border-t border-slate-800">
+      <p className="text-[11px] text-slate-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
         <CreditCard size={12} /> Suscripción
       </p>
 
-      <div className={`flex flex-wrap items-center gap-2 px-4 py-3 rounded-lg border text-sm font-medium mb-3 ${TONE_CLASSES[tone]}`}>
+      <div className={`flex flex-wrap items-center gap-2 px-3 py-2.5 rounded-lg border text-[13px] font-medium mb-2.5 ${TONE_CLASSES[tone]}`}>
         {tone === "emerald" && <CheckCircle2 size={15} className="flex-shrink-0" />}
         {tone === "red" && <AlertCircle size={15} className="flex-shrink-0" />}
         <span className="min-w-0 break-words">{statusLabel}</span>
       </div>
 
-      <p className="text-xs text-slate-400 mb-3">
+      <p className="text-xs text-slate-400 mb-2.5">
         Plan <strong className="text-white font-semibold">Pro</strong> · S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes
       </p>
 
       {!showPay ? (
         <button
           onClick={() => setShowPay(true)}
-          className={`w-full text-sm font-semibold px-4 py-3 rounded-lg transition-colors ${
+          className={`w-full text-[13px] font-semibold px-4 py-2.5 rounded-lg transition-colors ${
             isPaidActive
               ? "bg-transparent border border-slate-700 text-slate-300 hover:border-amber-500/50 hover:text-amber-400"
               : "bg-amber-500 hover:bg-amber-400 text-slate-900"
@@ -475,24 +475,24 @@ function SupportTab() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
-        <p className="flex items-center gap-2 text-base font-bold text-white">
+        <p className="flex items-center gap-2 text-[15px] font-bold text-white">
           <LifeBuoy size={16} className="text-amber-400" /> ¿Necesitas ayuda?
         </p>
-        <p className="text-sm text-slate-500 mt-1">Escríbenos por el canal que prefieras.</p>
+        <p className="text-[13px] text-slate-500 mt-0.5">Escríbenos por el canal que prefieras.</p>
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {SUPPORT_CHANNELS.map(ch => {
           const st = SUPPORT_STYLE[ch.id] || SUPPORT_STYLE.email;
           const Icon = st.Icon;
           return (
-            <div key={ch.id} className="flex items-center gap-4 px-4 py-3.5 bg-slate-800/60 border border-slate-700/60 rounded-xl">
-              <span className={`w-11 h-11 rounded-lg border flex items-center justify-center flex-shrink-0 ${st.box}`}><Icon size={19} /></span>
+            <div key={ch.id} className="flex items-center gap-3 px-3.5 py-3 bg-slate-800/60 border border-slate-700/60 rounded-lg">
+              <span className={`w-9 h-9 rounded-lg border flex items-center justify-center flex-shrink-0 ${st.box}`}><Icon size={16} /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] text-slate-500 uppercase tracking-wider">{ch.label}</p>
-                <p className="text-base text-slate-100 truncate">{ch.value}</p>
+                <p className="text-sm text-slate-100 truncate">{ch.value}</p>
               </div>
               <button type="button" onClick={() => copy(ch)} aria-label={`Copiar ${ch.label}`} title={copied === ch.id ? "¡Copiado!" : "Copiar"}
                 className="p-2 rounded-lg text-slate-500 hover:text-amber-400 hover:bg-slate-700/60 transition-colors">

@@ -15,6 +15,7 @@ import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { emitElectronicDocument } from "../services/einvoice";
 import CustomerFields from "../components/einvoice/CustomerFields";
+import PdfButton from "../components/einvoice/PdfButton";
 import { EMPTY_CUSTOMER, toApiCustomer, customerError } from "../components/einvoice/helpers";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { useCollection } from "../hooks/useCollection";
@@ -572,10 +573,10 @@ const MovementsModule = ({
                 <div className="space-y-2">
                   <div className="py-3 px-4 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-center text-emerald-400 font-semibold flex items-center justify-center gap-2"><CheckCircle size={16} />¡Venta guardada!</div>
                   {sunatDoc && (
-                    <a href={sunatDoc.pdf_url || sunatDoc.public_url || "#"} target="_blank" rel="noopener noreferrer"
-                      className="block py-2.5 px-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 text-center font-semibold hover:bg-emerald-500/20">
-                      {sunatDoc.doc_type === "factura" ? "Factura" : "Boleta"} {sunatDoc.serie}-{sunatDoc.numero} emitida · Ver / imprimir PDF
-                    </a>
+                    <PdfButton docId={sunatDoc.id}
+                      className="w-full py-2.5 px-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 text-center font-semibold hover:bg-emerald-500/20">
+                      {sunatDoc.doc_type === "factura" ? "Factura" : "Boleta"} {sunatDoc.serie}-{sunatDoc.numero} emitida{sunatDoc.environment === "beta" ? " (PRUEBA)" : ""} · Ver / imprimir PDF
+                    </PdfButton>
                   )}
                   {invoiceMsg && (
                     <div className="py-2 px-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-300 flex items-start gap-2">

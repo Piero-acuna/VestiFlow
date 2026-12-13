@@ -5,7 +5,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 export const BOLETA_ID_THRESHOLD = 700;     // SUNAT: la boleta que SUPERA S/ 700 debe identificar al cliente
 
-export const clean = (s, max) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+// Sin caracteres de control (un \u0000 o similar dejaría el XML inválido) y con espacios normalizados.
+// eslint-disable-next-line no-control-regex -- justamente se buscan los caracteres de control para quitarlos
+export const clean = (s, max) => String(s ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 
 export function isValidRuc(ruc) {
   const s = String(ruc || "");
