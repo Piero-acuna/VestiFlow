@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {warehouseSummary} from "../../src/utils/finance";
+import {filterHistory,negativeFlow} from "../../src/utils/historyFilter";
+import {PLAN_AMOUNT_CENTS,PLAN_AMOUNT_SOLES,PLAN_DAYS} from "../../src/config/pricing";
+
+test("Un solo precio mensual en soles y céntimos",()=>{
+  assert.deepEqual([PLAN_AMOUNT_SOLES,PLAN_AMOUNT_CENTS,PLAN_DAYS],[80,8000,30]);
+});
+test("Almacén distingue costo y referencia, y cuenta cada ubicación una vez",()=>{
+  const summary=warehouseSummary([{id:"a",cost:12,unitPrice:20},{id:"b"},{id:"c"}],
+    {a:[{qty:"2",locationId:"1"},{qty:"3",locationId:"1"}],b:[{qty:1,locationId:"1"}]},[{id:"1"},{id:"2"}]);
+  assert.deepEqual(summary,{value:60,reference:100,missing:1,unpriced:1,outCount:1,occupied:1,total:3,locations:2});
+});
+const now=new Date(2026,11,18,23,50);
+const rows=["11/12/2026","12/12/2026","17/12/2026","2026-12-18"].map((date,i)=>({
+ date,product:"Polo de algodón",type:"venta",source:"Inventario",paymentMethod:i===3?"Yape":"Efectivo",
+ raw:{createdBy:"Ana"}
+}));
+test("Fechas locales y ambos extremos del rango",()=>{
+  assert.equal(filterHistory(rows,{period:"Hoy"},now).length,1);
+  assert.equal(filterHistory(rows,{period:"Ayer"},now)[0].date,"17/12/2026");
+  assert.equal(filterHistory(rows,{period:"Últimos 7 días"},now).length,3);
+  assert.equal(filterHistory(rows,{period:"Personalizado",from:"2026-12-12",to:"2026-12-17"}).length,2);
+  assert.equal(filterHistory(rows,{period:"Personalizado",from:"2026-12-17",to:"2026-12-12"}).length,0);
+});
+test("Combina criterios de pago, personal, producto, operación y fuente",()=>{
+  assert.deepEqual(filterHistory(rows,{search:"algodon",actor:"Ana",source:"Inventario",kind:"venta",method:"Yape"}),[rows[3]]);
+  assert.equal(filterHistory(rows,{actor:"Luis"}).length,0);
+  assert.equal(filterHistory(rows,{kind:"cancel"}).length,0);
+  assert.equal(negativeFlow({type:"devolucion_cliente"}),true);
+});

@@ -5,10 +5,12 @@
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { aggregateByPeriod, parseDate } from "../utils/historyPeriods";
+import HistoryFilters from "./HistoryFilters";
+import { filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
 import { useState, useMemo } from "react";
 import {
-  Search, ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
-  FileSpreadsheet, FileDown, Printer, RotateCcw, X, Loader2, AlertTriangle, FileCheck2,
+  ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
+  FileDown, Printer, RotateCcw, X, Loader2, AlertTriangle, FileCheck2,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -39,7 +41,7 @@ import EinvoiceBadge from "./einvoice/EinvoiceBadge";
             <div className="w-2 h-2 rounded-full" style={{ background: entry.color }} />
             <span className="text-slate-400">{entry.name}:</span>
             <span className="font-bold font-mono" style={{ color: entry.color }}>
-              {entry.name === "Margen %" ? `${entry.value.toFixed(1)}%` : `${formatMoney(entry.value, currencySymbol)}`}
+              {entry.name === "Saldo %" ? `${entry.value.toFixed(1)}%` : `${formatMoney(entry.value, currencySymbol)}`}
             </span>
           </div>
         ))}
@@ -51,7 +53,9 @@ import EinvoiceBadge from "./einvoice/EinvoiceBadge";
 const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "", einvoice }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
-  const [search, setSearch] = useState("");
+  const [showCharts, setShowCharts] = useState(false);
+  const [filters, setFilters] = useState(blankFilters);
+  const [exportError, setExportError] = useState("");
   // ── Comprobantes electrónicos SUNAT: qué ventas ya tienen el suyo, y la ventana para emitirlo ──
   const [emitSale, setEmitSale] = useState(null);
   const [emitBusyId, setEmitBusyId] = useState(null);
@@ -61,12 +65,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     return m;
   }, [einvoice?.docs]);
   const canEmitSunat = Boolean(einvoice?.settings?.enabled) && canSell;
-  const [sourceF, setSourceF] = useState("all"); // "all" | "inventario" | "almacen" | "proveedores"
-  const [chartPeriod, setChartPeriod] = useState("monthly"); // "daily" | "weekly" | "monthly"
-  // Fuente de datos que alimenta el GRÁFICO de rentabilidad (separado del
-  // filtro de la tabla de abajo): Inventario (ventas/compras de tienda),
-  // Almacén/Proveedores (compras y ventas a proveedores), o los dos juntos.
-  const [chartSource, setChartSource] = useState("all"); // "all" | "inventario" | "proveedores"
+  const [chartPeriod, setChartPeriod] = useState("monthly");
 
   // ── Historial unificado: Inventario + Almacén + Proveedores ──────────────
   // Se arma a partir de 3 colecciones distintas, evitando mostrar el mismo
@@ -142,7 +141,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         type: t.type,
         date: t.date, time: t.time || "",
         product: t.product, sku: t.sku, description: t.description || "", qty: t.qty, unit: t.packName || "", presCount,
-        amount: t.total ?? null,
+        amount: t.total == null ? null : Number(t.total), status: t.status,
         extraCost: t.type === "compra" ? (Number(t.extraCost) || 0) : 0,   // viáticos/envío incluido en amount
         extraCostType: t.extraCostType || null,
         party: t.supplier || t.client || "—",
@@ -161,7 +160,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
           type: "venta_proveedor",
           date: s.date, time: s.time || "",
           product: s.product, sku: s.sku, description: s.description || "", qty: s.qty, unit: s.packName || "",
-          amount: s.total ?? null,
+          amount: s.total == null ? null : Number(s.total),
           party: s.supplier || "—",
           note: s.status === "Cancelado" ? `Cancelada${s.note ? " · " + s.note : ""}` : (s.note || ""),
           status: s.status,
@@ -222,94 +221,33 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     return items.sort((a, b) => timestamp(b) - timestamp(a));
   }, [rawTransactions, warehouseMovements, supplierSales, productAdjustments, canPurchase, canSell, canViewFinance]);
 
-  // ── Datos para el gráfico de rentabilidad: por día, semana o mes ─────────
-  // Se arma a partir de `unifiedHistory` (no solo de la colección
-  // "transactions") para poder filtrar por fuente: solo Inventario, solo
-  // Almacén/Proveedores, o los dos juntos — según lo que el Dueño elija en
-  // `chartSource`. Solo se suman los eventos que SÍ tienen un monto real (venta, compra,
-  // venta a proveedor); los movimientos internos de almacén (entrada,
-  // salida, traslado, envío a tienda) no mueven dinero, así que no entran
-  // en "ingresos" ni "egresos".
-  // ── Qué eventos alimentan cada vista del gráfico ──────────────────────────
-  // OJO: en este sistema TODA compra pasa por Almacén (se le compra a un
-  // proveedor y entra a una ubicación física — ver SuppliersModule.jsx →
-  // recordWarehousePurchase). No existe ningún flujo de "compra directa a
-  // Tienda", así que NINGUNA compra real tiene t.source === "Inventario".
-  //
-  // Por eso una compra cuenta como egreso en LAS DOS vistas, no solo en una:
-  //   • "Inventario": porque esa compra es el costo real de la mercadería
-  //     que la tienda vende — sin esto, "Inventario" mostraría 0 egresos y
-  //     un margen falso del 100% sobre cada venta.
-  //   • "Almacén / Proveedores": porque es, literalmente, la compra al
-  //     proveedor / el ingreso de mercadería al almacén.
-  // Esto NO duplica el total: en "Todos" cada compra se sigue contando una
-  // sola vez (unifiedHistory ya trae cada evento una única vez); solo se
-  // repite entre las dos vistas PARCIALES porque son dos lecturas distintas
-  // del mismo gasto, no dos gastos distintos.
-  const chartHistory = useMemo(() => {
-    if (chartSource === "all") return unifiedHistory;
-    if (chartSource === "inventario") {
-      // "ajuste_salida" (merma / stock perdido-dañado) también es un
-      // egreso real de Inventario, igual que una compra — ver el bloque
-      // que arma `productAdjustments` más arriba.
-      return unifiedHistory.filter(t => t.type === "venta" || t.type === "devolucion_cliente" || t.type === "compra" || t.type === "ajuste_salida");
-    }
-    // "proveedores" agrupa Almacén + Proveedores, tal como se ve en la UI ("Almacén / Proveedores")
-    return unifiedHistory.filter(t => t.type === "compra" || t.type === "venta_proveedor" || t.source === "Almacén");
-  }, [unifiedHistory, chartSource]);
+  const today = new Date().toDateString();
+  const filtered = useMemo(() => filterHistory(unifiedHistory, filters, new Date(today)),
+    [unifiedHistory, filters, today]);
+  const chartData = useMemo(() => {
+    const [, end] = dateWindow(filters, new Date(today));
+    const length = chartPeriod === "daily" ? 14 : chartPeriod === "weekly" ? 8 : 6;
+    return aggregateByPeriod(filtered, chartPeriod, length, end || new Date(today));
+  }, [filtered, chartPeriod, filters, today]);
 
-  const dailyData   = useMemo(() => aggregateByPeriod(chartHistory, "daily",   14), [chartHistory]);
-  const weeklyData  = useMemo(() => aggregateByPeriod(chartHistory, "weekly",   8), [chartHistory]);
-  const monthlyData = useMemo(() => aggregateByPeriod(chartHistory, "monthly",  6), [chartHistory]);
-
-  const chartData =
-    chartPeriod === "daily"  ? dailyData :
-    chartPeriod === "weekly" ? weeklyData : monthlyData;
-
-
-  const filtered = useMemo(() =>
-    unifiedHistory.filter(t => {
-      const q = search.toLowerCase();
-      const sourceKey = t.source === "Inventario" ? "inventario" : t.source === "Almacén" ? "almacen" : "proveedores";
-      return (sourceF === "all" || sourceF === sourceKey) &&
-        (t.product?.toLowerCase().includes(q) || t.sku?.toLowerCase().includes(q) ||
-         t.description?.toLowerCase().includes(q) ||
-         (t.party || "").toLowerCase().includes(q));
-    }), [unifiedHistory, sourceF, search]);
-
-  // Ver src/utils/finance.js para el glosario de estas fórmulas.
-  //
-  // OJO: se calculan sobre `unifiedHistory` (Inventario + Almacén +
-  // Proveedores juntos), no solo sobre la colección "transactions" (que es
-  // solo ventas/compras de tienda). Antes estos totales usaban solo esa
-  // colección, así que las VENTAS A PROVEEDORES (colección aparte,
-  // `supplierSales`) quedaban afuera de "Total Ingresos", subestimándolo.
-  // Cada evento de `unifiedHistory` ya aparece una sola vez (ver esa
-  // construcción más arriba), así que esto no duplica nada.
-  // "Total Egresos" ahora también suma "ajuste_salida" (merma: stock dado
-  // de baja por dañado/vencido/perdido, o corrección de conteo a la baja —
-  // ver bloque de `productAdjustments` en unifiedHistory) — antes solo
-  // contaba compras, así que la mercadería que se perdía DESPUÉS de
-  // comprada no aparecía como egreso en ningún lado, e inflaba la
-  // "Ganancia Bruta" de más abajo.
-  const totalCompras  = unifiedHistory
-    .filter(t => t.type === "compra" || t.type === "ajuste_salida")
-    .reduce((sum, t) => sum + (t.amount || 0), 0);
-  // Ingresos NETOS: ventas (+ a proveedores) menos las devoluciones a clientes.
-  const totalVentas   = unifiedHistory.filter(t => t.status !== "Cancelado")
-    .reduce((sum, t) => sum + (
-      (t.type === "venta" || t.type === "venta_proveedor") ? (t.amount || 0)
-      : t.type === "devolucion_cliente" ? -(t.amount || 0) : 0), 0);
+  const valid = filtered.filter(t => t.status !== "Cancelado");
+  const totalCompras = valid.reduce((sum,t) =>
+    ["compra","ajuste_salida"].includes(t.type) ? sum + Number(t.amount || 0) : sum, 0);
+  const totalVentas = valid.reduce((sum,t) => sum + (
+    ["venta","venta_proveedor"].includes(t.type) ? Number(t.amount || 0)
+      : t.type === "devolucion_cliente" ? -Number(t.amount || 0) : 0), 0);
   const gananciaBruta = calcGrossProfit(totalVentas, totalCompras);
   const margenGlobal  = calcGlobalMarginPercent(totalVentas, gananciaBruta);
 
   // ── Exportar a Excel (.xlsx) lo que el usuario ve en pantalla ─────────────
   // Respeta la búsqueda y el filtro de tipo activos, y solo incluye columnas
   // de dinero si el usuario tiene permiso para ver métricas financieras.
-  function handleExport() {
+  async function handleExport() {
+    setExportError("");
     const rows = filtered.map(t => {
       const base = {
         "Fuente":             t.source,
+        "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
         "Tipo":               TYPE_LABEL[t.type] || t.type,
         "Fecha":              t.date || "",
         "Hora":               t.time || "",
@@ -320,13 +258,18 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         "Presentación":       t.presCount != null ? `${t.presCount} ${t.unit}` : (t.unit || ""),
       };
       if (canViewFinance && t.amount != null) {
-        base[`Total (${currencySymbol})`] = Number(t.amount.toFixed(2));
+        base[`Total (${currencySymbol})`] = Number(Number(t.amount).toFixed(2));
       }
       base["Proveedor / Cliente / Detalle"] = t.party || "—";
       base["Nota"] = t.note || "";
       return base;
     });
-    exportToExcel(rows, "Vestiflow_Historial_Movimientos", "Movimientos");
+    try {
+      await exportToExcel(rows, "Vestiflow_Historial_Movimientos", "Movimientos");
+    } catch (err) {
+      logError("Error al exportar el historial", err);
+      setExportError("No se pudo descargar el archivo. Vuelve a intentarlo.");
+    }
   }
 
   // Arma los parámetros del comprobante de una transacción (compartido por
@@ -510,63 +453,34 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         </div>
       )}
 
-      {/* ── KPI Cards ── */}
-      {canViewFinance && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+      <HistoryFilters rows={unifiedHistory} filters={filters} onChange={setFilters} labels={TYPE_LABEL}
+        onExport={handleExport} count={filtered.length}/>
+      {exportError && <p role="alert" className="hh-note">{exportError}</p>}
+      {canViewFinance && <div className="hh">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            {
-              label: "Total Ingresos",
-              value: `${formatMoney(totalVentas, currencySymbol)}`,
-              sub: `${unifiedHistory.filter(t=>t.type==="venta").length} ventas + ${unifiedHistory.filter(t=>t.type==="venta_proveedor" && t.status !== "Cancelado").length} a proveedores${unifiedHistory.some(t=>t.type==="devolucion_cliente") ? ` − ${unifiedHistory.filter(t=>t.type==="devolucion_cliente").length} devoluciones` : ""}`,
-              color: "text-emerald-400",
-              bg: "bg-emerald-500/10 border-emerald-500/20",
-              icon: <ArrowDownCircle size={16} />,
-            },
-            {
-              label: "Total Egresos",
-              value: `${formatMoney(totalCompras, currencySymbol)}`,
-              sub: `${unifiedHistory.filter(t=>t.type==="compra").length} compras + ${unifiedHistory.filter(t=>t.type==="ajuste_salida").length} mermas`,
-              color: "text-blue-400",
-              bg: "bg-blue-500/10 border-blue-500/20",
-              icon: <ArrowUpCircle size={16} />,
-            },
-            {
-              label: "Ganancia Bruta",
-              value: `${formatMoney(gananciaBruta, currencySymbol)}`,
-              sub: gananciaBruta >= 0 ? "Positivo ✓" : "Negativo ✗",
-              color: gananciaBruta >= 0 ? "text-amber-400" : "text-red-400",
-              bg: gananciaBruta >= 0 ? "bg-amber-500/10 border-amber-500/20" : "bg-red-500/10 border-red-500/20",
-              icon: <TrendingUp size={16} />,
-            },
-            {
-              label: "Margen Neto",
-              value: `${margenGlobal.toFixed(1)}%`,
-              sub: "sobre ventas",
-              color: margenGlobal >= 20 ? "text-emerald-400" : margenGlobal >= 0 ? "text-amber-400" : "text-red-400",
-              bg: margenGlobal >= 20 ? "bg-emerald-500/10 border-emerald-500/20" : "bg-amber-500/10 border-amber-500/20",
-              icon: <BarChart2 size={16} />,
-            },
-          ].map((s, i) => (
-            <div key={i} className={`rounded-xl p-3 sm:p-4 border ${s.bg} flex items-center gap-2 sm:gap-3`}>
-              <span className={`${s.color} flex-shrink-0`}>{s.icon}</span>
-              <div className="min-w-0">
-                <p className="text-xs text-slate-500 mb-0.5 truncate">{s.label}</p>
-                <p className={`text-sm sm:text-base font-bold font-mono ${s.color} truncate`}>{s.value}</p>
-                <p className="text-xs text-slate-600 truncate">{s.sub}</p>
-              </div>
-            </div>
-          ))}
+            ["Ventas netas", totalVentas, <ArrowDownCircle size={17}/>, "Incluye devoluciones"],
+            ["Egresos", -totalCompras, <ArrowUpCircle size={17}/>, "Compras y mermas"],
+            ["Saldo", gananciaBruta, <TrendingUp size={17}/>, "Ventas menos egresos"],
+            ["Saldo sobre ventas", totalVentas > 0 ? margenGlobal : null, <BarChart2 size={17}/>, "Sobre ventas netas"],
+          ].map(([label,amount,icon,caption],i) => <article key={label} className="hh-panel hh-card">
+            <div className="flex gap-2 justify-between items-center"><h3>{label}</h3><span className="text-amber-400">{icon}</span></div>
+            <span className={`hh-number ${amount < 0 ? "hh-loss" : amount > 0 ? "hh-gain" : "hh-flat"}`}>
+              {amount == null ? "—" : i === 3 ? `${amount.toFixed(1)}%` : formatMoney(amount || 0,currencySymbol)}
+            </span><small>{caption}</small></article>)}
         </div>
-      )}
+      </div>}
 
       {/* ── Gráficos ── */}
       {canViewFinance && (
         <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
-          <div className="flex items-center justify-between mb-3 flex-wrap gap-3">
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <TrendingUp size={15} className="text-amber-400" />
-              Análisis de Rentabilidad
-            </h4>
+          <button type="button" aria-expanded={showCharts} onClick={()=>setShowCharts(x=>!x)}
+            className="flex items-center gap-2 w-full text-sm font-semibold text-white">
+            <TrendingUp size={17} className="text-amber-400"/>Evolución del saldo
+            <span className="ml-auto text-amber-300 text-xs">{showCharts ? "Ocultar gráficos" : "Ver gráficos"}</span>
+          </button>
+          {showCharts && <>
+          <div className="flex items-center justify-end my-3 flex-wrap gap-3">
             <div className="flex gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
               {[{ id: "daily", label: "Diario" }, { id: "weekly", label: "Semanal" }, { id: "monthly", label: "Mensual" }].map(p => (
                 <button key={p.id} onClick={() => setChartPeriod(p.id)}
@@ -577,31 +491,14 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
             </div>
           </div>
 
-          {/* Fuente de datos del gráfico: Inventario, Almacén/Proveedores, o ambos */}
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <span className="text-[11px] text-slate-500">Mostrando:</span>
-            <div className="flex gap-1 bg-slate-900 p-1 rounded-lg border border-slate-700">
-              {[
-                { id: "all",         label: "Los dos" },
-                { id: "inventario",  label: "📦 Inventario" },
-                { id: "proveedores", label: "🏬 Almacén / Proveedores" },
-              ].map(s => (
-                <button key={s.id} onClick={() => setChartSource(s.id)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${chartSource === s.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-600 mb-5 leading-snug">
-            {chartSource === "inventario" && "Ventas de tienda vs. el costo de todo lo comprado (aunque haya entrado por Almacén) — así el margen refleja el costo real de tu mercadería."}
-            {chartSource === "proveedores" && "Compras a proveedores vs. ventas hechas a proveedores. Una compra cuenta acá y también en \"Inventario\": son dos lecturas del mismo gasto, no se duplica en el total."}
-            {chartSource === "all" && "Todo el negocio junto: ventas de tienda + ventas a proveedores como ingresos, todas las compras como egresos — cada evento cuenta una sola vez."}
+          <p className="text-xs text-slate-400 mb-4">
+            {chartPeriod === "daily" ? "14 días" : chartPeriod === "weekly" ? "8 semanas" : "6 meses"} hasta el final del período seleccionado.
+            El saldo descuenta las compras y mermas registradas. Las anulaciones se excluyen.
           </p>
 
           {/* Gráfico 1: Ingresos vs Egresos vs Ganancia (barras) */}
           <div className="mb-6">
-            <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">Ingresos · Egresos · Ganancia Bruta</p>
+            <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">Ventas · Egresos · Saldo</p>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={chartData} barGap={4} barCategoryGap="30%">
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
@@ -612,14 +509,14 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                 <Legend wrapperStyle={{ fontSize: 11, color: "#94a3b8", paddingTop: 12 }} />
                 <Bar dataKey="ingresos" name="Ingresos"  fill="#34d399" radius={[4,4,0,0]} />
                 <Bar dataKey="egresos"  name="Egresos"   fill="#60a5fa" radius={[4,4,0,0]} />
-                <Bar dataKey="ganancia" name="Ganancia"  fill="#fbbf24" radius={[4,4,0,0]} />
+                <Bar dataKey="ganancia" name="Saldo"  fill="#fbbf24" radius={[4,4,0,0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
-          {/* Gráfico 2: Margen % (área) */}
+          {/* Gráfico 2: Saldo % (área) */}
           <div>
-            <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">Margen Neto %</p>
+            <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">Saldo sobre ventas (%)</p>
             <ResponsiveContainer width="100%" height={140}>
               <AreaChart data={chartData}>
                 <defs>
@@ -633,49 +530,22 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                 <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false}
                   tickFormatter={v => `${v.toFixed(0)}%`} width={40} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} cursor={{ stroke: "#fbbf24", strokeWidth: 1, strokeDasharray: "4 4" }} />
-                <Area type="monotone" dataKey="margen" name="Margen %"
+                <Area type="monotone" dataKey="margen" name="Saldo %"
                   stroke="#fbbf24" strokeWidth={2.5} fill="url(#margenGrad)" dot={{ fill: "#fbbf24", r: 3, strokeWidth: 0 }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          </>}
         </div>
       )}
 
-      {/* ── Filtros tabla ── */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative flex-1 min-w-44">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar…"
-            className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
-        </div>
-        <div className="flex gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700 overflow-x-auto">
-          {[
-            { v: "all",         l: "Todos" },
-            { v: "inventario",  l: "📦 Inventario" },
-            { v: "almacen",     l: "🏬 Almacén" },
-            { v: "proveedores", l: "🚚 Proveedores" },
-          ].map(f => (
-            <button key={f.v} onClick={() => setSourceF(f.v)}
-              className={`px-3 py-1 rounded text-xs font-medium whitespace-nowrap transition-colors ${sourceF === f.v ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
-              {f.l}
-            </button>
-          ))}
-        </div>
-        <button
-          onClick={handleExport}
-          disabled={filtered.length === 0}
-          title="Descargar esta vista como archivo Excel"
-          className="flex items-center gap-1.5 px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed border border-emerald-500/30 text-emerald-400 text-xs font-semibold rounded-lg transition-colors"
-        >
-          <FileSpreadsheet size={13} /> Descargar Excel
-        </button>
-      </div>
-
+      <div className="flex gap-2 items-center"><h3 className="font-semibold">Movimientos</h3>
+        <span className="hh-count">{filtered.length} registros</span></div>
       {/* ── Tabla ── */}
       {filtered.length === 0 ? (
         <div className="text-center py-10 text-slate-600 text-sm">Sin registros</div>
       ) : (
-        <div className="rounded-xl border border-slate-700/50 overflow-hidden">
+        <div className="hh-results rounded-xl border border-slate-700/50 overflow-hidden">
           {/* max-h + overflow-y-auto: con el historial completo (ventas +
               compras + almacén) esto puede crecer mucho — scrollea adentro
               de su recuadro en vez de amontonarse con el resto de la
@@ -706,7 +576,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                     ajuste_salida:     "bg-red-500/15 text-red-400 border-red-500/30",
                     devolucion_cliente: "bg-orange-500/15 text-orange-300 border-orange-500/30",
                   };
-                  const canReprint = (t.type === "venta" || t.type === "compra" || t.type === "venta_proveedor") && t.amount != null && canViewFinance;
+                  const canReprint = t.status !== "Cancelado" && (t.type === "venta" || t.type === "compra" || t.type === "venta_proveedor") && t.amount != null && canViewFinance;
                   return (
                     <tr key={t.id} className={`border-b border-slate-700/30 hover:bg-slate-800/40 transition-colors ${i%2===0 ? "" : "bg-slate-800/10"}`}>
                       <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">{SOURCE_LABEL[t.source]}</td>
@@ -743,8 +613,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                         )}
                       </td>
                       {canViewFinance && (
-                        <td className={`py-2.5 px-3 text-right font-mono font-bold ${t.amount == null ? "text-slate-600" : (t.type === "compra" || t.type === "ajuste_salida") ? "text-red-400" : "text-emerald-400"}`}>
-                          {t.amount != null ? `${(t.type === "compra" || t.type === "ajuste_salida" || t.type === "devolucion_cliente") ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
+                        <td className={`py-2.5 px-3 text-right font-mono font-bold ${t.amount == null || t.status === "Cancelado" ? "text-slate-400" : negativeFlow(t) ? "text-red-400" : "text-emerald-400"}`}>
+                          {t.status === "Cancelado" ? "Anulada" : t.amount != null ? `${negativeFlow(t) ? "-" : "+"} ${formatMoney(t.amount, currencySymbol)}` : "—"}
                           {t.extraCost > 0 && (
                             <div className="text-[10px] font-normal text-amber-300/80 whitespace-nowrap">
                               incl. {extraCostLabel(t.extraCostType).toLowerCase()} {formatMoney(t.extraCost, currencySymbol)}
@@ -752,7 +622,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                           )}
                         </td>
                       )}
-                      <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}</td>
+                      <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}{actorOf(t) && <span className="block text-xs text-slate-400">{actorOf(t)}</span>}</td>
                       <td className="py-2.5 px-3 text-center">
                         {canEmitSunat && t.type === "venta" && t.status !== "Cancelado" && !(t.returnedQty > 0) && docByTx.get((t.raw || t).id)?.status !== "issued" && (
                           <button onClick={() => openEmit(t)} disabled={emitBusyId === (t.raw || t).id}

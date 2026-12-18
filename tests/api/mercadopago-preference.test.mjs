@@ -1,8 +1,7 @@
 // Requiere: node --experimental-test-module-mocks --test tests/api/
 import test, { mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-const PLAN_AMOUNT_USD = 39.99;
-process.env.MP_PLAN_AMOUNT_USD = String(PLAN_AMOUNT_USD);
+
 import { CID, OTHER, makeRes, makeReq } from "./helpers.mjs";
 
 process.env.MP_ACCESS_TOKEN = "APP_USR-test";
@@ -41,7 +40,7 @@ test("camino feliz: monto y moneda los pone el servidor; external_reference = em
   const res = await call({ companyId: CID, returnUrl: "https://app.invenxio.test/?pago=ok", unit_price: 0.01, currency_id: "ARS" });
   assert.equal(res.statusCode, 200); assert.match(res.body.initPoint, /mercadopago/);
   const sent = mpFetch[0].body;
-  assert.equal(sent.items[0].unit_price, PLAN_AMOUNT_USD); assert.equal(sent.items[0].currency_id, "USD");
+  assert.equal(sent.items[0].unit_price, 80); assert.equal(sent.items[0].currency_id, "PEN");
   assert.equal(sent.external_reference, CID);
   assert.equal(sent.back_urls.success, "https://app.invenxio.test/?pago=ok");
 });
@@ -67,10 +66,10 @@ test("Mercado Pago rechaza → 502", async () => {
   assert.equal(res.statusCode, 502);
 });
 
-test("sin importe válido no crea preferencias", async () => {
-  try {
-    process.env.MP_PLAN_AMOUNT_USD = "0.001";
-    assert.equal((await call({ companyId: CID })).statusCode, 503);
-    assert.equal(mpFetch.length, 0);
-  } finally { process.env.MP_PLAN_AMOUNT_USD = String(PLAN_AMOUNT_USD); }
+test("la tarifa anterior en dólares no cambia el plan único", async () => {
+  process.env.MP_PLAN_AMOUNT_USD = "12.50";
+  await call({ companyId: CID, currency_id: "USD", unit_price: 12.50 });
+  assert.equal(mpFetch[0].body.items[0].unit_price, 80);
+  assert.equal(mpFetch[0].body.items[0].currency_id, "PEN");
+  delete process.env.MP_PLAN_AMOUNT_USD;
 });

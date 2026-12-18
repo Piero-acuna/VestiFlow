@@ -1,3 +1,4 @@
+import { PLAN_AMOUNT_SOLES, PLAN_DAYS } from "../config/pricing";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/pages/TerminosCondiciones.jsx — Vestiflow
 // Términos y Condiciones de Uso del Servicio SaaS
@@ -95,24 +96,10 @@ export default function TerminosCondiciones() {
               Plan, Prueba Gratuita y Suscripción
             </h2>
           </div>
-          <p className="text-slate-300">
-            El acceso al sistema opera bajo la modalidad de suscripción periódica recurrente por empresa:
-          </p>
-          <div className="grid sm:grid-cols-2 gap-4 my-3">
-            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-              <span className="text-xs uppercase font-mono text-amber-400 tracking-wider">Perú (Moneda Nacional)</span>
-              <div className="text-2xl font-extrabold text-white mt-1">S/ 65.99 <span className="text-xs font-normal text-slate-400">/ mes</span></div>
-              <p className="text-xs text-slate-400 mt-2">
-                Procesado vía pasarela <strong>Culqi</strong> en Soles peruanos. Renovación cada 30 días calendario.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-              <span className="text-xs uppercase font-mono text-amber-400 tracking-wider">Internacional</span>
-              <div className="text-2xl font-extrabold text-white mt-1">$ 39.99 USD <span className="text-xs font-normal text-slate-400">/ mes</span></div>
-              <p className="text-xs text-slate-400 mt-2">
-                Procesado vía pasarela <strong>Mercado Pago</strong> para clientes fuera de Perú. Renovación cada 30 días.
-              </p>
-            </div>
+          <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
+            <span className="text-xs uppercase text-amber-400">Plan único VestiFlow</span>
+            <div className="text-2xl font-bold text-white">S/ {PLAN_AMOUNT_SOLES.toFixed(2)} por {PLAN_DAYS} días</div>
+            <p>Cada empresa renueva su acceso de forma manual.</p>
           </div>
           <p className="text-slate-300">
             <strong>Período de Prueba:</strong> Se ofrece un período de prueba gratuito sin costo inicial para que la empresa valide todas las funcionalidades del software antes de efectuar el primer pago. Finalizado el período de prueba, el titular debe activar su suscripción mensual para mantener el servicio activo.
@@ -137,7 +124,7 @@ export default function TerminosCondiciones() {
               <strong>Para Perú (Culqi):</strong> Acepta tarjetas de crédito y débito (Visa, Mastercard, American Express, Diners Club) y pagos con billeteras digitales móviles (Yape).
             </li>
             <li>
-              <strong>Para el resto del mundo (Mercado Pago):</strong> Acepta tarjetas internacionales y métodos locales autorizados según cada país.
+              <strong>Mercado Pago</strong> procesa pagos en soles cuando está habilitado.
             </li>
           </ul>
           <p className="text-slate-400 text-xs sm:text-sm">

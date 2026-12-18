@@ -1,4 +1,3 @@
-import { mpPlanCents } from "./_mpPlan.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // api/mercadopago-webhook.js
 // Función serverless de Vercel: POST /api/mercadopago-webhook
@@ -35,7 +34,7 @@ import { rateLimited } from "./_rateLimit.js";
 import { applyPayment } from "./_billing.js";
 import { log, notifyCritical } from "./_log.js";
 
-import { PLAN_DAYS } from "../src/config/pricing.js";
+import { PLAN_DAYS, PLAN_AMOUNT_CENTS } from "../src/config/pricing.js";
 
 function verifyWebhookSignature(req) {
   const secret = process.env.MP_WEBHOOK_SECRET;
@@ -106,9 +105,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    const amount = mpPlanCents();
-    if (!amount) return res.status(503).json({ ok: false });
-    if (payment.currency_id !== "USD" || Number(payment.transaction_amount) !== amount / 100 ||
+    const amount = PLAN_AMOUNT_CENTS;
+    if (payment.currency_id !== "PEN" || Number(payment.transaction_amount) !== amount / 100 ||
         String(payment.id) !== String(paymentId)) {
       log.error("mercadopago: pago no coincide con el plan", { paymentId });
       await notifyCritical("mercadopago.plan_mismatch", { paymentId });
@@ -131,7 +129,7 @@ export default async function handler(req, res) {
         gateway: "mercadopago",
         chargeId: payment.id,
         amountCents: amount,
-        currency: "USD",
+        currency: "PEN",
         days: PLAN_DAYS,
       });
     } catch (applyErr) {

@@ -19,7 +19,7 @@ import {
 import { useDashboardTransactionsSummary } from "../hooks/useDashboardSummary";
 import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
-import { calcInventoryValue } from "../utils/finance";
+import { calcInventoryValue, warehouseSummary } from "../utils/finance";
 import { buildSmartAlerts } from "../utils/smartAlerts";
 
 export default function DashboardModule({
@@ -79,20 +79,12 @@ export default function DashboardModule({
     const lowStock  = products.filter(p => p.status === "Stock Bajo").length;
     const outStock  = products.filter(p => p.status === "Agotado").length;
     const value     = calcInventoryValue(products);
-    return { total: products.length, lowStock, outStock, value };
+    return { missing: products.filter(p => p.stock > 0 && !(p.cost > 0)).length, total: products.length, lowStock, outStock, value };
   }, [products]);
 
   // ── Almacén ─────────────────────────────────────────────────────────────────
-  const wh = useMemo(() => {
-    let outCount = 0, totalPacks = 0, value = 0;
-    warehouseProducts.forEach(p => {
-      const packs = (stockByProduct[p.id] || []).reduce((s, i) => s + (i.qty || 0), 0);
-      if (packs === 0) outCount++;
-      totalPacks += packs;
-      value += packs * (Number(p.unitPrice) || 0);
-    });
-    return { total: warehouseProducts.length, locations: locations.length, outCount, totalPacks, value };
-  }, [warehouseProducts, stockByProduct, locations]);
+  const wh = useMemo(() => warehouseSummary(warehouseProducts, stockByProduct, locations),
+    [warehouseProducts, stockByProduct, locations]);
 
   // ── Ranking de productos más y menos vendidos (histórico, todas las ventas) ─
   // Se agrupa por SKU (no por nombre) por si dos productos comparten nombre.
@@ -183,12 +175,25 @@ export default function DashboardModule({
             sub={perms.verMetricas ? `${mv.purchasesCount} compra${mv.purchasesCount === 1 ? "" : "s"}` : "registradas hoy"} />
         )}
         {perms.verInventario && perms.verMetricas && (
-          <KpiCard icon={<Wallet size={16} />} color="amber" label="Valor de inventario" value={money(inv.value)} sub={`${inv.total} productos en tienda`} />
+          <KpiCard icon={<Wallet size={16} />} color="amber" label="Valor de inventario" value={money(inv.value)} sub={inv.missing ? `Parcial · ${inv.missing} sin costo` : "Tienda · Al costo promedio"} />
         )}
         {perms.verAlmacen && perms.verMetricas && (
-          <KpiCard icon={<Warehouse size={16} />} color="blue" label="Valor de almacén" value={money(wh.value)} sub={`${wh.totalPacks} empaques en stock`} />
+          <KpiCard icon={<Warehouse size={16} />} color="blue" label="Almacén al costo" value={money(wh.value)} sub={wh.missing ? `Parcial · ${wh.missing} sin costo` : "Al costo promedio"} />
         )}
       </div>
+
+      {perms.verInventario && perms.verAlmacen && perms.verMetricas && (
+        <div className="vf-total">
+          <div className="flex gap-3 items-center">
+            <Boxes className="text-amber-400 shrink-0" size={23}/>
+            <div><h3 className="text-sm font-semibold text-white">Total de inventario y almacén</h3>
+              <p className="text-xs text-slate-300">{inv.missing + wh.missing
+                ? `Valor parcial · ${inv.missing + wh.missing} registros sin costo`
+                : "Existencias valorizadas al costo promedio"}</p></div>
+          </div>
+          <strong className="text-xl sm:text-2xl text-amber-300 tabular-nums break-all">{money(inv.value + wh.value)}</strong>
+        </div>
+      )}
 
       {/* ── Alertas ── */}
       <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 sm:p-5">
@@ -307,11 +312,11 @@ const COLOR_CLS = {
 
 function KpiCard({ icon, color, label, value, sub }) {
   return (
-    <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 sm:p-4">
+    <div className="vf-panel rounded-2xl p-3 sm:p-4">
       <div className={`inline-flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg mb-2 ${COLOR_CLS[color]}`}>{icon}</div>
-      <div className="text-lg sm:text-xl font-bold text-white font-mono truncate">{value}</div>
+      <div className="text-lg sm:text-xl font-bold text-white tabular-nums break-words">{value}</div>
       <div className="text-[11px] sm:text-xs text-slate-400">{label}</div>
-      <div className="text-[10px] text-slate-600 mt-0.5">{sub}</div>
+      <div className="text-[11px] text-slate-400 mt-1">{sub}</div>
     </div>
   );
 }

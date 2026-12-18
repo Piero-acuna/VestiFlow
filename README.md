@@ -1,0 +1,37 @@
+# VestiFlow 1.2 · Gestión de tienda de ropa
+
+Consulta [los cambios de la versión 1.2](docs/REVISION_1_2.md) para conocer las cuatro vistas renovadas y el plan único.
+
+## Instalar en una carpeta nueva
+
+Conserva tu carpeta anterior y su configuración privada. El paquete contiene el código fuente, las pruebas y las migraciones. Se excluyen el historial Git, las claves locales y las dependencias compiladas para otra máquina.
+
+1. Descomprime el ZIP y abre una terminal en la carpeta VestiFlow. Se probó con Node.js 24 y npm.
+2. Ejecuta `npm ci` con conexión a Internet.
+3. Copia tu archivo privado `.env.local` anterior a esta carpeta o usa `.env.local.example` como guía. Para iniciar la interfaz se necesitan la URL de Supabase y la clave pública de tu entorno de pruebas. No agregues claves privadas al código ni al repositorio.
+4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
+5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
+
+Esta actualización no agrega migraciones. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+
+## Usar el plan de reposición
+
+En Inventario, busca por nombre, talla, color, código o SKU y elige una categoría. Las tarjetas indican cuántas variantes de esa selección están en cada estado. Pulsa una tarjeta para filtrar. Limpiar restablece la vista.
+
+Pulsa **Plan de reposición** para ver primero los agotados. La sugerencia por variante es el mínimo más una unidad menos las existencias, con un piso de cero. Si hay 2 prendas y el mínimo es 4, se sugieren 3 para llegar a 5. Este criterio coincide con la alerta de stock bajo de la base. Solo considera el piso de venta. Excluye productos por peso y no descuenta unidades del almacén. Verifica si corresponde trasladar o comprar antes de pedir al proveedor.
+
+**Exportar reposición** genera una lista de trabajo en Excel sin costos. No la uses como plantilla de importación. **Exportar** en la vista normal incluye todas las coincidencias, incluso las filas aún no desplegadas. El costo solo se incluye con permiso financiero. Usa Limpiar antes de exportar el catálogo completo.
+
+## Cobros y servicios
+
+El plan único cuesta **S/ 80.00 por 30 días** por empresa. El precio se define en `src/config/pricing.js`. El pago se inicia desde el Panel del titular con Culqi. El servicio opcional de Mercado Pago también utiliza PEN y el mismo importe. La variable anterior de tarifa USD ya no se usa. Se mantiene la prueba gratuita existente y la renovación anticipada.
+
+Publica juntos la interfaz y las funciones de servidor de la misma versión. Si existían enlaces o pagos en dólares pendientes en Mercado Pago, concílialos antes del cambio. El nuevo receptor solo acredita pagos de S/ 80.00. El paquete no modifica suscripciones ni datos históricos al descomprimirlo.
+
+No compartas el ZIP original si contiene credenciales. Si salió de tu control, rota las claves privadas expuestas y actualiza las variables del servidor.
+
+## Verificación
+
+- `npm run lint` revisa el código y `npm test` ejecuta las pruebas de API e interfaz.
+- `npm run test:browser` compila en una carpeta temporal con configuración simulada y ejecuta las pruebas de Chromium. Se verificó en Linux con OpenSSL. Para Windows utiliza WSL con dependencias instaladas dentro de Linux.
+- Consulta [la revisión y las mejoras propuestas](docs/REVISION_1_2.md). Los documentos anteriores reflejan versiones previas.

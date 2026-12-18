@@ -83,8 +83,8 @@ const MovementsModule = ({
   }, [productHistory, products]);
 
   const innerTabs = [
-    canSell     && { id: "sale",     label: "🛒 Registrar Venta" },
-    (canPurchase || canSell) && { id: "history", label: "📋 Historial" },
+    canSell     && { id: "sale",     label: "Registrar venta", icon: <ShoppingCart size={15}/> },
+    (canPurchase || canSell) && { id: "history", label: "Historial", icon: <BookOpen size={15}/> },
   ].filter(Boolean);
   const [requestedTab, setMvTab] = useState(innerTabs[0]?.id || "history");
   const mvTab = innerTabs.some(t => t.id === requestedTab) ? requestedTab : innerTabs[0]?.id;
@@ -304,9 +304,9 @@ const MovementsModule = ({
       {/* Tabs internos */}
       <div className="flex flex-wrap gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 w-full sm:w-fit">
         {innerTabs.map(t => (
-          <button key={t.id} onClick={() => setMvTab(t.id)}
-            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${mvTab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
-            {t.label}
+          <button key={t.id} aria-pressed={mvTab === t.id} onClick={() => setMvTab(t.id)}
+            className={`flex items-center justify-center gap-2 flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${mvTab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
+            {t.icon}{t.label}
           </button>
         ))}
       </div>

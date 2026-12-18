@@ -131,7 +131,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
 
   async function handleDelete(p) {
     const rows = stockByProduct[p.id] || [];
-    const totalQty = rows.reduce((sum, s) => sum + (s.qty || 0), 0);
+    const totalQty = rows.reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
     if (totalQty > 0) {
       const detalle = rows.filter(s => s.qty > 0).map(s => `${s.qty} en ${s.locationName || "ubicación desconocida"}`).join(", ");
       const valorPerdido = p.unitPrice ? ` (valor aprox.: ${formatMoney(totalQty * p.unitPrice, currencySymbol)})` : "";
@@ -379,7 +379,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
           {filtered.map(p => {
             const locs = (stockByProduct[p.id] || []).filter(s => s.qty > 0);
-            const totalPacks = locs.reduce((s, i) => s + (i.qty || 0), 0);
+            const totalPacks = locs.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             const isOpen = expanded.has(p.id);
             return (
               <div key={p.id} className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3.5 space-y-2">

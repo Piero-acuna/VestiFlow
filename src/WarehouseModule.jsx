@@ -8,7 +8,8 @@
 // vive acá.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useMemo } from "react";
-import { RefreshCw, Warehouse, Boxes, MapPin, PackageX } from "lucide-react";
+import { warehouseSummary } from "./utils/finance";
+import { Map, ArrowLeftRight, History, RefreshCw, Warehouse, Boxes, MapPin, PackageX } from "lucide-react";
 import MapaTab       from "./components/warehouse/MapaTab";
 import ProductosTab  from "./components/warehouse/ProductosTab";
 import MovimientoTab from "./components/warehouse/MovimientoTab";
@@ -27,7 +28,7 @@ import { formatMoney } from "./utils/currency";
 // MovementsModule.jsx también (antes cada uno abría su propia suscripción
 // independiente a exactamente los mismos datos de almacén).
 export default function WarehouseModule({
-  companyId, userName, storeProducts = [], canManage,
+  companyId, userName, storeProducts = [], canManage, canViewFinance = false,
   locations, stock, movements, warehouseProducts, loading,
 }) {
   const { companyCurrency } = useAuth();
@@ -54,26 +55,13 @@ export default function WarehouseModule({
     return map;
   }, [stock]);
 
-  // Resumen general — antes NO existía ningún resumen dentro de Almacén
-  // (solo había uno en el Dashboard, en otra pantalla). Mismo cálculo de
-  // "valor" que usa el Dashboard: empaques en stock × precio de cada
-  // empaque, sumado por producto.
-  const summary = useMemo(() => {
-    let value = 0, totalPacks = 0, outOfStock = 0;
-    warehouseProducts.forEach(p => {
-      const packs = (stockByProduct[p.id] || []).reduce((sum, s) => sum + (s.qty || 0), 0);
-      totalPacks += packs;
-      if (packs === 0) outOfStock++;
-      if (p.unitPrice) value += packs * Number(p.unitPrice);
-    });
-    return { value, totalPacks, outOfStock, totalProducts: warehouseProducts.length, totalLocations: locations.length };
-  }, [warehouseProducts, stockByProduct, locations]);
-
+  const summary = useMemo(() => warehouseSummary(warehouseProducts, stockByProduct, locations),
+    [warehouseProducts, stockByProduct, locations]);
   const INNER_TABS = [
-    { id: "mapa",       label: "🗺 Mapa del Almacén"  },
-    { id: "productos",  label: "📦 Mis Productos",        hide: !canManage },
-    { id: "movimiento", label: "🔁 Registrar Movimiento", hide: !canManage },
-    { id: "historial",  label: "📋 Historial"           },
+    { id: "mapa", label: "Mapa del almacén", icon: <Map size={15}/> },
+    { id: "productos", label: "Mis productos", icon: <Boxes size={15}/>, hide: !canManage },
+    { id: "movimiento", label: "Registrar movimiento", icon: <ArrowLeftRight size={15}/>, hide: !canManage },
+    { id: "historial", label: "Historial", icon: <History size={15}/> },
   ].filter(t => !t.hide);
 
   if (loading) {
@@ -86,50 +74,43 @@ export default function WarehouseModule({
 
   return (
     <div className="space-y-5">
-      {/* Resumen — visible en cualquier pestaña de Almacén */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400"><Warehouse size={16} /></div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Valor</p>
-            <p className="text-sm font-bold text-white truncate">{formatMoney(summary.value, currencySymbol)}</p>
-          </div>
-        </div>
-        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400"><Boxes size={16} /></div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Productos</p>
-            <p className="text-sm font-bold text-white truncate">{summary.totalProducts}</p>
-          </div>
-        </div>
-        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400"><MapPin size={16} /></div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Ubicaciones</p>
-            <p className="text-sm font-bold text-white truncate">{summary.totalLocations}</p>
-          </div>
-        </div>
-        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-red-500/10 text-red-400"><PackageX size={16} /></div>
-          <div className="min-w-0">
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">Sin stock</p>
-            <p className="text-sm font-bold text-white truncate">{summary.outOfStock}</p>
-          </div>
-        </div>
+      <header className="vf-panel rounded-2xl p-4 flex gap-3 items-center">
+        <Warehouse size={21} className="text-amber-400"/>
+        <div><h2 className="font-bold text-lg">Almacén</h2>
+          <p className="text-xs text-slate-300">Existencias y distribución por ubicación</p></div>
+      </header>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          [canViewFinance ? "Almacén al costo" : "Con stock", canViewFinance ? formatMoney(summary.value,currencySymbol) : summary.total - summary.outCount,
+            <Warehouse size={17} className="text-blue-400"/>, canViewFinance ? (summary.missing ? `Parcial · ${summary.missing} sin costo` : "Costo promedio") : "Productos disponibles"],
+          ["Productos",summary.total,<Boxes size={17} className="text-amber-400"/>,"Catálogo de almacén"],
+          ["Ubicaciones",summary.locations,<MapPin size={17} className="text-emerald-400"/>,`${summary.occupied} con existencias`],
+          ["Sin stock",summary.outCount,<PackageX size={17} className="text-rose-400"/>,"Productos agotados"],
+        ].map(([title,value,icon,caption]) =>
+          <article key={title} className="vf-panel rounded-2xl p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-1 text-slate-300 text-xs font-medium">{title}{icon}</div>
+            <p className="text-lg sm:text-xl font-bold tabular-nums my-1 break-words">{value}</p>
+            <p className="text-xs text-slate-400">{caption}</p>
+          </article>)}
       </div>
+      {canViewFinance && <div className="vf-total">
+        <div><h3 className="text-sm font-bold">Valor a precio de referencia</h3>
+          <p className="text-xs text-slate-300">{summary.unpriced ? `Parcial · ${summary.unpriced} sin precio` : "Según los precios registrados en almacén"}</p></div>
+        <strong className="text-amber-300 text-lg tabular-nums">{formatMoney(summary.reference,currencySymbol)}</strong>
+      </div>}
 
       {/* Inner tabs */}
-      <div className="flex w-full sm:w-fit gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 overflow-x-auto">
+      <div className="vf-wh-tabs flex w-full max-w-full sm:w-fit gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 overflow-x-auto">
         {INNER_TABS.map(t => (
-          <button key={t.id} onClick={() => setWTab(t.id)}
-            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${wTab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
-            {t.label}
+          <button key={t.id} aria-pressed={wTab === t.id} onClick={() => setWTab(t.id)}
+            className={`flex items-center justify-center gap-2 flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-all ${wTab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
+            {t.icon}{t.label}
           </button>
         ))}
       </div>
 
       {wTab === "mapa" && (
-        <MapaTab
+        <MapaTab canViewFinance={canViewFinance}
           locations={locations} stockByLocation={stockByLocation} stockByProduct={stockByProduct}
           warehouseProducts={warehouseProducts} canManage={canManage} companyId={companyId}
         />

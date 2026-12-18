@@ -22,7 +22,7 @@ test("Dueño: título, 5 pestañas y datos de Mis Datos", () => {
   for (const n of ["Mis Datos", "Equipo", "Facturación", "Dispositivos", "Soporte"]) assert.ok(screen.getByRole("tab", { name: new RegExp(n) }), n);
   assert.ok(screen.getByText("Dueño")); assert.ok(screen.getByText("Maya")); assert.ok(screen.getByText("Activo"));
   assert.ok(screen.getByText(/Pagado hasta el/));
-  assert.ok(screen.getByText(/S\/ 65\.99 \/ mes/));
+  assert.ok(screen.getByText(/S\/ 80\.00 \/ mes/));
   assert.ok(screen.getByRole("button", { name: "Pagar por adelantado" }));
 });
 

@@ -3,7 +3,6 @@ import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { CID, makeRes, makeReq } from "./helpers.mjs";
 
-process.env.MP_PLAN_AMOUNT_USD = "39.99";
 process.env.MP_ACCESS_TOKEN = "APP_USR-test";
 delete process.env.MP_WEBHOOK_SECRET;
 
@@ -25,7 +24,7 @@ globalThis.fetch = async (url, init) => {
   if (String(url).startsWith("https://hooks.test")) { alertPosts.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({}) }; }
   return { ok: mpOk, status: mpOk ? 200 : 404, json: async () => mpPayment };
 };
-const approved = (o = {}) => ({ id: 987654321, status: "approved", currency_id: "USD", transaction_amount: 39.99, external_reference: CID, ...o });
+const approved = (o = {}) => ({ id: 987654321, status: "approved", currency_id: "PEN", transaction_amount: 80, external_reference: CID, ...o });
 async function notify(payment) {
   mpPayment = payment; rpcCalls.length = 0;
   const res = makeRes();
@@ -35,14 +34,14 @@ async function notify(payment) {
   return res;
 }
 
-test("pago aprobado → apply_subscription_payment con pasarela, id del pago, USD y 30 días", async () => {
+test("pago aprobado → apply_subscription_payment con pasarela, id del pago, PEN y 30 días", async () => {
   const res = await notify(approved());
   assert.equal(res.statusCode, 200);
   assert.equal(rpcCalls.length, 1);
   assert.equal(rpcCalls[0].name, "apply_subscription_payment");
   assert.deepEqual(rpcCalls[0].args, {
     p_company: CID, p_gateway: "mercadopago", p_charge_id: "987654321",
-    p_amount_cents: 3999, p_currency: "USD", p_days: 30, p_payment_id: null,
+    p_amount_cents: 8000, p_currency: "PEN", p_days: 30, p_payment_id: null,
   });
 });
 
@@ -112,8 +111,7 @@ test("alerta: sin MP_ACCESS_TOKEN el webhook responde 500 y avisa (ningún pago 
   try {
     const { r } = await captureConsole(() => notify(approved({ id: 333000333 })));
     assert.equal(r.statusCode, 500); assert.equal(alertPosts.length, 1); assert.match(alertPosts[0].text, /mercadopago\.misconfigured/);
-  } finally { process.env.MP_PLAN_AMOUNT_USD = "39.99";
-process.env.MP_ACCESS_TOKEN = prev; }
+  } finally { process.env.MP_ACCESS_TOKEN = prev; }
 });
 
 test("logs SIN datos del pagador: si Mercado Pago no devuelve el pago, no se vuelca su correo ni su tarjeta", async () => {
@@ -129,7 +127,7 @@ test("logs SIN datos del pagador: si Mercado Pago no devuelve el pago, no se vue
 });
 
 test("no aplica pagos con otra moneda o importe", async () => {
-  for (const fields of [{ currency_id: "PEN" }, { transaction_amount: 1 }]) {
+  for (const fields of [{ currency_id: "USD" }, { transaction_amount: 1 }]) {
     const response = await notify(approved(fields));
     assert.equal(response.body.ok, false);
     assert.equal(rpcCalls.length, 0);

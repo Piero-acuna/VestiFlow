@@ -90,3 +90,26 @@ export function calcInventoryValue(products) {
     0
   );
 }
+
+// La cantidad de almacén usa la misma unidad que el costo de compra.
+// Redondear solo al final evita perder fracciones del costo promedio.
+export function warehouseSummary(products, stockByProduct, locations) {
+  let value = 0, reference = 0, missing = 0, unpriced = 0, outCount = 0;
+  const occupied = new Set();
+  for (const p of products) {
+    const qty = (stockByProduct[p.id] || []).reduce((sum, item) => {
+      const n = Number(item.qty) || 0;
+      if (n > 0 && item.locationId) occupied.add(item.locationId);
+      return sum + n;
+    }, 0);
+    if (qty <= 0) { outCount++; continue; }
+    if (Number(p.cost) > 0) value += qty * Number(p.cost);
+    else missing++;
+    if (Number(p.unitPrice) > 0) reference += qty * Number(p.unitPrice);
+    else unpriced++;
+  }
+  const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  return { value: round(value), reference: round(reference), missing, unpriced, outCount,
+    total: products.length, locations: locations.length,
+    occupied: locations.filter(l => occupied.has(l.id)).length };
+}

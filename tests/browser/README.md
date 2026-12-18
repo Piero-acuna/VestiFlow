@@ -1,4 +1,6 @@
 # Pruebas en navegador real (CSP, cabeceras y flujo de contraseña)
+ 
+Para la versión 1.2 ejecuta `npm run test:browser` en Linux después de `npm ci`. El comando prepara los valores simulados necesarios para los dos guiones.
 
 Verifican `vercel.json` y la app **compilada** en un Chrome real, servida por HTTPS local con las cabeceras
 EXACTAS de `vercel.json` y con Supabase simulado a nivel de red. No tocan ningún servicio real.

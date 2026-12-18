@@ -31,7 +31,7 @@ import { verifyBearerToken } from "./_supabaseAdmin.js";
 import { rateLimited } from "./_rateLimit.js";
 import { log } from "./_log.js";
 
-import { mpPlanCents } from "./_mpPlan.js";
+import { PLAN_AMOUNT_SOLES } from "../src/config/pricing.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -57,8 +57,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false, error: "MP_ACCESS_TOKEN no está configurada en el servidor." });
     }
 
-    const amount = mpPlanCents();
-    if (!amount) return res.status(503).json({ ok: false, error: "Plan en USD sin configurar." });
+
 
     // La URL de vuelta la manda el navegador (la propia pantalla de pago);
     // solo la usamos si es una URL http(s) válida, para no reenviar a nada
@@ -85,8 +84,8 @@ export default async function handler(req, res) {
         items: [{
           title: "Suscripción mensual Vestiflow",
           quantity: 1,
-          currency_id: "USD",
-          unit_price: amount / 100,
+          currency_id: "PEN",
+          unit_price: PLAN_AMOUNT_SOLES,
         }],
         payer: { email: caller.email || undefined },
         external_reference: companyId,

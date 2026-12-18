@@ -16,7 +16,7 @@ import { LOCATION_TYPES } from "./constants";
 import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
 
-export default function MapaTab({ locations, stockByLocation, stockByProduct, warehouseProducts, canManage, companyId }) {
+export default function MapaTab({ canViewFinance, locations, stockByLocation, stockByProduct, warehouseProducts, canManage, companyId }) {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [showLocForm,  setShowLocForm]  = useState(false);
@@ -51,46 +51,32 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
   // ya que el stock por ubicación solo guarda productId/qty).
   const productMap = useMemo(() => Object.fromEntries(warehouseProducts.map(p => [p.id, p])), [warehouseProducts]);
 
-  // Stats globales — el stock siempre se cuenta en EMPAQUES completos (cajas),
-  // nunca en unidades sueltas.
-  const totalPacks = Object.values(stockByLocation).flat().reduce((s, i) => s + (i.qty || 0), 0);
-  const totalLocs  = locations.length;
-  const fullLocs   = locations.filter(l => (stockByLocation[l.id] || []).some(s => s.qty > 0)).length;
-
-  const filteredLocations = locations.filter(l =>
-    l.name?.toLowerCase().includes(search.toLowerCase()) ||
-    l.code?.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const filteredProducts = warehouseProducts.filter(p =>
-    (p.name?.toLowerCase().includes(search.toLowerCase()) || p.sku?.toLowerCase().includes(search.toLowerCase())) &&
-    stockByProduct[p.id]?.some(s => s.qty > 0)
-  );
+  const [occupancy, setOccupancy] = useState("");
+  const norm = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const query = norm(search);
+  const matches = p => p && [p.name,p.sku,p.size,p.color,p.brand].some(x => norm(x).includes(query));
+  const filteredLocations = locations.filter(l => {
+    const items = (stockByLocation[l.id] || []).filter(x=>x.qty>0);
+    if (occupancy && Boolean(items.length) !== (occupancy === "used")) return false;
+    return norm(l.name).includes(query) || norm(l.code).includes(query)
+      || items.some(x => matches(productMap[x.productId]));
+  });
+  const filteredProducts = warehouseProducts.filter(p => matches(p) && stockByProduct[p.id]?.some(s=>s.qty>0));
 
   return (
     <div className="space-y-4">
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        {[
-          { label: "Ubicaciones",   value: totalLocs,                    color: "text-amber-400" },
-          { label: "Ocupadas",      value: `${fullLocs}/${totalLocs}`,   color: "text-sky-400" },
-          { label: "Empaques total",value: totalPacks,                   color: "text-emerald-400" },
-        ].map((s,i) => (
-          <div key={i} className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 text-center">
-            <p className="text-[10px] text-slate-500 uppercase tracking-wider">{s.label}</p>
-            <p className={`text-lg sm:text-xl font-bold font-mono mt-0.5 ${s.color}`}>{s.value}</p>
-          </div>
-        ))}
-      </div>
-
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         {/* Search */}
         <div className="relative flex-1 min-w-36">
           <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar…"
+          <input value={search} onChange={e => setSearch(e.target.value)} aria-label="Buscar en almacén" placeholder={view === "ubicaciones" ? "Ubicación, prenda o SKU" : "Prenda, talla, color o SKU"}
             className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
         </div>
+        {view === "ubicaciones" && <select aria-label="Ocupación" value={occupancy} onChange={e=>setOccupancy(e.target.value)}
+          className="rounded-lg border border-slate-700 bg-slate-800 text-xs px-3 py-2">
+          <option value="">Todas las ubicaciones</option><option value="used">Ocupadas</option><option value="free">Disponibles</option>
+        </select>}
         {/* Vista */}
         <div className="flex gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
           <button onClick={() => setView("ubicaciones")} title="Ver por ubicación" aria-label="Ver por ubicación"
@@ -158,7 +144,7 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
             {filteredLocations.map(loc => {
               const items      = stockByLocation[loc.id] || [];
               const withStock  = items.filter(i => i.qty > 0);
-              const totalQty   = withStock.reduce((s, i) => s + (i.qty || 0), 0);
+              const totalQty   = withStock.reduce((s, i) => s + (Number(i.qty) || 0), 0);
               const isOccupied = withStock.length > 0;
               return (
                 <div key={loc.id} className={`bg-slate-800/60 border rounded-xl p-4 space-y-3 ${isOccupied ? "border-slate-600" : "border-slate-700/40"}`}>
@@ -206,8 +192,8 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
                             <div className="flex items-center gap-2">
                               <div className="w-1.5 h-1.5 rounded-full bg-amber-400 flex-shrink-0 mt-0.5"/>
                               <div className="flex-1 min-w-0">
-                                <p className="text-xs text-slate-200 truncate font-medium">{item.productName}</p>
-                                {item.sku && <p className="text-[10px] font-mono text-slate-500">{item.sku}</p>}
+                                <p className="text-xs text-slate-200 truncate font-medium">{prod?.name || item.productName || "Sin nombre"}</p>
+                                {(prod?.sku || item.sku) && <p className="text-[10px] font-mono text-slate-500">{prod?.sku || item.sku} · {[prod?.size, prod?.color].filter(Boolean).join(" / ")}</p>}
                               </div>
                               <div className="flex-shrink-0 bg-slate-700/60 border border-slate-600 px-2 py-0.5 rounded-lg text-right">
                                 <span className="text-xs font-bold font-mono text-amber-400">{item.qty}</span>
@@ -220,7 +206,7 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
                                 <span className="text-amber-400/80">= {totalUnits} unidades</span>
                                 <span className="text-slate-500 font-mono">×{packQty} und/{packName}</span>
                               </div>
-                              {unitPrice > 0 && (
+                              {canViewFinance && unitPrice > 0 && (
                                 <div className="flex items-center justify-between text-[11px]">
                                   {/* unitPrice = precio de cada EMPAQUE (ver DashboardModule.jsx,
                                       InventoryModule.jsx y ProductosTab.jsx — se guarda y se usa en
@@ -229,7 +215,7 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
                                       unidades individuales — antes se multiplicaba por totalUnits
                                       y el total salía inflado. */}
                                   <span className="text-emerald-400/80">{formatMoney(unitPrice, currencySymbol)} / {packName}</span>
-                                  <span className="text-slate-600">Total: {formatMoney(unitPrice * item.qty, currencySymbol)}</span>
+                                  <span className="text-slate-400">Total: {formatMoney(unitPrice * item.qty, currencySymbol)}</span>
                                 </div>
                               )}
                             </div>
@@ -242,7 +228,7 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
                   {/* Footer */}
                   <div className="flex items-center justify-between text-[11px] border-t border-slate-700/50 pt-2">
                     <span className="text-slate-500">{withStock.length} {withStock.length === 1 ? "producto" : "productos"}</span>
-                    {totalQty > 0 && <span className="font-mono font-bold text-amber-400">{totalQty} empaques total</span>}
+                    {totalQty > 0 && <span className="font-mono font-bold text-amber-400">{totalQty} en stock</span>}
                   </div>
                 </div>
               );
@@ -259,7 +245,7 @@ export default function MapaTab({ locations, stockByLocation, stockByProduct, wa
           <div className="space-y-2">
             {filteredProducts.map(p => {
               const locs = (stockByProduct[p.id] || []).filter(s => s.qty > 0);
-              const totalQty = locs.reduce((s, l) => s + (l.qty || 0), 0);
+              const totalQty = locs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
               return (
                 <div key={p.id} className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3">
                   <div className="flex items-center justify-between mb-2">

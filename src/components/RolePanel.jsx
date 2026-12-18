@@ -197,20 +197,20 @@ export default function PanelPage({
   ].filter(t => t.show);
 
   return (
-    <div className="max-w-[740px] mx-auto">
-      <h1 className="flex items-center gap-2 text-xl font-extrabold text-white mb-4 mt-1">
-        <LayoutPanelLeft size={18} className="text-amber-400" /> Panel
+    <div className="max-w-4xl mx-auto">
+      <h1 className="vf-panel rounded-2xl p-5 flex items-center gap-3 text-xl font-bold text-white mb-4 mt-1">
+        <LayoutPanelLeft size={21} className="text-amber-400" /> Panel<span className="ml-auto text-xs text-slate-300 font-medium">Configuración de cuenta</span>
       </h1>
 
       <div className="bg-slate-900 border border-slate-700/80 rounded-xl overflow-hidden shadow-lg shadow-black/20">
-        <div role="tablist" className="flex border-b border-slate-800 overflow-x-auto">
+        <div role="tablist" className="vf-account-tabs flex border-b border-slate-800 overflow-x-auto">
           {tabs.map(t => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
               <button key={t.id} role="tab" aria-selected={active} onClick={() => setTab(t.id)}
                 className={`flex items-center gap-1.5 px-3.5 py-3 text-[13px] font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
-                  active ? "text-amber-400 border-amber-400" : "text-slate-500 border-transparent hover:text-slate-300"}`}>
+                  active ? "text-amber-400 border-amber-400" : "text-slate-400 border-transparent hover:text-white"}`}>
                 <Icon size={14} /> {t.label}
               </button>
             );
@@ -283,7 +283,7 @@ function PerfilTab({ userProfile, companyName, onUpdatePhone, subscription, isBl
   const perms = getEffectivePermissions(userProfile);
   const activeKeys = Object.entries(perms).filter(([, v]) => v).map(([k]) => k);
   return (
-    <div className="space-y-3.5">
+    <div className={isOwner ? "vf-profile" : "space-y-4"}>
       <div className="flex items-center gap-3 pb-4 border-b border-slate-800">
         <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-base font-bold text-slate-900 flex-shrink-0">
           {(userProfile.name || userProfile.email || "?")[0]?.toUpperCase()}
@@ -414,8 +414,8 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   };
 
   return (
-    <div className="pt-4 border-t border-slate-800">
-      <p className="text-[11px] text-slate-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+    <div className="vf-plan rounded-2xl p-4 border border-amber-400/30 bg-amber-400/5">
+      <p className="text-[11px] text-amber-300 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
         <CreditCard size={12} /> Suscripción
       </p>
 
@@ -425,9 +425,9 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
         <span className="min-w-0 break-words">{statusLabel}</span>
       </div>
 
-      <p className="text-xs text-slate-400 mb-2.5">
-        Plan <strong className="text-white font-semibold">Pro</strong> · S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes
-      </p>
+      <p className="text-sm font-medium text-slate-200">Plan único VestiFlow</p>
+      <p className="text-2xl font-bold text-white tracking-tight my-1">S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes</p>
+      <p className="text-xs text-slate-300 mb-4">30 días por pago. Si renuevas antes, conservas tus días pendientes.</p>
 
       {!showPay ? (
         <button

@@ -1,0 +1,42 @@
+import { parseDate } from "./historyPeriods.js";
+
+export const blankFilters = {period:"Todo", from:"", to:"", source:"", kind:"", method:"", actor:"", search:""};
+export const actorOf = row => row.raw?.userName || row.raw?.createdBy || "";
+export const methodOf = row => row.paymentMethod || row.raw?.paymentMethod || row.raw?.refundMethod || "";
+export const negativeFlow = t => ["compra","ajuste_salida","devolucion_cliente"].includes(t.type);
+const normalize = v => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+
+export function dateWindow(f, now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const start = new Date(today);
+  const end = new Date(today);
+  switch (f.period) {
+    case "Hoy": break;
+    case "Ayer": start.setDate(start.getDate()-1); end.setDate(end.getDate()-1); break;
+    case "Últimos 7 días": start.setDate(start.getDate()-6); break;
+    case "Este mes": start.setDate(1); break;
+    case "Personalizado": return [parseDate(f.from),parseDate(f.to)];
+    default: return [null,null];
+  }
+  return [start,end];
+}
+
+export function filterHistory(rows, filters, now = new Date()) {
+  const f = {...blankFilters,...filters};
+  const [start,end] = dateWindow(f,now);
+  const q = normalize(f.search);
+  return rows.filter(t => {
+    if (f.source && f.source !== t.source) return false;
+    if (f.kind && (f.kind === "cancel" ? t.status !== "Cancelado" : t.type !== f.kind)) return false;
+    if (f.actor && f.actor !== actorOf(t)) return false;
+    if (f.method && f.method !== methodOf(t)) return false;
+    if (start || end) {
+      const d = parseDate(t.date) || parseDate(t.raw?.createdAt);
+      if (!d) return false;
+      d.setHours(0,0,0,0);
+      if ((start && d < start) || (end && d > end)) return false;
+    }
+    return !q || [t.product,t.sku,t.description,t.party,t.note,actorOf(t),t.raw?.receiptNumber]
+      .some(v => normalize(v).includes(q));
+  });
+}
