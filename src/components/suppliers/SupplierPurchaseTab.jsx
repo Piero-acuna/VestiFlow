@@ -169,7 +169,7 @@ function StatusLine({ error, msg }) {
 function LotClassifier({ lot, index, locations, onClassify }) {
   const remaining = lot.qtyTotal - lot.qtyClassified;
   const blank = () => ({ id: Math.random().toString(36).slice(2), entry: null, dest: "piso", qty: "" });
-  const [rows, setRows] = useState([blank()]);
+  const [rows, setRows] = useState(() => [blank()]);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   const total = rows.reduce((s, r) => s + (Math.floor(Number(r.qty)) || 0), 0);
@@ -281,10 +281,10 @@ export default function SupplierPurchaseTab({
         {canManageSuppliers && (
           <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
             <div className="grid grid-cols-2 gap-2 mb-4">
-              {[{ id: "known", label: "Prenda conocida", Icon: Shirt }, { id: "lot", label: "Lote surtido", Icon: Boxes }].map(({ id, label, Icon }) => (
+              {[{ id: "known", label: "Prenda conocida", icon: <Shirt size={13} /> }, { id: "lot", label: "Lote surtido", icon: <Boxes size={13} /> }].map(({ id, label, icon }) => (
                 <button key={id} type="button" onClick={() => setMode(id)} aria-pressed={mode === id}
                   className={`flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold border transition-colors ${mode === id ? "bg-amber-500 border-amber-500 text-slate-900" : "bg-slate-800 border-slate-600 text-slate-300 hover:border-slate-500"}`}>
-                  <Icon size={13} />{label}
+                  {icon}{label}
                 </button>
               ))}
             </div>

@@ -56,3 +56,40 @@ html, body, #root {
   }
 }
 
+
+.vf-shell {
+  background-image: radial-gradient(ellipse at 70% 0%, #18253e 0, transparent 38rem);
+  color-scheme: dark;
+}
+.vf-panel {
+  border: 1px solid #334155;
+  background: linear-gradient(118deg, #1c293f 0%, #111c31 60%, #172236 100%);
+  box-shadow: inset 0 1px #ffffff08, 0 10px 28px #02061724;
+}
+.vf-shell :where(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+.vf-shell button:disabled { cursor: not-allowed; opacity: .55 }
+.vf-shell :where(.overflow-x-auto, .overflow-y-auto) {
+  scrollbar-width: thin;
+  scrollbar-color: #52647e transparent;
+}
+.vf-shell table { font-variant-numeric: tabular-nums }
+@media (prefers-reduced-motion: reduce) {
+  .vf-shell * { transition-duration: 0s !important; scroll-behavior: auto !important }
+}
+.vf-inventory tr:focus-visible { outline: 2px solid #fbbf24; outline-offset: -2px }
+@media (max-width: 639px) {
+  .vf-inventory { table-layout: fixed }
+  .vf-inventory :is(th,td) { padding-inline: .35rem }
+  .vf-inventory th { font-size: .625rem; letter-spacing: .025em }
+  .vf-inventory tr > :first-child:not([colspan]),
+  .vf-inventory tr > :nth-last-child(2) { display: none }
+  .vf-inventory th:nth-child(3) { width: 3.7rem }
+  .vf-inventory th:nth-child(4) { width: 4.25rem }
+  .vf-inventory th:last-child { width: 2.4rem }
+  .vf-inventory td { overflow-wrap: anywhere }
+  .vf-inventory td:nth-child(2) > div { gap: .375rem }
+  .vf-inventory td:nth-child(2) span { max-width: 100% }
+}

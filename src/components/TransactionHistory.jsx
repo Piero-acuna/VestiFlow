@@ -4,6 +4,7 @@
 // proveedores) con filtros, gráficos y exportación a Excel.
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
+import { aggregateByPeriod, parseDate } from "../utils/historyPeriods";
 import { useState, useMemo } from "react";
 import {
   Search, ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
@@ -27,6 +28,25 @@ import { logError } from "../utils/logger";
 import EmitDocumentModal from "./einvoice/EmitDocumentModal";
 import EinvoiceBadge from "./einvoice/EinvoiceBadge";
 
+  // ── Tooltip personalizado ─────────────────────────────────────────────────
+  const CustomTooltip = ({ active, payload, label, currencySymbol }) => {
+    if (!active || !payload?.length) return null;
+    return (
+      <div className="bg-slate-800 border border-slate-700 rounded-xl p-3 shadow-2xl text-xs">
+        <p className="text-slate-400 font-medium mb-2">{label}</p>
+        {payload.map((entry, i) => (
+          <div key={i} className="flex items-center gap-2 mb-1">
+            <div className="w-2 h-2 rounded-full" style={{ background: entry.color }} />
+            <span className="text-slate-400">{entry.name}:</span>
+            <span className="font-bold font-mono" style={{ color: entry.color }}>
+              {entry.name === "Margen %" ? `${entry.value.toFixed(1)}%` : `${formatMoney(entry.value, currencySymbol)}`}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
 // ─── HISTORY TABLE ────────────────────────────────────────────────────────────
 const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "", einvoice }) => {
   const { companyCurrency } = useAuth();
@@ -47,18 +67,6 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   // filtro de la tabla de abajo): Inventario (ventas/compras de tienda),
   // Almacén/Proveedores (compras y ventas a proveedores), o los dos juntos.
   const [chartSource, setChartSource] = useState("all"); // "all" | "inventario" | "proveedores"
-
-  // ── Parsear fecha desde string "DD/MM/YYYY" o timestamp ──────────────────
-  const parseDate = (dateStr) => {
-    if (!dateStr) return null;
-    if (typeof dateStr === "object" && dateStr.toDate) return dateStr.toDate();
-    const parts = dateStr.split("/");
-    if (parts.length === 3) {
-      return new Date(`${parts[2]}-${parts[1].padStart(2,"0")}-${parts[0].padStart(2,"0")}`);
-    }
-    const d = new Date(dateStr);
-    return isNaN(d) ? null : d;
-  };
 
   // ── Historial unificado: Inventario + Almacén + Proveedores ──────────────
   // Se arma a partir de 3 colecciones distintas, evitando mostrar el mismo
@@ -210,11 +218,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       });
     });
 
-    return items.sort((a, b) => {
-      const ta = a.raw?.createdAt?.toDate ? a.raw.createdAt.toDate().getTime() : new Date(a.date || "1970-01-01").getTime();
-      const tb = b.raw?.createdAt?.toDate ? b.raw.createdAt.toDate().getTime() : new Date(b.date || "1970-01-01").getTime();
-      return tb - ta;
-    });
+    const timestamp = t => (parseDate(t.raw?.createdAt) || parseDate(t.date))?.getTime() ?? 0;
+    return items.sort((a, b) => timestamp(b) - timestamp(a));
   }, [rawTransactions, warehouseMovements, supplierSales, productAdjustments, canPurchase, canSell, canViewFinance]);
 
   // ── Datos para el gráfico de rentabilidad: por día, semana o mes ─────────
@@ -253,77 +258,9 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     return unifiedHistory.filter(t => t.type === "compra" || t.type === "venta_proveedor" || t.source === "Almacén");
   }, [unifiedHistory, chartSource]);
 
-  /**
-   * Junta `chartHistory` en baldes de tiempo (día / semana / mes) y calcula
-   * ingresos, egresos, ganancia y margen de cada balde. `periodsBack` decide
-   * cuántos baldes se muestran (ej. últimos 14 días, últimas 8 semanas).
-   */
-  // Lunes de la semana que contiene `d` — d.getDay() da 0=domingo..6=sábado.
-  // OJO con domingo (getDay()===0): "- getDay() + 1" da +1 día (el lunes de
-  // la semana SIGUIENTE) en vez de -6 (el lunes de ESTA semana, la que
-  // termina ese domingo) — por eso el caso 0 se trata aparte.
-  const mondayOf = (d) => {
-    const day = d.getDay();
-    const diffToMonday = day === 0 ? 6 : day - 1;
-    const monday = new Date(d);
-    monday.setDate(d.getDate() - diffToMonday);
-    return monday;
-  };
-
-  function aggregateByPeriod(period, periodsBack) {
-    const buckets = {};
-    const now = new Date();
-    const orderedKeys = [];
-
-    for (let i = periodsBack - 1; i >= 0; i--) {
-      let bucketDate, key, label;
-      if (period === "daily") {
-        bucketDate = new Date(now); bucketDate.setDate(now.getDate() - i);
-        key = bucketDate.toISOString().slice(0, 10);
-        label = bucketDate.toLocaleDateString("es-PE", { day: "2-digit", month: "short" });
-      } else if (period === "weekly") {
-        bucketDate = new Date(now); bucketDate.setDate(now.getDate() - i * 7);
-        bucketDate = mondayOf(bucketDate);
-        key = bucketDate.toISOString().slice(0, 10);
-        label = `${bucketDate.getDate()}/${bucketDate.getMonth() + 1}`;
-      } else {
-        bucketDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        key = `${bucketDate.getFullYear()}-${String(bucketDate.getMonth() + 1).padStart(2, "0")}`;
-        label = bucketDate.toLocaleDateString("es-PE", { month: "short", year: "2-digit" });
-      }
-      buckets[key] = { label, ingresos: 0, egresos: 0 };
-      orderedKeys.push(key);
-    }
-
-    chartHistory.forEach(t => {
-      if (t.amount == null) return; // movimiento sin valor monetario (entrada/salida/traslado/envío)
-      const d = parseDate(t.date);
-      if (!d) return;
-      let key;
-      if (period === "daily") {
-        key = d.toISOString().slice(0, 10);
-      } else if (period === "weekly") {
-        key = mondayOf(d).toISOString().slice(0, 10);
-      } else {
-        key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      }
-      if (!buckets[key]) return; // fuera del rango mostrado
-      if (t.type === "venta" || t.type === "venta_proveedor") buckets[key].ingresos += t.amount || 0;
-      // Una devolución de cliente resta de los ingresos del día en que se hizo.
-      if (t.type === "devolucion_cliente") buckets[key].ingresos -= t.amount || 0;
-      if (t.type === "compra" || t.type === "ajuste_salida")  buckets[key].egresos  += t.amount || 0;
-    });
-
-    return orderedKeys.map(k => {
-      const b = buckets[k];
-      const ganancia = calcGrossProfit(b.ingresos, b.egresos);
-      return { ...b, ganancia, margen: calcGlobalMarginPercent(b.ingresos, ganancia) };
-    });
-  }
-
-  const dailyData   = useMemo(() => aggregateByPeriod("daily",   14), [chartHistory]);
-  const weeklyData  = useMemo(() => aggregateByPeriod("weekly",   8), [chartHistory]);
-  const monthlyData = useMemo(() => aggregateByPeriod("monthly",  6), [chartHistory]);
+  const dailyData   = useMemo(() => aggregateByPeriod(chartHistory, "daily",   14), [chartHistory]);
+  const weeklyData  = useMemo(() => aggregateByPeriod(chartHistory, "weekly",   8), [chartHistory]);
+  const monthlyData = useMemo(() => aggregateByPeriod(chartHistory, "monthly",  6), [chartHistory]);
 
   const chartData =
     chartPeriod === "daily"  ? dailyData :
@@ -359,7 +296,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     .filter(t => t.type === "compra" || t.type === "ajuste_salida")
     .reduce((sum, t) => sum + (t.amount || 0), 0);
   // Ingresos NETOS: ventas (+ a proveedores) menos las devoluciones a clientes.
-  const totalVentas   = unifiedHistory
+  const totalVentas   = unifiedHistory.filter(t => t.status !== "Cancelado")
     .reduce((sum, t) => sum + (
       (t.type === "venta" || t.type === "venta_proveedor") ? (t.amount || 0)
       : t.type === "devolucion_cliente" ? -(t.amount || 0) : 0), 0);
@@ -502,25 +439,6 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     }
   }
 
-  // ── Tooltip personalizado ─────────────────────────────────────────────────
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (!active || !payload?.length) return null;
-    return (
-      <div className="bg-slate-800 border border-slate-700 rounded-xl p-3 shadow-2xl text-xs">
-        <p className="text-slate-400 font-medium mb-2">{label}</p>
-        {payload.map((entry, i) => (
-          <div key={i} className="flex items-center gap-2 mb-1">
-            <div className="w-2 h-2 rounded-full" style={{ background: entry.color }} />
-            <span className="text-slate-400">{entry.name}:</span>
-            <span className="font-bold font-mono" style={{ color: entry.color }}>
-              {entry.name === "Margen %" ? `${entry.value.toFixed(1)}%` : `${formatMoney(entry.value, currencySymbol)}`}
-            </span>
-          </div>
-        ))}
-      </div>
-    );
-  };
-
   if (loading) return <Spinner />;
 
   return (
@@ -599,7 +517,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
             {
               label: "Total Ingresos",
               value: `${formatMoney(totalVentas, currencySymbol)}`,
-              sub: `${unifiedHistory.filter(t=>t.type==="venta").length} ventas + ${unifiedHistory.filter(t=>t.type==="venta_proveedor").length} a proveedores${unifiedHistory.some(t=>t.type==="devolucion_cliente") ? ` − ${unifiedHistory.filter(t=>t.type==="devolucion_cliente").length} devoluciones` : ""}`,
+              sub: `${unifiedHistory.filter(t=>t.type==="venta").length} ventas + ${unifiedHistory.filter(t=>t.type==="venta_proveedor" && t.status !== "Cancelado").length} a proveedores${unifiedHistory.some(t=>t.type==="devolucion_cliente") ? ` − ${unifiedHistory.filter(t=>t.type==="devolucion_cliente").length} devoluciones` : ""}`,
               color: "text-emerald-400",
               bg: "bg-emerald-500/10 border-emerald-500/20",
               icon: <ArrowDownCircle size={16} />,
@@ -690,7 +608,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                 <XAxis dataKey="label" tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false}
                   tickFormatter={v => `${currencySymbol}${v >= 1000 ? (v/1000).toFixed(1)+"k" : v}`} width={52} />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
+                <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} cursor={{ fill: "rgba(255,255,255,0.03)" }} />
                 <Legend wrapperStyle={{ fontSize: 11, color: "#94a3b8", paddingTop: 12 }} />
                 <Bar dataKey="ingresos" name="Ingresos"  fill="#34d399" radius={[4,4,0,0]} />
                 <Bar dataKey="egresos"  name="Egresos"   fill="#60a5fa" radius={[4,4,0,0]} />
@@ -714,7 +632,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                 <XAxis dataKey="label" tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false}
                   tickFormatter={v => `${v.toFixed(0)}%`} width={40} />
-                <Tooltip content={<CustomTooltip />} cursor={{ stroke: "#fbbf24", strokeWidth: 1, strokeDasharray: "4 4" }} />
+                <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} cursor={{ stroke: "#fbbf24", strokeWidth: 1, strokeDasharray: "4 4" }} />
                 <Area type="monotone" dataKey="margen" name="Margen %"
                   stroke="#fbbf24" strokeWidth={2.5} fill="url(#margenGrad)" dot={{ fill: "#fbbf24", r: 3, strokeWidth: 0 }} />
               </AreaChart>

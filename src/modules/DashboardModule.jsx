@@ -160,13 +160,13 @@ export default function DashboardModule({
   return (
     <div className="space-y-5">
       {/* Saludo */}
-      <div className="flex items-center gap-2.5">
+      <div className="vf-panel rounded-2xl p-4 sm:p-5 flex items-center gap-3">
         <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center flex-shrink-0">
           <LayoutDashboard size={16} className="text-amber-400" />
         </div>
         <div className="min-w-0">
           <h2 className="text-base sm:text-lg font-bold text-white truncate">{greeting}, {userName.split(" ")[0]}</h2>
-          <p className="text-xs text-slate-500">{companyName} · {new Date().toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long" })}</p>
+          <p className="text-xs text-slate-300">{companyName} · {new Date().toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long" })}</p>
         </div>
       </div>
 

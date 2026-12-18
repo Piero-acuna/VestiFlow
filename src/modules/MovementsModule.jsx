@@ -5,7 +5,7 @@
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { matchesGarmentSearch } from "../utils/apparel";
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import {
   Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
   Minus, Trash2, Zap, Clock, BookOpen, Loader2, ScanBarcode,
@@ -86,10 +86,8 @@ const MovementsModule = ({
     canSell     && { id: "sale",     label: "🛒 Registrar Venta" },
     (canPurchase || canSell) && { id: "history", label: "📋 Historial" },
   ].filter(Boolean);
-  const [mvTab, setMvTab] = useState(innerTabs[0]?.id || "history");
-  useEffect(() => {
-    if (innerTabs.length && !innerTabs.some(t => t.id === mvTab)) setMvTab(innerTabs[0].id);
-  }, [canPurchase, canSell]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [requestedTab, setMvTab] = useState(innerTabs[0]?.id || "history");
+  const mvTab = innerTabs.some(t => t.id === requestedTab) ? requestedTab : innerTabs[0]?.id;
 
   // ── SALE / POS ─────────────────────────────────────────────────────────────
   const [sSearch,      setSSearch]      = useState("");
@@ -116,17 +114,20 @@ const MovementsModule = ({
   // siga en él — y si un producto se agotó o se borró mientras tanto, se
   // ajusta la cantidad o se lo saca del carrito en vez de dejarlo con
   // datos que ya no existen.
-  useEffect(() => {
+  const [previousProducts, setPreviousProducts] = useState(products);
+  if (previousProducts !== products) {
+    setPreviousProducts(products);
+    const byId = new Map(products.map(p => [p.id, p]));
     setCart(prev => {
       let changed = false;
       const next = prev
         .filter(item => {
-          const stillExists = products.some(p => p.id === item.id);
+          const stillExists = byId.has(item.id);
           if (!stillExists) changed = true;
           return stillExists;
         })
         .map(item => {
-          const live = products.find(p => p.id === item.id);
+          const live = byId.get(item.id);
           const liveStock = live.stock || 0;
           const liveUnitType = live.unitType || "unidad";
           // La presentación vendida puede haber cambiado de precio, o
@@ -143,7 +144,7 @@ const MovementsModule = ({
           const maxQty = liveUnitType === "peso" ? rawMaxQty : Math.floor(rawMaxQty);
           const cappedQty = Math.min(item.qty, maxQty);
           if (
-            livePrice !== item.price || liveMultiplier !== item.multiplier || livePres?.id !== item.presentationId ||
+            liveStock !== item.stock || livePrice !== item.price || liveMultiplier !== item.multiplier || livePres?.id !== item.presentationId ||
             live.name !== item.name || live.description !== item.description || (live.photos?.[0] || "") !== (item.photos?.[0] || "") || cappedQty !== item.qty || liveUnitType !== item.unitType
           ) {
             changed = true;
@@ -158,7 +159,7 @@ const MovementsModule = ({
         .filter(item => item.qty > 0);
       return changed ? next : prev;
     });
-  }, [products]);
+  }
   const [paymentMethod, setPaymentMethod] = useState("Efectivo");
   const [invoiceMsg,   setInvoiceMsg]   = useState("");
   const [saleError,    setSaleError]    = useState("");
@@ -395,7 +396,7 @@ const MovementsModule = ({
                         // Stock Bajo / Agotado), pero como color de texto simple
                         // acá — así el cajero ve de un vistazo qué le queda
                         // justo, sin tener que abrir el producto en Inventario.
-                        const stockColor = p.stock <= 5 ? "text-red-400" : p.stock <= 20 ? "text-amber-400" : "text-slate-500";
+                        const stockColor = p.stock <= (p.minStock ?? 0) ? "text-amber-400" : "text-emerald-400";
                         return (
                           <div key={p.id}
                             className={`p-3 bg-slate-700/40 border border-slate-600/40 rounded-xl transition-all text-left group ${single ? "hover:bg-slate-700 hover:border-amber-500/40 cursor-pointer" : ""}`}

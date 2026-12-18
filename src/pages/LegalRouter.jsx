@@ -38,7 +38,7 @@ function renderLegalPage(hash) {
   );
 }
 
-export function useLegalRoute() {
+function useLegalRoute() {
   const [currentHash, setCurrentHash] = useState(() =>
     typeof window !== 'undefined' ? window.location.hash : ''
   );

@@ -30,7 +30,7 @@ function setup({ session = null, updateUser, signUp } = {}) {
   return fake;
 }
 function Probe() {
-  const a = useAuth(); globalThis.__ctx = a;
+  const a = useAuth(); React.useLayoutEffect(() => { globalThis.__ctx = a; }, [a]);
   return <div data-testid="p">{`${a.currentUser ? String(a.currentUser.mustChangePassword) : "nouser"}|${a.recoveryMode}|${a.loading ? "loading" : "ready"}`}</div>;
 }
 const mount = async () => { render(<AuthProvider><Probe /></AuthProvider>); await waitFor(() => assert.match(screen.getByTestId("p").textContent, /ready/)); };

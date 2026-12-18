@@ -1,7 +1,8 @@
 // Requiere: node --experimental-test-module-mocks --test tests/api/
 import test, { mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { PLAN_AMOUNT_USD } from "../../src/config/pricing.js";
+const PLAN_AMOUNT_USD = 39.99;
+process.env.MP_PLAN_AMOUNT_USD = String(PLAN_AMOUNT_USD);
 import { CID, OTHER, makeRes, makeReq } from "./helpers.mjs";
 
 process.env.MP_ACCESS_TOKEN = "APP_USR-test";
@@ -64,4 +65,12 @@ test("Mercado Pago rechaza → 502", async () => {
   mpReply = { ok: false, json: { message: "invalid" } };
   const res = await call({ companyId: CID });
   assert.equal(res.statusCode, 502);
+});
+
+test("sin importe válido no crea preferencias", async () => {
+  try {
+    process.env.MP_PLAN_AMOUNT_USD = "0.001";
+    assert.equal((await call({ companyId: CID })).statusCode, 503);
+    assert.equal(mpFetch.length, 0);
+  } finally { process.env.MP_PLAN_AMOUNT_USD = String(PLAN_AMOUNT_USD); }
 });

@@ -1,13 +1,17 @@
 {
   "name": "vestiflow",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "npm run test:api && npm run test:ui",
+    "test:api": "node --experimental-test-module-mocks --test \"tests/api/*.test.mjs\"",
+    "test:ui": "node tests/frontend/run.mjs",
+    "test:browser": "node tests/browser/run.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
@@ -28,15 +32,21 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@sparticuz/chromium": "^133.0.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
     "autoprefixer": "^10.4.27",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "jsdom": "^26.1.0",
     "postcss": "^8.5.8",
+    "puppeteer-core": "^24.43.1",
     "tailwindcss": "^3.4.19",
     "vite": "^8.1.4"
   },

@@ -103,27 +103,19 @@ export default function InventoryApp() {
   const einvoiceState = useEinvoice(companyId, Boolean(companyId) && (perms.registrarVentas || perms.verMetricas));
   const einvoice = { ...einvoiceState, getIdToken: () => currentUser.getIdToken() };
 
-  const [activeTab, setActiveTab] = useState(visibleTabs[0]?.id || "inventory");
+  const [requestedTab, setActiveTab] = useState(visibleTabs[0]?.id || "inventory");
   // "app" = módulos (Inicio, Inventario…) · "panel" = página Panel (Mis Datos, Equipo…)
   const [view, setView] = useState("app");
   // Si cambian los permisos (o el usuario) y la pestaña activa ya no está
   // permitida, saltamos a la primera pestaña que sí puede ver.
-  useEffect(() => {
-    if (visibleTabs.length && !visibleTabs.some(t => t.id === activeTab)) {
-      setActiveTab(visibleTabs[0].id);
-    }
-  }, [userProfile, activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeTab = visibleTabs.some(t => t.id === requestedTab) ? requestedTab : visibleTabs[0]?.id;
 
-  // ── Equipo de la empresa (solo se carga si el usuario puede gestionarlo) ──
-  const [employees,        setEmployees]        = useState([]);
-  const [employeesLoading, setEmployeesLoading]  = useState(true);
+  const [team, setTeam] = useState(null);
+  const employees = canManage && team?.companyId === companyId ? team?.items ?? [] : [];
+  const employeesLoading = Boolean(companyId && canManage && team?.companyId !== companyId);
   useEffect(() => {
-    if (!companyId || !canManage) { setEmployeesLoading(false); return; }
-    const unsub = subscribeToEmployees(companyId, (items) => {
-      setEmployees(items);
-      setEmployeesLoading(false);
-    });
-    return unsub;
+    if (!companyId || !canManage) return;
+    return subscribeToEmployees(companyId, items => setTeam({ companyId, items }));
   }, [companyId, canManage]);
 
   // HALLAZGO CORREGIDO: estos 5 handlers (los de acá abajo también) no
@@ -240,10 +232,10 @@ export default function InventoryApp() {
   const smartAlerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots });
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100" style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
+    <div className="vf-shell min-h-screen bg-slate-950 text-slate-100" style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6">
-          <div className="flex items-center justify-between h-13 sm:h-14 gap-2">
+          <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
             {/* LEFT: logo + insignia + panel */}
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -333,7 +325,7 @@ export default function InventoryApp() {
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-1 bg-slate-800/50 p-1 sm:p-1.5 rounded-xl sm:rounded-2xl border border-slate-700/50 mb-5 sm:mb-6 w-full sm:w-fit overflow-x-auto">
+            <div className="flex items-center gap-1 bg-slate-800/50 p-1 sm:p-1.5 rounded-xl sm:rounded-2xl border border-slate-700/50 mb-5 sm:mb-6 w-full sm:w-fit max-w-full overflow-x-auto">
               {visibleTabs.map(tab => {
                 const icon = tab.id === "dashboard" ? <LayoutDashboard size={14} />
                   : tab.id === "inventory" ? <Package size={14} />
@@ -341,7 +333,7 @@ export default function InventoryApp() {
                   : tab.id === "warehouse" ? <Warehouse size={14} />
                   : <Truck size={14} />;
                 return (
-                  <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                  <button key={tab.id} aria-current={activeTab === tab.id ? "page" : undefined} onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center gap-1.5 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap flex-1 sm:flex-none justify-center ${activeTab === tab.id ? "bg-amber-500 text-slate-900 shadow-lg shadow-amber-500/25" : "text-slate-400 hover:text-slate-200"}`}>
                     {icon}<span>{tab.label}</span>
                   </button>

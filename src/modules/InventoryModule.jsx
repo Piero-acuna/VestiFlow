@@ -36,13 +36,21 @@ import { matchesGarmentSearch, variantLabel, groupByStyle, variantKey, normalize
 import NewGarmentModal from "../components/inventory/NewGarmentModal";
 import StocktakeModal from "../components/inventory/StocktakeModal";
 import { exportToExcel } from "../utils/exportExcel";
-import { ClipboardCheck } from "lucide-react";
+import { unitsToRestock, replenishmentList, replenishmentRows } from "../utils/replenishment";
+import { ClipboardCheck, ListPlus, RotateCcw } from "lucide-react";
 import { printGarmentLabels } from "../utils/printGarmentLabels";
 import { parseApparelImportRows, APPAREL_IMPORT_HEADERS, APPAREL_IMPORT_EXAMPLE } from "../utils/importApparel";
 
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 1 — INVENTORY
 // ══════════════════════════════════════════════════════════════════════════════
+function activateRow(event) {
+  if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
+    event.preventDefault();
+    event.currentTarget.click();
+  }
+}
+
 const InventoryModule = ({
   companyId, userName, canCreate, canEdit, canDelete, canViewFinance, canManageWarehouse,
   products, loadingProducts: loadingP, locations = [], warehouseProducts = [],
@@ -55,6 +63,8 @@ const InventoryModule = ({
   // exactamente los mismos datos.
 
   const [search,          setSearch]          = useState("");
+  const [category, setCategory] = useState("");
+  const [restocking, setRestocking] = useState(false);
   const [statusFilter,    setStatusFilter]    = useState("Todos");
   // Vista agrupada por prenda: una fila por prenda (con su stock total) que se
   // expande para ver sus tallas/colores. Con una búsqueda activa se muestran
@@ -82,7 +92,7 @@ const InventoryModule = ({
     () => adjustPresentations.find(p => p.id === adjustPresentationId) || adjustPresentations.find(p => Number(p.multiplier) === 1) || adjustPresentations[0] || null,
     [adjustPresentations, adjustPresentationId]
   );
-  useEffect(() => { setAdjustPresentationId(null); }, [selectedProductId]);
+
 
   // Historial del producto seleccionado — vive en la subcolección
   // products/{id}/history (ver src/services/firestore/products.js), NO en
@@ -91,8 +101,7 @@ const InventoryModule = ({
   const [productHistory,        setProductHistory]        = useState([]);
   const [loadingProductHistory, setLoadingProductHistory]  = useState(false);
   useEffect(() => {
-    if (!selectedProductId) { setProductHistory([]); return; }
-    setLoadingProductHistory(true);
+    if (!selectedProductId) return;
     const unsub = subscribeToProductHistory(companyId, selectedProductId, (items) => {
       setProductHistory(items);
       setLoadingProductHistory(false);
@@ -135,25 +144,6 @@ const InventoryModule = ({
       : res.skipped.length ? `Se omitieron por no tener código de barras: ${res.skipped.join(", ")}.` : "");
   };
 
-  const handleExportInventory = () => {
-    const rows = products.map(p => {
-      const row = {
-        "Nombre": p.baseName || p.name, "Categoría": p.category || "", "Marca": p.brand || "",
-        "Talla": p.size || "", "Color": p.color || "", "SKU": p.sku || "",
-        "Stock": p.stock ?? 0, "Stock Mínimo": p.minStock ?? 0,
-        [`Precio de Venta (${currencySymbol})`]: Number(p.price) || 0,
-      };
-      if (canViewFinance) row[`Costo (${currencySymbol})`] = Number(p.cost) || 0;
-      return row;
-    });
-    try {
-      exportToExcel(rows, "Vestiflow_Inventario", "Inventario");
-    } catch (err) {
-      logError("Error al exportar inventario:", err);
-      setCreatedNotice({ tone: "warn", text: "No se pudo generar el archivo de Excel. Inténtalo de nuevo." });
-    }
-  };
-
   // ── Importar Excel (una fila = una variante; ver utils/importApparel.js) ──
   const [showImport, setShowImport] = useState(false);
   const parseApparelRows = (rawRows) => parseApparelImportRows(rawRows, { products, warehouseProducts, locations });
@@ -168,15 +158,40 @@ const InventoryModule = ({
     if (result.stockErrors.length) throw new Error("La prenda se creó pero no se pudo cargar su stock inicial; ajústalo desde su ficha.");
   };
 
-  const filtered = useMemo(() => products.filter(p => {
-    // Busca por nombre, SKU, talla, color, marca o categoría ("polo m negro"),
-    // o por código de barras exacto/parcial.
-    return (matchesGarmentSearch(p, search) || (!!search && p.barcode?.includes(search))) &&
-      (statusFilter === "Todos" || p.status === statusFilter);
-  }), [products, search, statusFilter]);
+  const categories = useMemo(() => [...new Set(products.map(p => p.category).filter(Boolean))]
+    .sort((a,b) => a.localeCompare(b, "es")), [products]);
+  const matches = useMemo(() => products.filter(p =>
+    (!category || category === p.category) &&
+    (matchesGarmentSearch(p, search.trim()) || (!!search.trim() && String(p.barcode ?? "").includes(search.trim())))
+  ), [products, search, category]);
+  const filtered = useMemo(() => {
+    const scope = statusFilter === "Todos" ? matches : matches.filter(p => p.status === statusFilter);
+    return restocking ? replenishmentList(scope) : scope;
+  }, [matches, statusFilter, restocking]);
+  const totalNeeded = useMemo(() => filtered.reduce((sum,p) => sum + unitsToRestock(p), 0), [filtered]);
+  const isGrouped = grouped && !restocking;
+
+  const handleExportInventory = async () => {
+    const rows = restocking ? replenishmentRows(filtered) : filtered.map(p => {
+      const row = {
+        "Nombre": p.baseName || p.name, "Categoría": p.category || "", "Marca": p.brand || "",
+        "Talla": p.size || "", "Color": p.color || "", "SKU": p.sku || "",
+        "Stock": p.stock ?? 0, "Stock Mínimo": p.minStock ?? 0,
+        [`Precio de Venta (${currencySymbol})`]: Number(p.price) || 0,
+      };
+      if (canViewFinance) row[`Costo (${currencySymbol})`] = Number(p.cost) || 0;
+      return row;
+    });
+    try {
+      await exportToExcel(rows, restocking ? "Vestiflow_Reposicion" : "Vestiflow_Inventario", restocking ? "Reposición" : "Inventario");
+    } catch (err) {
+      logError("Error al exportar inventario:", err);
+      setCreatedNotice({ tone: "warn", text: "No se pudo generar el archivo de Excel. Inténtalo de nuevo." });
+    }
+  };
 
   const displayRows = useMemo(() => {
-    if (!grouped) return filtered.map(item => ({ kind: "item", item, nested: false }));
+    if (!isGrouped) return filtered.map(item => ({ kind: "item", item, nested: false }));
     const rows = [];
     for (const g of groupByStyle(filtered)) {
       if (g.items.length === 1 && !g.styleId) { rows.push({ kind: "item", item: g.items[0], nested: false }); continue; }
@@ -187,12 +202,15 @@ const InventoryModule = ({
       if (search.trim() || expandedStyles.has(g.key)) g.items.forEach(item => rows.push({ kind: "item", item, nested: true }));
     }
     return rows;
-  }, [filtered, grouped, expandedStyles, search]);
+  }, [filtered, isGrouped, expandedStyles, search]);
   // B-8: la lista dibuja de a PAGE_SIZE filas (con miles de variantes dibujar todo congelaba la
   // pantalla). Se vuelve a la primera página al cambiar la búsqueda o los filtros.
   const PAGE_SIZE = 100;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, statusFilter, grouped]);
+  const resetPage = () => setVisibleCount(PAGE_SIZE);
+  const resetFilters = () => {
+    setSearch(""); setCategory(""); setStatusFilter("Todos"); setRestocking(false); resetPage();
+  };
   const toggleStyle = (key) => setExpandedStyles(prev => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const openEdit = (p, e) => {
@@ -455,10 +473,10 @@ const InventoryModule = ({
   }
 
   const stats = [
-    { label: "Total Productos", value: products.length,                                      icon: <Box size={18} />,           color: "text-blue-400"    },
-    { label: "En Stock",        value: products.filter(p => p.status === "En Stock").length,   icon: <CheckCircle size={18} />,   color: "text-emerald-400" },
-    { label: "Stock Bajo",      value: products.filter(p => p.status === "Stock Bajo").length, icon: <AlertTriangle size={18} />, color: "text-amber-400"   },
-    { label: "Agotados",        value: products.filter(p => p.status === "Agotado").length,    icon: <X size={18} />,             color: "text-red-400"     },
+    { label: "Variantes", icon: <Box size={17} />, color: "text-sky-400" },
+    { label: "En stock", icon: <CheckCircle size={17} />, color: "text-emerald-400" },
+    { label: "Stock bajo", icon: <AlertTriangle size={17} />, color: "text-amber-400" },
+    { label: "Agotadas", icon: <X size={17} />, color: "text-rose-400" },
   ];
 
   return (
@@ -470,53 +488,73 @@ const InventoryModule = ({
           <button onClick={() => setCreatedNotice(null)} aria-label="Cerrar aviso"><X size={14} /></button>
         </div>
       )}
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-        {stats.map((s, i) => (
-          <div key={i} className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 sm:p-4 flex items-center gap-2 sm:gap-3">
-            <span className={`${s.color} bg-slate-700/50 p-1.5 sm:p-2 rounded-lg flex-shrink-0`}>{s.icon}</span>
-            <div className="min-w-0">
-              <div className="text-xl sm:text-2xl font-bold text-white font-mono">{s.value}</div>
-              <div className="text-xs text-slate-400 truncate">{s.label}</div>
-            </div>
+      <section aria-label="Inventario del piso de venta" className="vf-panel rounded-2xl p-3 sm:p-5 space-y-4">
+        <div className="flex flex-wrap gap-3 justify-between items-center">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight">Inventario</h2>
+            <p className="text-xs text-slate-400">Piso de venta · Elige un estado para filtrar</p>
           </div>
-        ))}
-      </div>
-
-      {/* Controls */}
-      <div className="flex flex-wrap gap-3 items-center">
-        <div className="relative flex-1 min-w-56">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Nombre, talla, color, SKU o código…"
-            className="w-full pl-9 pr-4 py-2.5 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
+          <button type="button" aria-pressed={restocking}
+            onClick={() => { setRestocking(!restocking); setStatusFilter("Todos"); resetPage(); }}
+            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border ${restocking ? "bg-amber-400 border-amber-400 text-slate-950" : "bg-amber-400/10 text-amber-300 border-amber-400/30 hover:bg-amber-400/20"}`}>
+            <ListPlus size={17} /> {restocking ? "Salir de reposición" : "Plan de reposición"}
+          </button>
         </div>
-        <div className="flex gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
-          {["Todos", ...STOCK_STATUS].map(s => (
-            <button key={s} onClick={() => setStatusFilter(s)}
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${statusFilter === s ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
-              {s}
-            </button>
-          ))}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+          {stats.map(({label, icon, color}, i) => {
+            const status = STOCK_STATUS[i-1] || "Todos";
+            const active = !restocking && status === statusFilter;
+            const count = i ? matches.filter(p => p.status === status).length : matches.length;
+            return <button key={label} type="button" aria-pressed={active}
+              onClick={() => { setStatusFilter(active ? "Todos" : status); setRestocking(false); resetPage(); }}
+              className={`text-left rounded-xl p-3 sm:p-4 flex items-center gap-3 transition-colors border ${active ? "border-amber-400/60 bg-amber-400/5" : "border-slate-700/70 bg-slate-800/60 hover:border-slate-500"}`}>
+              <span className={`${color} bg-slate-900/60 p-2 rounded-lg`}>{icon}</span>
+              <span><span className="block text-xl sm:text-2xl font-bold text-white tabular-nums">{loadingP ? "…" : count}</span>
+                <span className="block text-xs text-slate-300">{label}</span></span>
+            </button>;
+          })}
         </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="relative flex-1 min-w-[min(100%,16rem)]">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="search" aria-label="Buscar prendas" value={search} onChange={e => { setSearch(e.target.value); resetPage(); }}
+              placeholder="Nombre, talla, color, SKU o código…"
+              className="w-full pl-9 pr-3 py-2.5 bg-slate-950/40 border border-slate-700 rounded-lg text-sm text-slate-100 placeholder-slate-400" />
+          </div>
+          <select aria-label="Categoría" value={category} onChange={e => { setCategory(e.target.value); resetPage(); }}
+            className="max-w-full bg-slate-900 text-slate-200 border border-slate-700 rounded-lg text-sm py-2.5 px-3">
+            <option value="">Todas las categorías</option>
+            {categories.map(c => <option key={c}>{c}</option>)}
+          </select>
+          {(category || search || statusFilter !== "Todos" || restocking) &&
+            <button onClick={resetFilters} className="flex gap-1.5 items-center text-xs text-amber-300 p-2"><RotateCcw size={14}/>Limpiar</button>}
+        </div>
+        {restocking && <div className="text-sm text-amber-200 border-l-2 border-amber-400 pl-3">
+          <strong>{totalNeeded} unidades por reponer</strong>
+          <p className="text-xs text-slate-300 mt-1">Se sugiere superar el mínimo en una unidad por variante. Primero se muestran las agotadas. Revisa el almacén antes de comprar.</p>
+        </div>}
+      </section>
+      <div className="flex flex-wrap gap-2 items-center">
+        <span role="status" className="text-xs text-slate-300 mr-auto tabular-nums">{filtered.length} de {products.length} variantes</span>
         {canEdit && products.length > 0 && (
-          <button type="button" onClick={() => setShowStocktake(true)} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
+          <button type="button" aria-label="Conteo" onClick={() => setShowStocktake(true)} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
             <ClipboardCheck size={14} /> <span className="hidden sm:inline">Conteo</span>
           </button>
         )}
         {products.length > 0 && (
-          <button type="button" onClick={handleExportInventory} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
-            <FileSpreadsheet size={14} /> <span className="hidden sm:inline">Exportar</span>
+          <button type="button" disabled={!filtered.length} aria-label="Exportar resultados a Excel" onClick={handleExportInventory} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
+            <FileSpreadsheet size={14} /> <span className="inline">{restocking ? "Exportar reposición" : "Exportar"}</span>
           </button>
         )}
-        <button type="button" onClick={() => setGrouped(g => !g)} aria-pressed={grouped}
+        {!restocking && <button type="button" onClick={() => { setGrouped(g => !g); resetPage(); }} aria-pressed={grouped}
           className={`px-3 py-2.5 rounded-lg text-xs font-semibold border transition-colors ${grouped ? "bg-amber-500/15 border-amber-500/50 text-amber-300" : "bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200"}`}>
           Agrupar por prenda
-        </button>
+        </button>}
         {canCreate && (
           <>
             <button onClick={() => setShowImport(true)}
               className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-sm rounded-lg transition-colors">
-              <FileSpreadsheet size={15} /> <span className="hidden sm:inline">Importar</span> Excel
+              <FileSpreadsheet size={15} /> <span className="inline">Importar</span><span className="hidden sm:inline">Excel</span>
             </button>
             <button onClick={() => setShowNewProd(true)}
               className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-sm rounded-lg transition-colors">
@@ -535,12 +573,13 @@ const InventoryModule = ({
               El thead queda sticky arriba para no perder las columnas al
               bajar. */}
           <div className="overflow-x-auto max-h-[65vh] overflow-y-auto">
-            <table className="w-full text-sm">
+            <table className="vf-inventory w-full text-sm">
               <thead className="sticky top-0 z-10 bg-slate-800">
                 <tr className="border-b border-slate-700/80">
                   <th className="text-left py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">SKU</th>
                   <th className="text-left py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Prenda</th>
                   <th className="text-right py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Stock</th>
+                  {restocking && <th className="text-right py-3 px-4 text-xs text-amber-300 uppercase">Reponer</th>}
                   <th className="text-right py-3 px-4 text-xs text-slate-400 uppercase tracking-wider hidden sm:table-cell">Precio</th>
                   <th className="text-center py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Estado</th>
                   <th className="py-3 px-4 text-xs text-slate-400 uppercase tracking-wider"></th>
@@ -551,14 +590,14 @@ const InventoryModule = ({
                   if (row.kind === "group") {
                     const open = search.trim() || expandedStyles.has(row.key);
                     return (
-                      <tr key={`g-${row.key}`} onClick={() => toggleStyle(row.key)} aria-expanded={!!open}
+                      <tr tabIndex={0} onKeyDown={activateRow} key={`g-${row.key}`} onClick={() => toggleStyle(row.key)} aria-expanded={!!open}
                         className="border-b border-slate-700/40 cursor-pointer hover:bg-slate-700/40 transition-colors bg-slate-800/40">
                         <td className="py-3 px-4 font-mono text-xs text-slate-400">{row.sku}</td>
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
                             <PhotoThumb photos={row.photos} title={row.name} />
                             <div className="min-w-0">
-                              <span className="block text-slate-100 font-semibold truncate">{row.name}</span>
+                              <span className="block text-slate-100 font-semibold truncate">{row.name}</span><span className="block sm:hidden text-[10px] text-slate-400 truncate">{row.sku}</span>
                               <span className="text-[10px] text-slate-400">{open ? "▾" : "▸"} {row.items.length} variantes</span>
                             </div>
                           </div>
@@ -572,14 +611,16 @@ const InventoryModule = ({
                   }
                   const p = row.item;
                   return (
-                  <tr key={p.id} onClick={() => { setSelectedProdId(p.id); setAdjustError(""); setAdjustQty(""); }}
+                  <tr tabIndex={0} onKeyDown={activateRow} key={p.id} onClick={() => { setSelectedProdId(p.id); setAdjustError(""); setAdjustQty("");
+                      setAdjustPresentationId(null); setAdjustType("add"); setLabelMsg(""); setLabelCopies("");
+                      setProductHistory([]); setLoadingProductHistory(true); }}
                     className={`border-b border-slate-700/30 cursor-pointer hover:bg-slate-700/40 transition-colors group ${idx % 2 === 0 ? "" : "bg-slate-800/20"}`}>
                     <td className={`py-3 ${row.nested ? "pl-8 pr-4" : "px-4"} font-mono text-xs text-slate-400`}>{p.sku}</td>
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
                         <PhotoThumb photos={p.photos} title={p.baseName || p.name} />
                         <div className="min-w-0">
-                          <span className="block text-slate-200 font-medium group-hover:text-amber-400 transition-colors truncate">{p.baseName || p.name}</span>
+                          <span className="block text-slate-200 font-medium group-hover:text-amber-400 transition-colors truncate">{p.baseName || p.name}</span><span className="block sm:hidden text-[10px] text-slate-400 truncate">{p.sku}</span>
                           {variantLabel(p) && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-700/70 text-slate-300 mt-0.5">{variantLabel(p)}</span>
                           )}
@@ -589,6 +630,7 @@ const InventoryModule = ({
                     <td className="py-3 px-4 text-right font-mono font-bold">
                       <span className={p.stock === 0 ? "text-red-400" : p.stock <= p.minStock ? "text-amber-400" : "text-emerald-400"}>{p.stock}{p.unitType === "peso" ? " kg" : ""}</span>
                     </td>
+                    {restocking && <td className="py-3 px-4 text-right text-amber-300 font-bold tabular-nums">+{unitsToRestock(p)}<span className="block text-xs text-slate-400 font-normal">Mín. {p.minStock ?? 0}</span></td>}
                     <td className="py-3 px-4 text-right font-mono text-slate-300 hidden sm:table-cell">{formatMoney(p.price, currencySymbol)}</td>
                     <td className="py-3 px-4 text-center"><StatusBadge status={p.status} /></td>
                     <td className="py-3 px-4 text-center">
@@ -602,10 +644,10 @@ const InventoryModule = ({
                   </tr>
                   );
                 })}
-                {displayRows.length === 0 && <tr><td colSpan={6} className="text-center py-12 text-slate-500">No se encontraron prendas</td></tr>}
+                {displayRows.length === 0 && <tr><td colSpan={restocking ? 7 : 6} className="text-center py-12 text-slate-500">{restocking ? "Sin reposiciones pendientes para esta selección" : "No se encontraron prendas"}</td></tr>}
                 {displayRows.length > visibleCount && (
                   <tr>
-                    <td colSpan={6} className="text-center py-3">
+                    <td colSpan={restocking ? 7 : 6} className="text-center py-3">
                       <button type="button" onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
                         className="px-4 py-2 text-xs font-semibold text-amber-400 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors">
                         Mostrar más ({displayRows.length - visibleCount} restantes)
