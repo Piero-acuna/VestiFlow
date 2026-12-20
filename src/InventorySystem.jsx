@@ -12,7 +12,7 @@
 // proyecto y reduce el riesgo de conflictos de merge entre módulos.
 // ─────────────────────────────────────────────────────────────────────────────
 import {useOperations} from "./ops/core";
-import {Banknote,Tags,Contact,CalendarClock,Grid2x2,ChartColumn,ReceiptText,ShieldCheck} from "lucide-react";
+import {Tags,CalendarClock,ShieldCheck} from "lucide-react";
 import "./ops/style.css";
 import { LegalFooter } from "./components/legal/LegalLayout";
 import { useState, useEffect, lazy, Suspense } from "react";
@@ -23,7 +23,7 @@ import {
 import { useAuth } from "./contexts/AuthContext";
 import {
   subscribeToEmployees, updateUserPermissions, setEmployeeActive,
-  subscribeToCompany, updateCompanyBilling, subscribeToSubscription,
+  subscribeToSubscription,
 } from "./services/firestoreService";
 import PanelPage, { PanelButton, RoleBadge } from "./components/RolePanel";
 import { hasPermission, canSeeTab, TAB_DEFS } from "./config/permissions";
@@ -31,7 +31,6 @@ import { useCollection } from "./hooks/useCollection";
 import { useWarehouseData } from "./hooks/useWarehouseData";
 import AlertsMenu from "./components/shared/AlertsMenu";
 import BrandLogo from "./components/shared/BrandLogo";
-import useEinvoice from "./hooks/useEinvoice";
 import { buildSmartAlerts } from "./utils/smartAlerts";
 import PaywallScreen from "./components/PaywallScreen";
 import TrialBanner   from "./components/TrialBanner";
@@ -103,19 +102,11 @@ export default function InventoryApp() {
     eliminarRegistros:    hasPermission(userProfile, "eliminar_registros"),
   };
 
-  // Facturación electrónica SUNAT: configuración pública + comprobantes emitidos (en vivo).
-  const einvoiceState = useEinvoice(companyId, Boolean(companyId) && (perms.registrarVentas || perms.verMetricas));
-  const einvoice = { ...einvoiceState, getIdToken: () => currentUser.getIdToken() };
 
   const ctx=useOperations(companyId);
   const extra=[
-    ["cash","Caja",<Banknote size={16}/>,perms.registrarVentas||perms.registrarCompras],
     ["promo","Promociones",<Tags size={16}/>,isOwner],
-    ["clients","Clientes",<Contact size={16}/>,perms.registrarVentas],
     ["holds","Reservas y vales",<CalendarClock size={16}/>,perms.registrarVentas],
-    ["matrix","Tallas y compras",<Grid2x2 size={16}/>,perms.verInventario],
-    ["reports","Finanzas y metas",<ChartColumn size={16}/>,perms.verMetricas],
-    ["docs","Comprobantes",<ReceiptText size={16}/>,perms.verMetricas||perms.registrarVentas],
     ["admin","Administración SaaS",<ShieldCheck size={16}/>,ctx.admin],
   ].filter(x=>x[3]).map(([id,label,icon])=>({id,label,icon}));
   visibleTabs.push(...extra);
@@ -168,25 +159,6 @@ export default function InventoryApp() {
       await setEmployeeActive(companyId, uid, active);
     } catch (err) {
       logError("Error al activar/desactivar empleado:", err);
-      throw err;
-    }
-  }
-
-  // ── Datos de Facturación de la empresa (Razón Social, RUC, etc.) ──────────
-  const [billing, setBilling] = useState(null);
-  useEffect(() => {
-    if (!companyId) return;
-    const unsub = subscribeToCompany(companyId, (company) => {
-      setBilling(company?.billing || null);
-    });
-    return unsub;
-  }, [companyId]);
-
-  async function handleSaveBilling(data) {
-    try {
-      await updateCompanyBilling(companyId, data);
-    } catch (err) {
-      logError("Error al guardar datos de facturación:", err);
       throw err;
     }
   }
@@ -323,10 +295,7 @@ export default function InventoryApp() {
             onRegisterEmployee={handleRegisterEmployee}
             onChangePermissions={handleChangePermissions}
             onToggleActive={handleToggleActive}
-            billing={billing}
-            onSaveBilling={handleSaveBilling}
             onUpdatePhone={updatePhone}
-            einvoice={einvoice}
             subscription={subscription}
             isBlocked={isBlocked}
             trialDaysLeft={trialDaysLeft}
@@ -381,12 +350,11 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "movements" && (
-                  <MovementsModule ctx={ctx} go={setActiveTab} companyId={companyId} userName={userName}
+                  <MovementsModule ctx={ctx} companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
-                    canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros} billing={billing}
+                    canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros}
                     products={products} loadingProducts={loadingProducts}
                     warehouseMovements={movements} supplierSales={supplierSales}
-                    einvoice={einvoice}
                     />
                 )}
                 {activeTab === "warehouse" && (
@@ -400,13 +368,13 @@ export default function InventoryApp() {
                 {activeTab === "suppliers" && (
                   <SuppliersModule companyId={companyId} userName={userName}
                     canManageSuppliers={perms.gestionarProveedores} canDelete={perms.eliminarRegistros}
-                    canViewFinance={perms.verMetricas} billing={billing}
+                    canViewFinance={perms.verMetricas}
                     suppliers={suppliers} loadingSuppliers={loadingSuppliers}
                     supplierSales={supplierSales} loadingSupplierSales={loadingSupplierSales}
                     warehouseProducts={warehouseProducts} warehouseStock={stock} warehouseLocations={locations}
                     products={products} assortedLots={assortedLots} />
                 )}
-                {extra.some(x=>x.id===activeTab)&&<Business key={companyId+activeTab} page={activeTab} ctx={ctx} products={products} suppliers={suppliers} perms={perms} einvoice={einvoice} go={setActiveTab}/>}
+                {extra.some(x=>x.id===activeTab)&&<Business key={companyId+activeTab} page={activeTab} ctx={ctx} products={products} go={setActiveTab}/>}
               </Suspense>
             )}
             </main>

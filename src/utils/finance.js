@@ -109,7 +109,9 @@ export function warehouseSummary(products, stockByProduct, locations) {
     else unpriced++;
   }
   const round = n => Math.round((n + Number.EPSILON) * 100) / 100;
-  return { value: round(value), reference: round(reference), missing, unpriced, outCount,
+  const profit = missing || unpriced ? null : round(round(reference) - round(value));
+  const margin = profit == null || round(reference)<=0 ? null : profit * 100 / round(reference);
+  return { value: round(value), reference: round(reference), profit, margin, missing, unpriced, outCount,
     total: products.length, locations: locations.length,
     occupied: locations.filter(l => occupied.has(l.id)).length };
 }

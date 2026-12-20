@@ -78,8 +78,5 @@ export function useOperations(company) {
   }
   const view = state.company === company ? state : {};
   const list = (kind) => (view.records || []).filter((r) => r.kind === kind);
-  const shift = list("shift").find(
-    (r) => r.actor === view.uid && r.state === "active",
-  );
-  return { ...view, shift, list, send, busy, notice, reload, company };
+  return { ...view, list, send, busy, notice, reload, company };
 }

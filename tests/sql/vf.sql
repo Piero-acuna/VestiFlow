@@ -33,18 +33,21 @@ set role authenticated;
 set request.jwt.claim.sub='aaaaaaaa-0000-0000-0000-000000000001';
 do $$
 declare c uuid:=auth.uid(); k uuid:=gen_random_uuid(); p uuid:='a1000000-0000-0000-0000-000000000001';
- b jsonb; r jsonb; q jsonb; cid uuid; h uuid; v uuid; fail boolean:=false;
+ b jsonb; r jsonb; q jsonb; sid uuid; h uuid; v uuid; fail boolean:=false;
 begin
  begin perform vf_ops('bbbbbbbb-0000-0000-0000-000000000003','read'); exception when others then fail:=true; end;
  assert fail;
- perform vf_ops(c,'open','{"amount":100}',gen_random_uuid());
  perform vf_ops(c,'promo','{"name":"Oferta","mode":"2x1","qty":2,"value":1,"minimum":0,"start":"2020-01-01","end":"2099-01-01"}',gen_random_uuid());
- perform vf_ops(c,'customer','{"name":"Ana","doc":"12345678"}',gen_random_uuid());
- select (x->>'id')::uuid into cid from jsonb_array_elements(vf_ops(c,'read')->'records') x where x->>'kind'='customer';
- perform vf_ops(c,'hold',jsonb_build_object('customer',cid,'product',p,'qty',2,'due',current_date+5),gen_random_uuid());
+ perform vf_ops(c,'hold',jsonb_build_object('reference','Ana','product',p,'qty',2,'due',current_date+5),gen_random_uuid());
  select (x->>'id')::uuid into h from jsonb_array_elements(vf_ops(c,'read')->'records') x where x->>'kind'='hold';
+ fail:=false;
+ begin perform vf_ops(c,'sale','{}',gen_random_uuid()); exception when others then fail:=sqlerrm like 'Abre un turno%'; end;
+ assert fail;
+ sid:=(caja_operar(c,'abrir',null,100,'',gen_random_uuid())->>'id')::uuid;
+ perform caja_operar(c,'ingreso',sid,5,'Cambio',gen_random_uuid());
+ perform caja_operar(c,'retiro',sid,3,'Movilidad',gen_random_uuid());
  perform vf_ops(c,'deposit',jsonb_build_object('id',h,'amount',10),gen_random_uuid());
- b:=jsonb_build_object('id',h,'customer',cid,'cart',jsonb_build_array(jsonb_build_object('id',p,'qty',2)));
+ b:=jsonb_build_object('id',h,'turno',sid,'cart',jsonb_build_array(jsonb_build_object('id',p,'qty',2)));
  q:=vf_ops(c,'quote',b);
  assert (q->>'total')::numeric=50;
  b:=b||jsonb_build_object('quote',q,'split','{"Yape":25,"Efectivo":15}'::jsonb);
@@ -55,49 +58,43 @@ begin
  r:=vf_ops(c,'return',jsonb_build_object('id',r->'ids'->>0,'qty',1,'method','Vale','restock',true),gen_random_uuid());
  assert (r->>'refund')::numeric=25;
  v:=(r->>'voucher')::uuid;
- b:=jsonb_build_object('voucher',v,'voucherBalance',25,'cart',jsonb_build_array(jsonb_build_object('id',p,'qty',1)));
+ b:=jsonb_build_object('voucher',v,'voucherBalance',25,'turno',sid,'cart',jsonb_build_array(jsonb_build_object('id',p,'qty',1)));
  q:=vf_ops(c,'quote',b);
  perform vf_ops(c,'sale',b||jsonb_build_object('quote',q,'split','{"Efectivo":25}'::jsonb),gen_random_uuid());
- perform vf_ops(c,'flow','{"type":"Gasto","amount":10,"note":"Luz"}',gen_random_uuid());
- perform vf_ops(c,'batch',jsonb_build_object('supplier','5a5a5a5a-0000-0000-0000-000000000001','items',jsonb_build_array(jsonb_build_object('id',p,'qty',3,'cost',20)),'method','Transferencia'),gen_random_uuid());
- assert (select stock from products where id=p)=11;
- assert jsonb_array_length(vf_ops(c,'report',jsonb_build_object('from',current_date-1,'to',current_date+1))->'lines')=4;
- perform vf_ops(c,'close','{"amount":140}',gen_random_uuid());
- raise notice 'OK empresa, turno, descuento, reserva, mixto, reintento, vale, lote, reporte, arqueo';
+
+ r:=caja_operar(c,'cerrar',sid,152,'',gen_random_uuid());
+ assert (r->>'diferencia')::numeric=0 and (r->>'digital')::numeric=25 and (r->>'efectivo')::numeric=40,r::text;
+ assert jsonb_array_length(caja_operar(c,'historial'))=1;
+end $$;
+do $$
+declare a text; denied boolean;
+begin
+ foreach a in array array['open','flow','close','goal','report','batch','account','settle','adjustment','resolved','customer'] loop
+ denied:=false;
+ begin perform vf_ops(auth.uid(),a,'{}',gen_random_uuid()); exception when others then denied:=sqlerrm='Operación no disponible'; end;
+ assert denied,a;
+ end loop;
+ raise notice 'OK bloqueo sin turno, arqueo mixto, reserva por referencia, vale y módulos retirados';
 end $$;
 reset role;
+
 set role authenticated;
-set request.jwt.claim.sub='aaaaaaaa-0000-0000-0000-000000000001';
-do $$
-declare c uuid:=auth.uid(); p uuid:='a1000000-0000-0000-0000-000000000001'; k uuid; q jsonb;b jsonb;bad boolean:=false;
-begin
- perform vf_ops(c,'open','{"amount":10}',gen_random_uuid());
- perform vf_ops(c,'account','{"note":"Cliente prueba","amount":50,"direction":"Cobrar","due":"2028-01-01"}',gen_random_uuid());
- select (x->>'id')::uuid into k from jsonb_array_elements(vf_ops(c,'read')->'records') x where x->>'kind'='account';
- perform vf_ops(c,'settle',jsonb_build_object('id',k,'amount',20),gen_random_uuid());
- begin perform vf_ops(c,'settle',jsonb_build_object('id',k,'amount',35),gen_random_uuid()); exception when others then bad:=true; end;
- assert bad;
- perform vf_ops(c,'goal',jsonb_build_object('amount',1000,'rate',3,'manualMax',10,'seller','eeeeeeee-0000-0000-0000-000000000002'),gen_random_uuid());
- perform vf_ops(c,'promo','{"name":"Código","mode":"percent","qty":1,"value":20,"minimum":0,"start":"2020-01-01","end":"2099-01-01","code":"CLUB","limit":1}',gen_random_uuid());
- b:=jsonb_build_object('cart',jsonb_build_array(jsonb_build_object('id',p,'qty',1)),'coupon','club');
- q:=vf_ops(c,'quote',b);
- assert (q->>'total')::numeric=40;
- bad:=false;
- begin perform vf_ops(c,'sale',b||jsonb_build_object('quote',q,'split','{"Efectivo":39}'::jsonb),gen_random_uuid());exception when others then bad:=true; end;
- assert bad;
- perform vf_ops(c,'sale',b||jsonb_build_object('quote',q,'split','{"Efectivo":40}'::jsonb),gen_random_uuid());
- assert (vf_ops(c,'quote',b)->>'total')::numeric=50;
- perform vf_ops(c,'close','{"amount":70}',gen_random_uuid());
- raise notice 'OK límites de uso, saldos y reversión del pago incorrecto';
-end $$;
 set request.jwt.claim.sub='eeeeeeee-0000-0000-0000-000000000002';
 do $$
-declare c uuid:='aaaaaaaa-0000-0000-0000-000000000001'; b jsonb:='{"cart":[{"id":"a1000000-0000-0000-0000-000000000001","qty":1}],"manual":10}'; bad boolean:=false;
+declare c uuid:='aaaaaaaa-0000-0000-0000-000000000001'; denied boolean:=false;
 begin
- assert (vf_ops(c,'quote',b)->>'total')::numeric=45;
- begin perform vf_ops(c,'quote',b||'{"manual":11}');exception when others then bad:=true; end; assert bad;
- bad:=false;
- begin perform vf_ops(c,'admin');exception when others then bad:=true; end;assert bad;
- raise notice 'OK permisos de cajero y descuento delegado';
+ perform caja_operar(c,'abrir',null,30,'',gen_random_uuid());
+ begin perform caja_operar(c,'historial'); exception when others then denied:=true; end;
+ assert denied;
+end $$;
+set request.jwt.claim.sub='aaaaaaaa-0000-0000-0000-000000000001';
+do $$
+declare c uuid:=auth.uid(); s uuid;
+begin
+ s:=(caja_operar(c,'abiertos')->0->>'id')::uuid;
+ assert s is not null;
+ assert (caja_operar(c,'cerrar',s,28,'',gen_random_uuid())->>'diferencia')::numeric=-2;
+ assert jsonb_array_length(caja_operar(c,'abiertos'))=0;
+ raise notice 'OK permisos y cierre de empleado';
 end $$;
 reset role;

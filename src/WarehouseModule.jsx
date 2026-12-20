@@ -1,3 +1,4 @@
+import WarehouseValues from "./components/WarehouseValues";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/WarehouseModule.jsx
 // Módulo completo de Almacén: orquesta las 4 pestañas (Mapa, Mis Productos,
@@ -74,31 +75,38 @@ export default function WarehouseModule({
 
   return (
     <div className="space-y-5">
-      <header className="vf-panel rounded-2xl p-4 flex gap-3 items-center">
-        <Warehouse size={21} className="text-amber-400"/>
-        <div><h2 className="font-bold text-lg">Almacén</h2>
-          <p className="text-xs text-slate-300">Existencias y distribución por ubicación</p></div>
-      </header>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          [canViewFinance ? "Almacén al costo" : "Con stock", canViewFinance ? formatMoney(summary.value,currencySymbol) : summary.total - summary.outCount,
-            <Warehouse size={17} className="text-blue-400"/>, canViewFinance ? (summary.missing ? `Parcial · ${summary.missing} sin costo` : "Costo promedio") : "Productos disponibles"],
-          ["Productos",summary.total,<Boxes size={17} className="text-amber-400"/>,"Catálogo de almacén"],
-          ["Ubicaciones",summary.locations,<MapPin size={17} className="text-emerald-400"/>,`${summary.occupied} con existencias`],
-          ["Sin stock",summary.outCount,<PackageX size={17} className="text-rose-400"/>,"Productos agotados"],
-        ].map(([title,value,icon,caption]) =>
-          <article key={title} className="vf-panel rounded-2xl p-3 sm:p-4">
-            <div className="flex items-center justify-between gap-1 text-slate-300 text-xs font-medium">{title}{icon}</div>
-            <p className="text-lg sm:text-xl font-bold tabular-nums my-1 break-words">{value}</p>
-            <p className="text-xs text-slate-400">{caption}</p>
-          </article>)}
+      {/* Resumen — visible en cualquier pestaña de Almacén */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-blue-500/10 text-blue-400"><Warehouse size={16} /></div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">{canViewFinance ? "Almacén al costo" : "Existencias"}</p>
+            <p className="text-sm font-bold text-white break-words">{canViewFinance ? formatMoney(summary.value, currencySymbol) : "Acceso operativo"}</p>{canViewFinance && summary.missing>0 && <small className="text-amber-300">Valor parcial</small>}
+          </div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400"><Boxes size={16} /></div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Productos</p>
+            <p className="text-sm font-bold text-white break-words">{summary.total}</p>
+          </div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400"><MapPin size={16} /></div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Ubicaciones</p>
+            <p className="text-sm font-bold text-white break-words">{summary.locations}</p>
+          </div>
+        </div>
+        <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-red-500/10 text-red-400"><PackageX size={16} /></div>
+          <div className="min-w-0">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Sin stock</p>
+            <p className="text-sm font-bold text-white break-words">{summary.outCount}</p>
+          </div>
+        </div>
       </div>
-      {canViewFinance && <div className="vf-total">
-        <div><h3 className="text-sm font-bold">Valor a precio de referencia</h3>
-          <p className="text-xs text-slate-300">{summary.unpriced ? `Parcial · ${summary.unpriced} sin precio` : "Según los precios registrados en almacén"}</p></div>
-        <strong className="text-amber-300 text-lg tabular-nums">{formatMoney(summary.reference,currencySymbol)}</strong>
-      </div>}
-
+      {canViewFinance && <WarehouseValues summary={summary} symbol={currencySymbol}/>}
       {/* Inner tabs */}
       <div className="vf-wh-tabs flex w-full max-w-full sm:w-fit gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 overflow-x-auto">
         {INNER_TABS.map(t => (

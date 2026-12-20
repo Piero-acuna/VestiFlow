@@ -5,15 +5,14 @@
 // mismo botón pasa a "← Volver"). Pestañas:
 //   • "Mis Datos"     → datos del usuario, celular y suscripción (todos; pagar: Dueño)
 //   • "Equipo"        → registrar empleados y editar sus PERMISOS GRANULARES (Dueño)
-//   • "Facturación"   → datos de la empresa para los comprobantes (Dueño)
 //   • "Dispositivos"  → lector de código de barras e impresora de ESTE terminal
 //   • "Soporte"       → contacto y enlaces de ayuda
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   LayoutPanelLeft, UserPlus, Users, Mail, Lock, User as UserIcon,
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
-  Power, PowerOff, ChevronDown, Settings2, Save, Receipt, Building2,
+  Power, PowerOff, ChevronDown, Settings2, Save, Building2,
   Package, BarChart2, Warehouse, Truck, Sliders, Zap, Loader2,
   ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, Instagram, Copy, Check, ExternalLink,
 } from "lucide-react";
@@ -23,7 +22,6 @@ import { SUPPORT_CHANNELS } from "../config/support";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
 import PaywallScreen from "./PaywallScreen";
-import EinvoiceSettings from "./einvoice/EinvoiceSettings";
 import { DeviceSettingsPanel } from "./DeviceSettingsModal";
 
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
@@ -181,17 +179,15 @@ export default function PanelPage({
   userProfile, companyName, canManage,
   employees, employeesLoading,
   onRegisterEmployee, onChangePermissions, onToggleActive,
-  billing, onSaveBilling, onUpdatePhone, einvoice,
+  onUpdatePhone,
   subscription, isBlocked, trialDaysLeft, companyId, getIdToken,
 }) {
   const [tab,      setTab]      = useState("perfil");
   const [showForm, setShowForm] = useState(false);
-  const isOwner = userProfile?.role === "owner";
 
   const tabs = [
     { id: "perfil",       label: "Mis Datos",    icon: UserIcon,    show: true },
     { id: "equipo",       label: "Equipo",       icon: Users,       show: canManage },
-    { id: "facturacion",  label: "Facturación",  icon: Receipt,     show: isOwner },
     { id: "dispositivos", label: "Dispositivos", icon: ScanBarcode, show: true },
     { id: "soporte",      label: "Soporte",      icon: LifeBuoy,    show: true },
   ].filter(t => t.show);
@@ -236,29 +232,6 @@ export default function PanelPage({
               onToggleActive={onToggleActive}
               currentUid={userProfile?.id}
             />
-          )}
-          {tab === "facturacion" && isOwner && (
-            <div className="space-y-6">
-              <BillingTab billing={billing} onSave={onSaveBilling} />
-              {einvoice?.status === "unavailable" ? (
-                <div role="status" className="pt-6 border-t border-slate-800">
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-xs text-amber-200 leading-relaxed">
-                    <p className="font-semibold text-amber-300 mb-1">La facturación electrónica SUNAT aún no está instalada en tu base de datos.</p>
-                    <p>Falta aplicar la migración <span className="font-mono">0042_einvoice_sunat.sql</span> en Supabase (SQL Editor) y recargar esta página. Mientras tanto el resto de la app funciona normal.</p>
-                  </div>
-                </div>
-              ) : einvoice?.status === "error" ? (
-                <div role="alert" className="pt-6 border-t border-slate-800 flex items-center justify-between gap-3 text-xs text-slate-400">
-                  <span>No se pudo cargar la facturación electrónica. Revisa tu conexión.</span>
-                  <button type="button" onClick={einvoice.reload} className="px-3 py-1.5 bg-slate-800 border border-slate-700 hover:border-amber-500/50 rounded-lg text-slate-200 font-semibold">Reintentar</button>
-                </div>
-              ) : einvoice?.settings ? (
-                <EinvoiceSettings companyId={companyId} getIdToken={getIdToken}
-                  settings={einvoice.settings} onSaved={einvoice.reload} />
-              ) : (
-                <p className="text-xs text-slate-500 pt-6 border-t border-slate-800">Cargando facturación electrónica…</p>
-              )}
-            </div>
           )}
           {tab === "dispositivos" && <DeviceSettingsPanel />}
           {tab === "soporte" && <SupportTab />}
@@ -565,151 +538,6 @@ function EquipoTab({
     </div>
   );
 }
-
-// ── Pestaña: Facturación (Datos del Dueño para emitir comprobantes) ─────────
-function BillingTab({ billing, onSave }) {
-  const [form, setForm] = useState(() => ({
-    razonSocial: billing?.razonSocial || "",
-    ruc:         billing?.ruc         || "",
-    direccion:   billing?.direccion   || "",
-    telefono:    billing?.telefono    || "",
-    email:       billing?.email       || "",
-    serie:       billing?.serie       || "F001",
-    printFormat: billing?.printFormat || "a4",
-  }));
-  const [saving,  setSaving]  = useState(false);
-  const [saved,   setSaved]   = useState(false);
-  const [error,   setError]   = useState("");
-  // BUG QUE ESTO CORRIGE: antes el guard de abajo era solo `if (!saving)`,
-  // así que si `billing` se refrescaba desde afuera (ej. la suscripción de
-  // Realtime de la empresa disparando de nuevo, con los mismos valores de
-  // siempre pero un objeto nuevo) MIENTRAS el Dueño estaba a media edición
-  // sin haber apretado "Guardar" todavía (`saving` seguía en `false`), el
-  // formulario se pisaba con lo que hubiera en el servidor y se perdía lo
-  // que estaba escribiendo. `dirty` marca "hay cambios sin guardar" desde
-  // el primer tecleo hasta que se guarda con éxito — ahí sí es seguro
-  // sincronizar con lo que llega de afuera.
-  const [dirty,   setDirty]   = useState(false);
-
-  // Si llegan datos nuevos desde Supabase (o se cargan por primera vez),
-  // refrescamos el formulario solo si el Dueño no tiene cambios sin guardar.
-  useEffect(() => {
-    if (!dirty) {
-      setForm({
-        razonSocial: billing?.razonSocial || "",
-        ruc:         billing?.ruc         || "",
-        direccion:   billing?.direccion   || "",
-        telefono:    billing?.telefono    || "",
-        email:       billing?.email       || "",
-        serie:       billing?.serie       || "F001",
-        printFormat: billing?.printFormat || "a4",
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [billing]);
-
-  function set(key, value) {
-    setForm(f => ({ ...f, [key]: value }));
-    setDirty(true);
-    setSaved(false);
-  }
-
-  async function handleSave() {
-    setError("");
-    if (!form.razonSocial.trim()) {
-      setError("La razón social / nombre del negocio es obligatoria.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await onSave(form);
-      setDirty(false);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (err) {
-      setError(logAndGetErrorMessage(err, "Error al guardar datos de facturación:", "No se pudo guardar."));
-    }
-    setSaving(false);
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-start gap-2 p-2.5 bg-sky-500/10 border border-sky-500/30 rounded-lg text-[11px] text-sky-300 leading-snug">
-        <Building2 size={13} className="flex-shrink-0 mt-0.5" />
-        Estos datos aparecen en los comprobantes (PDF) que se generan al registrar una venta o al marcar una compra a proveedor como "Entregado". Son comprobantes de uso interno, no facturas electrónicas SUNAT.
-      </div>
-
-      {error && (
-        <div className="flex items-start gap-2 p-2 bg-red-500/10 border border-red-500/30 rounded-lg text-[11px] text-red-400">
-          <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />{error}
-        </div>
-      )}
-
-      <FieldMini label="Razón Social / Nombre del negocio *" value={form.razonSocial} onChange={v => set("razonSocial", v)} placeholder="Ej: Vestiflow E.I.R.L." />
-      <div className="grid grid-cols-2 gap-2">
-        <FieldMini label="RUC / DNI" value={form.ruc} onChange={v => set("ruc", v)} placeholder="20123456789" />
-        <FieldMini label="Serie comprobante" value={form.serie} onChange={v => set("serie", v.toUpperCase())} placeholder="F001" />
-      </div>
-      <FieldMini label="Dirección" value={form.direccion} onChange={v => set("direccion", v)} placeholder="Av. Ejemplo 123, Lima" />
-      <div className="grid grid-cols-2 gap-2">
-        <FieldMini label="Teléfono" value={form.telefono} onChange={v => set("telefono", v)} placeholder="987 654 321" />
-        <FieldMini label="Email" value={form.email} onChange={v => set("email", v)} placeholder="contacto@negocio.com" type="email" />
-      </div>
-
-      <div>
-        <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1">Formato de impresión</label>
-        <div className="grid grid-cols-3 gap-1.5">
-          {[
-            { id: "a4",         label: "PDF (A4)" },
-            { id: "termica_80", label: "Térmica 80mm" },
-            { id: "termica_58", label: "Térmica 58mm" },
-          ].map(opt => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => set("printFormat", opt.id)}
-              className={`px-2 py-2 rounded-lg text-[11px] font-semibold border transition-colors ${
-                form.printFormat === opt.id
-                  ? "bg-amber-500 border-amber-500 text-slate-900"
-                  : "bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <p className="text-[10px] text-slate-500 mt-1.5 leading-snug">
-          "Térmica" imprime un ticket angosto con el diálogo de impresión del navegador — funciona con cualquier
-          impresora de tickets que el dispositivo reconozca como impresora (USB/Bluetooth con su driver, o apps
-          puente como RawBT en Android). En cualquier momento se puede reimprimir un comprobante puntual en el otro
-          formato desde Historial.
-        </p>
-      </div>
-
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="w-full flex items-center justify-center gap-1.5 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 text-slate-900 disabled:text-slate-500 font-semibold text-xs rounded-lg transition-colors"
-      >
-        {saving ? <RefreshCw size={13} className="animate-spin" /> : saved ? <CheckCircle size={13} /> : <Save size={13} />}
-        {saved ? "Guardado" : "Guardar datos de facturación"}
-      </button>
-    </div>
-  );
-}
-
-const FieldMini = ({ label, value, onChange, ...props }) => (
-  <div>
-    <label className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1">{label}</label>
-    <input
-      {...props}
-      value={value}
-      onChange={e => onChange(e.target.value)}
-      autoComplete="off"
-      className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"
-    />
-  </div>
-);
 
 function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
   const isOwner  = emp.role === "owner";

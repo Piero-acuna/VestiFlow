@@ -19,8 +19,8 @@ export default function TermsPage() {
       <H2>2. Descripción del Servicio</H2>
       <P>
         {LEGAL.brand} es un software como servicio (SaaS) que se usa desde el navegador. Permite registrar productos,
-        movimientos de inventario, ventas, compras, proveedores y ubicaciones de almacén, emitir comprobantes
-        internos, importar y exportar datos en Excel y administrar empleados con permisos por persona. Es un servicio
+        movimientos de inventario, ventas, compras, proveedores y ubicaciones de almacén,
+        importar y exportar datos en Excel y administrar empleados con permisos por persona. Es un servicio
         digital: no se entrega ningún producto físico.
       </P>
 
@@ -78,8 +78,7 @@ export default function TermsPage() {
       <H2>9. Responsabilidad</H2>
       <P>
         El Servicio es una herramienta de gestión: las decisiones comerciales, contables y tributarias de tu negocio
-        son de tu responsabilidad y los comprobantes internos que emite no sustituyen a los comprobantes de pago
-        electrónicos exigidos por SUNAT, salvo que el propio Servicio indique lo contrario. En la medida permitida por
+        son de tu responsabilidad. El Servicio no emite comprobantes de pago. En la medida permitida por
         la ley, nuestra responsabilidad se limita a los daños directos y previsibles y, salvo dolo o culpa inexcusable,
         no excederá del monto pagado por el Servicio en los últimos tres (3) meses. Nada en estos términos limita los
         derechos que el Código de Protección y Defensa del Consumidor te reconoce como consumidor.

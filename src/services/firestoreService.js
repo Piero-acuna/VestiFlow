@@ -45,10 +45,8 @@ export {
   getUserProfile,
   getCompanyProfile,
   subscribeToCompany,
-  updateCompanyBilling,
   subscribeToSubscription,
   getSubscription,
-  assignReceiptNumber,
 } from "./firestore/companies";
 
 export {

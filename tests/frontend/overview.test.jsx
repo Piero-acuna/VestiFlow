@@ -10,7 +10,7 @@ test("Un solo precio mensual en soles y céntimos",()=>{
 test("Almacén distingue costo y referencia, y cuenta cada ubicación una vez",()=>{
   const summary=warehouseSummary([{id:"a",cost:12,unitPrice:20},{id:"b"},{id:"c"}],
     {a:[{qty:"2",locationId:"1"},{qty:"3",locationId:"1"}],b:[{qty:1,locationId:"1"}]},[{id:"1"},{id:"2"}]);
-  assert.deepEqual(summary,{value:60,reference:100,missing:1,unpriced:1,outCount:1,occupied:1,total:3,locations:2});
+  assert.deepEqual(summary,{value:60,reference:100,profit:null,margin:null,missing:1,unpriced:1,outCount:1,occupied:1,total:3,locations:2});
 });
 const now=new Date(2026,11,18,23,50);
 const rows=["11/12/2026","12/12/2026","17/12/2026","2026-12-18"].map((date,i)=>({
@@ -29,4 +29,10 @@ test("Combina criterios de pago, personal, producto, operación y fuente",()=>{
   assert.equal(filterHistory(rows,{actor:"Luis"}).length,0);
   assert.equal(filterHistory(rows,{kind:"cancel"}).length,0);
   assert.equal(negativeFlow({type:"devolucion_cliente"}),true);
+});
+test("Resumen de almacén según precios registrados",()=>{
+ const s=warehouseSummary([{id:"a",cost:41332,unitPrice:116366.60}],{a:[{qty:1}]},[]);
+ assert.equal(s.profit,75034.60);
+ assert.equal(s.margin.toFixed(2),"64.48");
+ assert.equal(warehouseSummary([],{},[]).margin,null);
 });

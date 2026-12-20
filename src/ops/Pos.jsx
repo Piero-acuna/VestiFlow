@@ -7,19 +7,15 @@ export function Checkout({
   payment,
   setPayment,
   products,
-  go,
 }) {
   const set = (key, value) => setOptions((prev) => ({ ...prev, [key]: value }));
-  const clients = ctx.list("customer"),
-    client = clients.find((x) => x.id === o.customer);
   const holds = ctx
     .list("hold")
-    .filter((x) => x.state === "active" && x.data.customer === o.customer);
+    .filter((x) => x.state === "active");
   const hold = holds.find((x) => x.id === o.id);
   const beforeVoucher =
     (price.quote?.total || 0) -
-    Number(hold?.data.paid || 0) -
-    (o.redeem ? 10 : 0);
+    Number(hold?.data.paid || 0);
   const due = Number(
     Math.max(0, beforeVoucher - (o.voucherBalance || 0)).toFixed(2),
   );
@@ -41,47 +37,6 @@ export function Checkout({
   }
   return (
     <section className="vfops space-y-3 mb-4">
-      {!ctx.shift && (
-        <button type="button" className="gold" onClick={() => go("cash")}>
-          Abrir caja antes de vender
-        </button>
-      )}
-      <label>
-        Cliente registrado
-        <select
-          value={o.customer || ""}
-          onChange={(e) =>
-            setOptions({
-              ...o,
-              customer: e.target.value,
-              id: "",
-              redeem: false,
-            })
-          }
-        >
-          <option value="">Venta sin ficha</option>
-          {clients.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.data.name} · {x.data.doc}
-            </option>
-          ))}
-        </select>
-      </label>
-      {client && (
-        <p>
-          {client.data.points} puntos{" "}
-          {client.data.points >= 100 && (
-            <label>
-              <input
-                type="checkbox"
-                checked={!!o.redeem}
-                onChange={(e) => set("redeem", e.target.checked)}
-              />{" "}
-              Usar 100 puntos por S/ 10
-            </label>
-          )}
-        </p>
-      )}
       {!!holds.length && (
         <label>
           Aplicar reserva del carrito
@@ -92,7 +47,7 @@ export function Checkout({
             <option value="">Sin reserva</option>
             {holds.map((x) => (
               <option key={x.id} value={x.id}>
-                {products.find((p) => p.id === x.data.product)?.name} ×{" "}
+                {x.data.reference} · {products.find((p) => p.id === x.data.product)?.name} ×{" "}
                 {x.data.qty} · {money(x.data.paid)}
               </option>
             ))}
@@ -107,13 +62,13 @@ export function Checkout({
             onChange={(e) => set("coupon", e.target.value)}
           />
         </label>
-        {(ctx.owner || ctx.manualMax > 0) && (
+        {ctx.owner && (
           <label>
             Descuento manual %
             <input
               type="number"
               min="0"
-              max={ctx.owner ? 90 : ctx.manualMax}
+              max={90}
               value={o.manual || ""}
               onChange={(e) => set("manual", e.target.value)}
             />

@@ -115,13 +115,6 @@ console.log("\n══ T3 · Código real de la app bajo la CSP (PDF, Excel, cód
   check("módulos de la app y librerías cargan", true, `zxing=${await page.evaluate("window.__app.zxing")}`);
   check("0 violaciones al cargar", takeViol(page).length === 0, JSON.stringify(page.viol));
 
-  const before = new Set(fs.readdirSync(dl));
-  const okPdf = await page.evaluate(`window.__app.generateInvoicePDF({billing:{razonSocial:'ACME SAC',ruc:'20123456789',serie:'F001'},items:[{name:'Galleta',qty:2,unitPrice:2.5,total:5}],total:5,invoiceNumber:7,partyName:'Cliente'})`);
-  await sleep(1200);
-  const pdf = fs.readdirSync(dl).filter((f) => !before.has(f) && f.endsWith(".pdf"))[0];
-  const pdfHead = pdf ? fs.readFileSync(path.join(dl, pdf)).subarray(0, 5).toString() : "";
-  check("generateInvoicePDF descarga un PDF válido", okPdf === true && pdfHead === "%PDF-", `${pdf} (${pdf ? fs.statSync(path.join(dl, pdf)).size : 0} bytes)`);
-
   await page.evaluate(`window.__app.exportToExcel([{Producto:'Galleta',Stock:10}],'inventario','Hoja')`);
   await sleep(1200);
   const xl = fs.readdirSync(dl).filter((f) => f.endsWith(".xlsx"))[0];
@@ -132,32 +125,6 @@ console.log("\n══ T3 · Código real de la app bajo la CSP (PDF, Excel, cód
   check("JsBarcode → canvas → data:image/png", bc.startsWith("data:image/png"), bc);
   const wk = await page.evaluate(`new Promise((res)=>{try{const w=new Worker(URL.createObjectURL(new Blob(['postMessage("ok")'],{type:'text/javascript'})));w.onmessage=e=>res(e.data);w.onerror=()=>res('error')}catch(e){res('throw:'+e.name)}})`);
   check("Worker desde blob: (jsPDF/xlsx/supabase)", wk === "ok", wk);
-
-  takeViol(page);
-  // Observa el iframe del recibo: cuenta print() y captura su contenido en cuanto carga
-  // (en headless print() vuelve al instante y el código retira el iframe 1 s después).
-  await page.evaluate(`(()=>{
-    window.__printCalls=0; window.__recText=null;
-    // Proxy sobre iframe.contentWindow (solo el iframe oculto del recibo): cuenta print() sin tocar lo demás.
-    const desc=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'contentWindow');
-    Object.defineProperty(HTMLIFrameElement.prototype,'contentWindow',{configurable:true,get(){
-      const w=desc.get.call(this);
-      if(!w||!this.hasAttribute('aria-hidden')) return w;
-      return new Proxy(w,{get(t,k){ if(k==='print') return ()=>{window.__printCalls++}; const v=t[k]; return typeof v==='function'?v.bind(t):v; }});
-    }});
-    new MutationObserver((muts)=>{for(const m of muts)for(const n of m.addedNodes){
-      if(n.tagName==='IFRAME'&&n.getAttribute('aria-hidden')){
-        n.addEventListener('load',()=>{ window.__recText=n.contentDocument.body.innerText.replace(/\\s+/g,' ').slice(0,70); });
-      }}}).observe(document.body,{childList:true});
-  })()`);
-  const printed = await page.evaluate(`window.__app.printThermalReceipt({billing:{serie:'F001'},items:[{name:'Galleta',qty:2,unitPrice:2.5,total:5}],total:5,invoiceNumber:3,partyName:'Cliente',operationType:'venta'})`);
-  await sleep(1500);
-  const recText = await page.evaluate("window.__recText");
-  const calls = await page.evaluate("window.__printCalls");
-  check("recibo térmico: printThermalReceipt() devuelve true", printed === true);
-  check("recibo térmico: el iframe srcdoc se renderiza bajo la CSP", /Galleta|Gracias|F001/i.test(recText || ""), JSON.stringify(recText));
-  check("recibo térmico: sin violaciones de CSP", takeViol(page).length === 0, JSON.stringify(page.viol));
-  check("recibo térmico: print() SÍ se dispara (lo hace iframe.onload, no un script en línea)", calls >= 1, `print() llamado ${calls} vez/veces`);
 
   takeViol(page);
   const old = await page.evaluate(`new Promise((res)=>{const f=document.createElement('iframe');f.srcdoc='<body>recibo<script>window.__ranInline=1<\\/script></body>';f.onload=()=>res(f.contentWindow.__ranInline?'EJECUTADO':'bloqueado');document.body.appendChild(f)})`);

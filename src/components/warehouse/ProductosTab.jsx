@@ -325,7 +325,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
             )}
             <div className="col-span-2">
               <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 block">Descripción</label>
-              <p className="text-[10px] text-slate-600 mb-1">Se muestra en Compra/Venta a Proveedor y en el comprobante</p>
+              <p className="text-[10px] text-slate-600 mb-1">Se muestra en Compra/Venta a Proveedor</p>
               <textarea value={form.description} onChange={e => setF("description", e.target.value)} placeholder="Ej: Presentación de 500ml, vidrio retornable…" rows={2}
                 className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors resize-none"/>
             </div>
