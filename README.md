@@ -1,10 +1,12 @@
-# VestiFlow 2.11 · Gestión de tienda de ropa
+# VestiFlow 2.11.1 · Gestión de tienda de ropa
 
 ## Reservas con datos de contacto y adelanto
 
-Respalda la base y ejecuta `supabase/migrations/0050_reservas.sql` en el proyecto de VestiFlow antes de publicar esta versión. Si aplicaste la reparación de 2.10.1, solo necesitas 0050. La reserva utiliza la caja de 0046 y es independiente de la configuración de SUNAT. La migración sustituye la función vf_ops de 0046. Si has personalizado esa función fuera del proyecto, compara los cambios antes de aplicarla. Las reservas existentes se conservan con su referencia. Actualiza las pestañas antiguas antes de crear reservas.
+En la base de VestiFlow con la caja 0046 instalada, guarda una copia y ejecuta `supabase/migrations/0051_acceso_reservas.sql`. Incluye la lógica de 0050 y reemplaza vf_ops sin modificar las cuentas, los permisos ni las reservas. Si usas migraciones automáticas, mantén el orden del historial. Publica el código y recarga las pestañas abiertas.
 
-En Reservas y vales, escribe el nombre y el teléfono (de 7 a 15 dígitos), elige una prenda, cantidad y vencimiento. Deja en blanco el adelanto si no recibiste dinero. Para registrar efectivo abre tu turno en Movimientos. La reserva y el ingreso se guardan juntos o se cancelan juntos si hay un error. Los usuarios autorizados a vender pueden ver el contacto.
+El dueño tiene acceso. En una cuenta de empleado, el dueño debe otorgar Registrar ventas desde Panel → Equipo → Editar permisos → Movimientos y guardar los permisos. Esta autorización incluye las ventas y los cobros. Si el empleado no debe vender, deja el permiso desactivado. Cuando falta el permiso en el perfil, el formulario de alta ya no determina el acceso de una cuenta existente.
+
+En Reservas y vales, escribe el nombre y el teléfono (de 7 a 15 dígitos), elige una prenda, cantidad y vencimiento. Deja en blanco el adelanto si no recibiste dinero. Para registrar efectivo abre tu turno desde Reservas y vales o desde Movimientos. El botón de apertura de Reservas conserva el formulario. La reserva y el ingreso se guardan juntos o se cancelan juntos si hay un error. Los usuarios autorizados a vender pueden ver el contacto.
 
 El total del formulario usa el precio actual antes de descuentos. Al cobrar en Movimientos, agrega la prenda y selecciona la reserva. Verifica el saldo después de aplicar las promociones. Si los adelantos superan el importe final, el sistema bloquea la venta. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
 
@@ -38,7 +40,7 @@ Conserva tu carpeta anterior y su configuración privada. El paquete contiene el
 4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
 5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
 
-Para instalar el historial completo utiliza las migraciones hasta 0050. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+Para instalar el historial completo utiliza las migraciones hasta 0051. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
 
 ## Usar el plan de reposición
 

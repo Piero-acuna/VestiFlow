@@ -1,3 +1,4 @@
+import CajaTurno from "../components/CajaTurno";
 import { useState } from "react";
 import { Field, Form, Stats, Table } from "./Widgets";
 import { money, day } from "./core";
@@ -187,13 +188,14 @@ export function Promos({ ctx, products }) {
     </>
   );
 }
-function ReservationForm({ ctx, products }) {
+function ReservationForm({ ctx, products, turno }) {
   const [product, setProduct] = useState("");
   const [qty, setQty] = useState("1");
   const [advance, setAdvance] = useState("");
   const selected = products.find(p => p.id === product);
   const total = Math.round(Number(selected?.price || 0) * Number(qty) * 100);
   const paid = Math.round(Number(advance) * 100);
+  const needsShift = paid > 0 && !turno;
   const exceeds = !!selected && paid > total;
   const reserved = new Map();
   for (const { state, data } of ctx.list("hold")) {
@@ -207,7 +209,7 @@ function ReservationForm({ ctx, products }) {
     data.name = data.name.trim();
     data.phone = data.phone.replace(/[ ()-]/g, "");
     data.amount = advance || "0";
-    if (exceeds || !(await ctx.send("reserve", data))) return;
+    if (needsShift || exceeds || !(await ctx.send("reserve", data))) return;
     form.reset();
     setProduct("");
     setQty("1");
@@ -229,7 +231,7 @@ function ReservationForm({ ctx, products }) {
             <option value="">Selecciona…</option>
             {products.map(p => (
               <option key={p.id} value={p.id} disabled={available(p) < 1}>
-                {[p.name, p.size, p.color, p.sku].filter(Boolean).join(" · ")} · {available(p)} disp.
+                {[p.name, p.size, p.color, p.sku].filter((v,i) => v && (!i || !p.name.split(" · ").includes(v))).join(" · ")} · {available(p)} disp.
               </option>
             ))}
           </select>
@@ -250,8 +252,8 @@ function ReservationForm({ ctx, products }) {
       </div>
       <div className="row">
         {exceeds ? <p role="alert" className="text-rose-300 text-sm">El adelanto supera el total de la reserva.</p>
-          : <p className="hint">Puedes reservar sin adelanto. Para recibir efectivo, abre un turno en Movimientos.</p>}
-        <button type="submit" className="gold" disabled={ctx.busy || exceeds}>
+          : <p className="hint">{needsShift ? "Abre tu turno arriba para registrar el adelanto. Los datos se conservarán." : "El adelanto se descontará al cobrar la venta."}</p>}
+        <button type="submit" className="gold" disabled={ctx.busy || exceeds || needsShift}>
           {paid > 0 ? "Reservar y registrar adelanto" : "Reservar"}
         </button>
       </div>
@@ -260,9 +262,14 @@ function ReservationForm({ ctx, products }) {
 }
 
 export function Holds({ ctx, products, go }) {
+  const [turno, setTurno] = useState(undefined);
+  if (ctx.canReserve === false) return <p role="alert">Pide al dueño que active Registrar ventas en Panel → Equipo.</p>;
   return (
     <>
-      <ReservationForm ctx={ctx} products={products} />
+      <div className="mb-4">
+        <CajaTurno companyId={ctx.company} isOwner={ctx.owner} turno={turno} setTurno={setTurno} reservas />
+      </div>
+      <ReservationForm ctx={ctx} products={products} turno={turno} />
       <div className="box">
         <h3>Reservas abiertas</h3>
         <p className="hint">

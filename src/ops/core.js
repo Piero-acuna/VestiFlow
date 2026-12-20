@@ -26,8 +26,10 @@ export async function ops(company, action, data = {}, request = null) {
   });
   if (error)
     throw new Error(
-      action === "reserve" && error.message?.includes("Operación no disponible")
-        ? "Aplica 0050_reservas.sql en Supabase para registrar reservas."
+      ["reserve","deposit","cancel"].includes(action) && error.message === "Acción no autorizada"
+        ? "Revisa el permiso Registrar ventas en Panel → Equipo. Si eres dueño, verifica la migración 0051 de VestiFlow."
+        : action === "reserve" && error.message?.includes("Operación no disponible")
+        ? "Aplica 0051_acceso_reservas.sql en Supabase para registrar reservas."
         : error.code === "PGRST202"
         ? "Aplica la migración 0044 antes de operar."
         : error.message,

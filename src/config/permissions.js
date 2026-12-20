@@ -14,7 +14,7 @@ export const PERMISSION_GROUPS = [
     id: "movimientos",
     label: "Movimientos",
     permissions: [
-      { key: "registrar_ventas",  label: "Registrar ventas",  help: "Puede registrar ventas y ver el historial de ventas.",  default: true  },
+      { key: "registrar_ventas",  label: "Registrar ventas",  help: "Permite registrar ventas, gestionar reservas y recibir adelantos.",  default: true  },
       { key: "registrar_compras", label: "Registrar compras", help: "Puede registrar compras y ver el historial de compras.", default: false },
     ],
   },
@@ -59,8 +59,9 @@ export function getEffectivePermissions(userProfile) {
     ALL_PERMISSION_KEYS.forEach(k => { all[k] = true; });
     return all;
   }
-  const base = defaultPermissions();
-  return { ...base, ...(userProfile.permissions || {}) };
+  // Los valores del formulario de alta no conceden permisos a cuentas existentes.
+  const permissions = userProfile.permissions || {};
+  return { ...defaultPermissions(), ...permissions, registrar_ventas: permissions.registrar_ventas === true };
 }
 
 export function hasPermission(profile, key) {

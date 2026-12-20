@@ -72,7 +72,7 @@ function Resumen({ t }) {
   );
 }
 
-export default function CajaTurno({ companyId, isOwner, turno, setTurno }) {
+export default function CajaTurno({ companyId, isOwner, turno, setTurno, reservas = false }) {
   const [mode, setMode] = useState(""),
     [amount, setAmount] = useState(""),
     [reason, setReason] = useState("");
@@ -194,7 +194,7 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno }) {
               ? "Caja abierta"
               : "Caja cerrada"}
         </strong>
-        {turno ? (
+        {turno && reservas ? null : turno ? (
           <>
             {["ingreso", "retiro", "cerrar"].map((a) => (
               <button key={a} className={button} onClick={() => start(a)}>
@@ -211,12 +211,12 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno }) {
             Abrir turno
           </button>
         )}
-        {isOwner && (
+        {isOwner && !reservas && (
           <button className={button} onClick={() => list(0, "abiertos")}>
             Cajas de empleados
           </button>
         )}
-        {isOwner && (
+        {isOwner && !reservas && (
           <button className={button} onClick={() => list(0)}>
             Historial de turnos
           </button>
@@ -224,7 +224,7 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno }) {
       </div>
       {turno === null && (
         <p role="status" className="text-sm text-amber-200">
-          Abre un turno para confirmar la venta.
+          {reservas ? "Puedes reservar sin adelanto. Abre un turno para recibir o devolver efectivo." : "Abre un turno para confirmar la venta."}
         </p>
       )}
       {error && !mode && (

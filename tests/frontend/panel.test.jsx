@@ -82,3 +82,12 @@ test("Fecha de prueba en Lima y plan de VestiFlow",()=>{
  assert.ok(screen.getByRole("button",{name:"Ver planes y restricciones"}));
  assert.equal(screen.queryByText(/sucursal/i),null);
 });
+
+test("El permiso de ventas no se hereda del formulario de alta en cuentas existentes", async () => {
+  const {hasPermission, defaultPermissions} = await import("../../src/config/permissions.js");
+  const canSell = p => hasPermission(p,"registrar_ventas");
+  assert.equal(canSell(owner),true);
+  assert.equal(canSell({role:"empleado",permissions:{}}),false);
+  assert.equal(canSell({role:"empleado",permissions:{registrar_ventas:false}}),false);
+  assert.equal(canSell({role:"empleado",permissions:defaultPermissions()}),true);
+});
