@@ -65,3 +65,13 @@ test("Soporte: WhatsApp, correo e Instagram con copiar y abrir", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Copiar Instagram" }));
   await waitFor(() => assert.deepEqual(copied, ["@pio_cu18"]));
 });
+
+test("Panel del titular con un día de prueba y navegación de teclado",()=>{
+ render(<PanelPage {...base({subscription:{status:"trial"},trialDaysLeft:1})}/>);
+ assert.ok(screen.getByText("Prueba gratis — queda 1 día"));
+ assert.ok(screen.getByRole("button",{name:"Pagar ahora"}));
+ fireEvent.keyDown(screen.getByRole("tab",{name:"Mis Datos"}),{key:"End"});
+ assert.ok(screen.getByRole("tabpanel",{name:"Soporte"}));
+ fireEvent.keyDown(screen.getByRole("tab",{name:"Soporte"}),{key:"Home"});
+ assert.ok(screen.getByRole("tabpanel",{name:"Mis Datos"}));
+});

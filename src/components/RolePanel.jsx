@@ -193,27 +193,35 @@ export default function PanelPage({
   ].filter(t => t.show);
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <h1 className="vf-panel rounded-2xl p-5 flex items-center gap-3 text-xl font-bold text-white mb-4 mt-1">
-        <LayoutPanelLeft size={21} className="text-amber-400" /> Panel<span className="ml-auto text-xs text-slate-300 font-medium">Configuración de cuenta</span>
+    <section aria-label="Panel" className="max-w-[1120px] mx-auto">
+      <h1 className="vf-panel rounded-2xl md:rounded-[20px] p-4 md:p-[26px] flex items-center gap-3 md:gap-4 text-xl md:text-2xl font-bold text-white mb-4 md:mb-5 mt-1">
+        <LayoutPanelLeft size={24} className="text-amber-400" /> Panel<span className="ml-auto text-right text-xs md:text-sm text-slate-300 font-medium">Configuración de cuenta</span>
       </h1>
 
       <div className="bg-slate-900 border border-slate-700/80 rounded-xl overflow-hidden shadow-lg shadow-black/20">
-        <div role="tablist" className="vf-account-tabs flex border-b border-slate-800 overflow-x-auto">
+        <div role="tablist" aria-label="Configuración de cuenta" className="vf-account-tabs flex border-b border-slate-800">
           {tabs.map(t => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
-              <button key={t.id} role="tab" aria-selected={active} onClick={() => setTab(t.id)}
-                className={`flex items-center gap-1.5 px-3.5 py-3 text-[13px] font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
+              <button key={t.id} role="tab" id={`account-${t.id}`} aria-controls="account-content" aria-selected={active} tabIndex={active?0:-1}
+                onKeyDown={e=>{
+                  const index=tabs.indexOf(t);
+                  const next={ArrowRight:(index+1)%tabs.length,ArrowLeft:(index+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+                  if(next===undefined) return;
+                  e.preventDefault();
+                  setTab(tabs[next].id);
+                  document.getElementById("account-"+tabs[next].id)?.focus();
+                }} onClick={() => setTab(t.id)}
+                className={`flex items-center justify-center gap-2 px-3 md:px-[18px] h-12 md:h-14 text-sm md:text-base font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
                   active ? "text-amber-400 border-amber-400" : "text-slate-400 border-transparent hover:text-white"}`}>
-                <Icon size={14} /> {t.label}
+                <Icon size={17} /> {t.label}
               </button>
             );
           })}
         </div>
 
-        <div className="p-4 sm:p-5">
+        <div id="account-content" role="tabpanel" aria-labelledby={"account-"+tab} className="p-4 sm:p-5 lg:p-[25px]">
           {tab === "perfil" && (
             <PerfilTab
               userProfile={userProfile} companyName={companyName} onUpdatePhone={onUpdatePhone}
@@ -237,15 +245,15 @@ export default function PanelPage({
           {tab === "soporte" && <SupportTab />}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
 // ── Fila "ETIQUETA ......... valor" ──────────────────────────────────────────
 const InfoRow = ({ label, children }) => (
-  <div className="flex items-center justify-between gap-4 text-[13px] min-h-[1.5rem]">
-    <span className="text-slate-500 uppercase tracking-wider text-[11px]">{label}</span>
-    <span className="text-slate-100 font-medium text-right min-w-0">{children}</span>
+  <div className="flex items-center justify-between gap-3 text-sm lg:text-base min-h-[30px]">
+    <span className="text-slate-400 uppercase tracking-wider text-xs">{label}</span>
+    <span className="text-slate-100 font-medium text-right min-w-0 [overflow-wrap:anywhere]">{children}</span>
   </div>
 );
 
@@ -257,23 +265,25 @@ function PerfilTab({ userProfile, companyName, onUpdatePhone, subscription, isBl
   const activeKeys = Object.entries(perms).filter(([, v]) => v).map(([k]) => k);
   return (
     <div className={isOwner ? "vf-profile" : "space-y-4"}>
-      <div className="flex items-center gap-3 pb-4 border-b border-slate-800">
-        <div className="w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-base font-bold text-slate-900 flex-shrink-0">
+      <div className="min-w-0">
+      <div className="flex items-center gap-4 pb-5 border-b border-slate-800">
+        <div className="w-12 h-12 md:w-[55px] md:h-[55px] rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-base font-bold text-slate-900 flex-shrink-0">
           {(userProfile.name || userProfile.email || "?")[0]?.toUpperCase()}
         </div>
         <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-white truncate">{userProfile.name || "Sin nombre"}</p>
-          <p className="text-xs text-slate-500 truncate">{userProfile.email}</p>
+          <p className="text-base md:text-lg font-semibold text-white break-words">{userProfile.name || "Sin nombre"}</p>
+          <p className="text-sm text-slate-400 [overflow-wrap:anywhere]">{userProfile.email}</p>
         </div>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-3 mt-5 lg:mt-12">
         <InfoRow label="Rol">{isOwner ? "Dueño" : "Empleado"}</InfoRow>
         <InfoRow label="Empresa">{companyName}</InfoRow>
         <PhoneRow phone={userProfile.phone} onSave={onUpdatePhone} />
         <InfoRow label="Estado">{userProfile.active === false ? "Desactivado" : "Activo"}</InfoRow>
       </div>
 
+      </div>
       {isOwner && (
         <SubscriptionSection
           subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
@@ -327,19 +337,19 @@ function PhoneRow({ phone, onSave }) {
       <InfoRow label="Celular">
         {phone
           ? <span>{phone} <button onClick={start} className="ml-2 text-amber-400 hover:text-amber-300 underline underline-offset-2 font-semibold">Cambiar</button></span>
-          : <span><span className="text-slate-500 font-normal">Sin registrar</span> <button onClick={start} className="ml-2 text-amber-400 hover:text-amber-300 underline underline-offset-2 font-semibold">Agregar</button></span>}
+          : <span><span className="text-slate-400 font-normal">Sin registrar</span> <button onClick={start} className="ml-2 text-amber-400 hover:text-amber-300 underline underline-offset-2 font-semibold">Agregar</button></span>}
       </InfoRow>
     );
   }
 
   return (
     <form onSubmit={save} className="space-y-2">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <label htmlFor="panel-phone" className="text-slate-500 uppercase tracking-wider text-xs">Celular</label>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <input id="panel-phone" autoFocus inputMode="tel" maxLength={20} value={value} onChange={e => setValue(e.target.value)}
             placeholder="Ej: 987 654 321"
-            className="w-44 px-3 py-1.5 bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none" />
+            className="w-full sm:w-40 px-3 py-1.5 bg-slate-800 border border-slate-700 focus:border-amber-500 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none" />
           <button type="submit" disabled={saving}
             className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-900 font-semibold text-xs rounded-lg">
             {saving ? <Loader2 size={13} className="animate-spin" /> : "Guardar"}
@@ -373,7 +383,7 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
     statusLabel = `Pagado hasta el ${paidUntilDate.toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric" })}`;
   } else if (subscription?.status === "trial" && trialDaysLeft != null) {
     tone = "amber";
-    statusLabel = `Prueba gratis — quedan ${trialDaysLeft} día${trialDaysLeft === 1 ? "" : "s"}`;
+    statusLabel = `Prueba gratis — ${trialDaysLeft === 1 ? "queda" : "quedan"} ${trialDaysLeft} día${trialDaysLeft === 1 ? "" : "s"}`;
   } else {
     tone = "slate";
     statusLabel = "Sin información de suscripción todavía";
@@ -387,25 +397,25 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   };
 
   return (
-    <div className="vf-plan rounded-2xl p-4 border border-amber-400/30 bg-amber-400/5">
-      <p className="text-[11px] text-amber-300 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-        <CreditCard size={12} /> Suscripción
+    <div className="vf-plan min-w-0 rounded-2xl lg:rounded-[20px] p-4 lg:p-5 border border-amber-400/30 bg-amber-400/5">
+      <p className="text-xs lg:text-sm text-amber-300 uppercase tracking-wide mb-3 flex items-center gap-1.5">
+        <CreditCard size={15} /> Suscripción
       </p>
 
-      <div className={`flex flex-wrap items-center gap-2 px-3 py-2.5 rounded-lg border text-[13px] font-medium mb-2.5 ${TONE_CLASSES[tone]}`}>
+      <div className={`flex flex-wrap items-center gap-2 px-4 py-3 rounded-[10px] border text-sm lg:text-base font-medium mb-3 ${TONE_CLASSES[tone]}`}>
         {tone === "emerald" && <CheckCircle2 size={15} className="flex-shrink-0" />}
         {tone === "red" && <AlertCircle size={15} className="flex-shrink-0" />}
         <span className="min-w-0 break-words">{statusLabel}</span>
       </div>
 
-      <p className="text-sm font-medium text-slate-200">Plan único VestiFlow</p>
-      <p className="text-2xl font-bold text-white tracking-tight my-1">S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes</p>
-      <p className="text-xs text-slate-300 mb-4">30 días por pago. Si renuevas antes, conservas tus días pendientes.</p>
+      <p className="text-sm lg:text-base font-medium text-slate-200">Plan único VestiFlow</p>
+      <p className="text-2xl lg:text-3xl font-bold text-white tracking-tight my-1.5">S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes</p>
+      <p className="text-xs lg:text-sm text-slate-300 mb-5">30 días por pago. Si renuevas antes, conservas tus días pendientes.</p>
 
       {!showPay ? (
         <button
           onClick={() => setShowPay(true)}
-          className={`w-full text-[13px] font-semibold px-4 py-2.5 rounded-lg transition-colors ${
+          className={`w-full text-sm lg:text-base font-semibold px-4 min-h-[50px] rounded-[10px] transition-colors ${
             isPaidActive
               ? "bg-transparent border border-slate-700 text-slate-300 hover:border-amber-500/50 hover:text-amber-400"
               : "bg-amber-500 hover:bg-amber-400 text-slate-900"
@@ -414,7 +424,7 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
           {isBlocked ? "Renovar ahora" : isPaidActive ? "Pagar por adelantado" : "Pagar ahora"}
         </button>
       ) : (
-        <div className="p-4 bg-slate-800/50 border border-slate-700/60 rounded-lg">
+        <div className="sm:p-3 bg-slate-800/50 border border-slate-700/60 rounded-lg">
           <PaywallScreen
             embedded isOwner
             companyId={companyId}

@@ -1,5 +1,6 @@
-# VestiFlow 2.7 · Gestión de tienda de ropa
+# VestiFlow 2.7.2 · Gestión de tienda de ropa
 
+Esta revisión actualiza el diseño del panel. Si ya aplicaste 0046, no ejecutes más migraciones.
 Lee [la guía de implementación 2.7](docs/IMPLEMENTACION_2_7.md) antes de actualizar la base o publicar la aplicación. Los informes de versiones anteriores son históricos.
 
 ## Instalar en una carpeta nueva
