@@ -76,8 +76,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   const [retNotice, setRetNotice] = useState("");
   const openReturn = (t) => {
     setRetErr("");
-    // reqId: clave de idempotencia (0039) — vale para ESTE diálogo; un reintento no duplica la devolución.
-    setRet({ t, qty: "1", reason: RETURN_REASONS[0], restock: true, method: [...PAYMENT_METHODS,"Plin","Tarjeta"].includes(t.paymentMethod)?t.paymentMethod:"Vale", reqId: newRequestId() });
+    // reqId: clave de idempotencia (0039) — se usa en este diálogo; un reintento no duplica la devolución.
+    setRet({ t, qty: "1", reason: RETURN_REASONS[0], restock: true, method: [...PAYMENT_METHODS,"Plin","Tarjeta"].includes(t.paymentMethod)?t.paymentMethod:"Efectivo", reqId: newRequestId() });
   };
   const submitReturn = async () => {
     const remaining = ret.t.qty - ret.t.returnedQty;
@@ -88,9 +88,9 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       const res = await recordCustomerReturn(companyId, {
         transactionId: ret.t.raw.id, qty, restock: ret.restock, refundMethod: ret.method, reason: ret.reason, userName, requestId: ret.reqId,
       });
-      setRetNotice(res.voucher ? `Vale de cambio por ${formatMoney(res.refund,currencySymbol)} · Copia el código y úsalo en la venta de reemplazo: ${res.voucher}` : `Devolución registrada: ${qty} × ${ret.t.product} — reembolso ${formatMoney(res.refund, currencySymbol)} (${ret.method})${res.restocked ? "" : ". El stock no se repuso."}`);
+      setRetNotice(`Devolución registrada: ${qty} × ${ret.t.product} — reembolso ${formatMoney(res.refund, currencySymbol)} (${ret.method})${res.restocked ? "" : ". El stock no se repuso."}`);
       setRet(null);
-      if (!res.voucher) setTimeout(() => setRetNotice(""), 8000);
+      setTimeout(() => setRetNotice(""), 8000);
     } catch (err) {
       logError("Error al registrar devolución:", err);
       if (isRequestIdConflict(err)) setRet(r => (r ? { ...r, reqId: newRequestId() } : r));
@@ -389,7 +389,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                   <label className="text-xs text-slate-400 mb-1 block">Devolver el dinero por</label>
                   <select value={ret.method} onChange={e => setRet(r => ({ ...r, method: e.target.value }))}
                     className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500">
-                    {[...PAYMENT_METHODS,"Plin","Tarjeta","Vale"].map(m => <option key={m}>{m}</option>)}
+                    {[...PAYMENT_METHODS,"Plin" ,"Tarjeta"].map(m => <option key={m}>{m}</option>)}
                   </select>
                 </div>
               </div>

@@ -106,7 +106,7 @@ export default function InventoryApp() {
   const ctx=useOperations(companyId);
   const extra=[
     ["promo","Promociones",<Tags size={16}/>,isOwner],
-    ["holds","Reservas y vales",<CalendarClock size={16}/>,perms.registrarVentas],
+    ["holds","Reservas",<CalendarClock size={16}/>,perms.registrarVentas],
     ["admin","Administración SaaS",<ShieldCheck size={16}/>,ctx.admin],
   ].filter(x=>x[3]).map(([id,label,icon])=>({id,label,icon}));
   visibleTabs.push(...extra);

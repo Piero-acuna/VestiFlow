@@ -55,12 +55,19 @@ begin
  assert r=vf_ops(c,'sale',b,k);
  assert (select stock from products where id=p)=8;
  assert (select total from transactions where id=(r->'ids'->>0)::uuid)=50;
- r:=vf_ops(c,'return',jsonb_build_object('id',r->'ids'->>0,'qty',1,'method','Vale','restock',true),gen_random_uuid());
+ fail:=false;
+ begin perform vf_ops(c,'return',jsonb_build_object('id',r->'ids'->>0,'qty',1,'method','Vale','restock',true),gen_random_uuid());
+ exception when others then fail:=sqlerrm like 'Elige un medio%'; end;
+ assert fail;
+ r:=vf_ops(c,'return',jsonb_build_object('id',r->'ids'->>0,'qty',1,'method','Efectivo','restock',true),gen_random_uuid());
  assert (r->>'refund')::numeric=25;
- v:=(r->>'voucher')::uuid;
- b:=jsonb_build_object('voucher',v,'voucherBalance',25,'turno',sid,'cart',jsonb_build_array(jsonb_build_object('id',p,'qty',1)));
+ b:=jsonb_build_object('turno',sid,'cart',jsonb_build_array(jsonb_build_object('id',p,'qty',1)));
+ fail:=false;
+ begin perform vf_ops(c,'sale',b||jsonb_build_object('voucher',gen_random_uuid()),gen_random_uuid());
+ exception when others then fail:=sqlerrm like 'Este medio%'; end;
+ assert fail;
  q:=vf_ops(c,'quote',b);
- perform vf_ops(c,'sale',b||jsonb_build_object('quote',q,'split','{"Efectivo":25}'::jsonb),gen_random_uuid());
+ perform vf_ops(c,'sale',b||jsonb_build_object('quote',q,'split','{"Efectivo":50}'::jsonb),gen_random_uuid());
 
  r:=caja_operar(c,'cerrar',sid,152,'',gen_random_uuid());
  assert (r->>'diferencia')::numeric=0 and (r->>'digital')::numeric=25 and (r->>'efectivo')::numeric=40,r::text;
@@ -69,12 +76,12 @@ end $$;
 do $$
 declare a text; denied boolean;
 begin
- foreach a in array array['open','flow','close','goal','report','batch','account','settle','adjustment','resolved','customer'] loop
+ foreach a in array array['voucher','open','flow','close','goal','report','batch','account','settle','adjustment','resolved','customer'] loop
  denied:=false;
  begin perform vf_ops(auth.uid(),a,'{}',gen_random_uuid()); exception when others then denied:=sqlerrm='Operación no disponible'; end;
  assert denied,a;
  end loop;
- raise notice 'OK bloqueo sin turno, arqueo mixto, reserva por referencia, vale y módulos retirados';
+ raise notice 'OK bloqueo sin turno, arqueo mixto, reserva, reembolso en efectivo y módulos retirados';
 end $$;
 reset role;
 

@@ -1,4 +1,4 @@
-import { money, methods, sum, ops } from "./core";
+import { money, methods, sum } from "./core";
 export function Checkout({
   ctx,
   options: o,
@@ -13,28 +13,8 @@ export function Checkout({
     .list("hold")
     .filter((x) => x.state === "active");
   const hold = holds.find((x) => x.id === o.id);
-  const beforeVoucher =
-    (price.quote?.total || 0) -
-    Number(hold?.data.paid || 0);
-  const due = Number(
-    Math.max(0, beforeVoucher - (o.voucherBalance || 0)).toFixed(2),
-  );
-  async function checkVoucher() {
-    try {
-      const { balance } = await ops(ctx.company, "voucher", { id: o.voucher });
-      setOptions((prev) =>
-        prev.voucher === o.voucher
-          ? { ...prev, voucherBalance: balance, voucherError: "" }
-          : prev,
-      );
-    } catch {
-      setOptions((prev) => ({
-        ...prev,
-        voucherBalance: null,
-        voucherError: "Vale no disponible",
-      }));
-    }
-  }
+  const net = Number(price.quote?.total || 0) - Number(hold?.data.paid || 0);
+  const due = Number(Math.max(0, net).toFixed(2));
   return (
     <section className="vfops space-y-3 mb-4">
       {!!holds.length && (
@@ -88,35 +68,6 @@ export function Checkout({
         </strong>
       )}
       <label>
-        Vale de cambio
-        <input
-          placeholder="Código del vale, si corresponde"
-          value={o.voucher || ""}
-          onChange={(e) =>
-            setOptions({
-              ...o,
-              voucher: e.target.value.trim(),
-              voucherBalance: null,
-              voucherError: "",
-            })
-          }
-        />
-      </label>
-      {o.voucher && (
-        <>
-          <button type="button" onClick={checkVoucher}>
-            Consultar y aplicar vale
-          </button>
-          {o.voucherBalance > 0 && (
-            <p>
-              Saldo del vale {money(o.voucherBalance)} · Quedará{" "}
-              {money(Math.max(0, o.voucherBalance - beforeVoucher))}
-            </p>
-          )}
-          {o.voucherError && <p role="alert">{o.voucherError}</p>}
-        </>
-      )}
-      <label>
         Pago
         <select value={payment} onChange={(e) => setPayment(e.target.value)}>
           {[...methods, "Mixto"].map((m) => (
@@ -144,8 +95,8 @@ export function Checkout({
       )}
       {price.quote && (
         <p className="text-amber-300">
-          {o.voucher && !o.voucherBalance
-            ? "Verifica el vale antes de cobrar."
+          {o.id && !hold ? "Reserva no disponible. Actualiza la selección antes de cobrar."
+            : net < 0 ? "El adelanto supera el total en " + money(-net) + ". Revisa la promoción y la reserva antes de confirmar."
             : payment === "Mixto"
               ? "Por distribuir " +
                 money(due - sum(Object.values(o.split || {}), (x) => x))

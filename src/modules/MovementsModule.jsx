@@ -212,6 +212,8 @@ const MovementsModule = ({ ctx,
   ) : [];
   const [options,setOptions]=useState({});
   const price=useQuote(companyId,cart,options);
+  const selectedHold = ctx.list("hold").find(r=>r.id===options.id && r.state==="active");
+  const unavailableHold = !!options.id && (!selectedHold || (price.quote && Number(selectedHold.data.paid) > Number(price.quote.total)));
   const cartTotal=price.quote?.total ?? cart.reduce((s,i)=>s+i.price*i.qty,0);
 
 
@@ -265,7 +267,7 @@ const MovementsModule = ({ ctx,
   }, [products, cart, addToCart]);
 
   const handleSale = async () => {
-    if (!turno || sSaving || sSuccess || cart.length === 0) return;
+    if (unavailableHold || !turno || sSaving || sSuccess || cart.length === 0) return;
     const electronic=sunatEnabled && saleOptions.on;
     if(electronic && issueError(saleOptions))return setSaleError(issueError(saleOptions));
     setReceiptNotice("");
@@ -283,14 +285,14 @@ const MovementsModule = ({ ctx,
     try {
       // Clave de idempotencia: si el envío se repite (corte de red, doble toque) el servidor
       // devuelve la venta ya registrada en vez de cobrar dos veces.
-      const hold=ctx.list("hold").find(r=>r.id===options.id);
-      const due=Number(Math.max(0,cartTotal-Number(hold?.data.paid||0)-(options.voucherBalance||0)).toFixed(2));
+      const hold=selectedHold;
+      const due=Number(Math.max(0,cartTotal-Number(hold?.data.paid||0)).toFixed(2));
       if(paymentMethod==="Efectivo"&&options.received&&Number(options.received)<due)throw new Error("Efectivo insuficiente");
       const split=paymentMethod==="Mixto"
         ? Object.fromEntries(Object.entries(options.split||{}).filter(([,n])=>Number(n)>0).map(([m,n])=>[m,Number(n)]))
         : due>0 ? {[paymentMethod]:due} : {};
       const result=await ops(companyId,"sale",{...JSON.parse(price.key),turno,
-        voucher:options.voucher||"",voucherBalance:options.voucherBalance||0,id:options.id||"",split,quote:price.quote},saleReq.get());
+        id:options.id||"",split,quote:price.quote},saleReq.get());
       ctx.reload();
       saleReq.reset();
       setSSuccess(true);
@@ -589,7 +591,7 @@ const MovementsModule = ({ ctx,
                       <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{saleError}
                     </div>
                   )}
-                  <button onClick={handleSale} disabled={sunatState?.status==="emitting" || !turno || !price.quote || (options.voucher&&!options.voucherBalance) || cart.length === 0 || sSaving}
+                  <button onClick={handleSale} disabled={sunatState?.status==="emitting" || !turno || !price.quote || unavailableHold || cart.length === 0 || sSaving}
                     className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
                     {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />{sunatEnabled && sunatOpts.on ? "Confirmar venta y emitir "+(sunatOpts.tipoDoc==="01"?"factura":"boleta") : "Confirmar Venta"}
                   </button>

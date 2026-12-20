@@ -101,7 +101,7 @@ function Admin({ ctx }) {
   );
 }
 const pages = {
-  holds: ["Reservas y vales", Holds],
+  holds: ["Reservas", Holds],
   promo: ["Promociones", Promos],
   admin: ["Administración SaaS", Admin],
 };

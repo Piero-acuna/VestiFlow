@@ -16,7 +16,7 @@ export function PlanDetails() {
           "Inventario por prenda, talla y color",
           "Ventas, caja por turno e historial",
           "Almacén, ubicaciones y proveedores",
-          "Promociones, reservas y vales",
+          "Promociones y reservas",
           "Equipo con permisos por persona",
         ].map((line) => (
           <li key={line} className="flex items-start gap-1.5">

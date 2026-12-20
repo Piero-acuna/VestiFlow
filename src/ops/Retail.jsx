@@ -1,7 +1,7 @@
 import { useQuote } from "./useQuote";
 import CajaTurno from "../components/CajaTurno";
 import { useState } from "react";
-import { Field, Form, Stats, Table } from "./Widgets";
+import { Field, Form } from "./Widgets";
 import { money, day } from "./core";
 const productOptions = (items) =>
   items.map((p) => [p.id, p.name + " · " + (p.sku || "")]);
@@ -158,10 +158,10 @@ export function Promos({ ctx, products }) {
       </div>
       <div className="box">
         <h3>Campañas</h3>
-        {ctx.list("promo").map(p => [p.id, p.state]).map(({ data: d, id, state }) => (
+        {ctx.list("promo").filter(p => p?.data && p.id).map(({ data: d, id, state }) => (
           <div key={id} className="row item">
             <div>
-              <b>{d.name}</b> · {modes.find((x) => x[0] === d.mode)?.[1]}{" "}
+              <b>{d.name || "Promoción sin nombre"}</b> · {modes.find((x) => x[0] === d.mode)?.[1]}{" "}
               {["2x1", "3x2"].includes(d.mode) ? "" : d.value}
               <small>
                 {d.start} — {d.end} · {d.startHour} {d.endHour}{" "}
@@ -335,24 +335,6 @@ export function Holds({ ctx, products, go }) {
               </div>
             );
           })}
-      </div>
-      <div className="box">
-        <h3>Vales de cambio</h3>
-        <p>
-          En Historial devuelve la prenda con el método Vale. Copia el código en
-          la venta de reemplazo. Si la compra es menor, se conserva la
-          diferencia.
-        </p>
-        {ctx.owner &&
-          ctx
-            .list("voucher")
-            .filter((x) => x.state === "active")
-            .map((x) => (
-              <div className="row item" key={x.id}>
-                <code>{x.id}</code>
-                <b>{money(x.data.balance)}</b>
-              </div>
-            ))}
       </div>
     </>
   );
