@@ -1,3 +1,4 @@
+import { useQuote } from "./useQuote";
 import CajaTurno from "../components/CajaTurno";
 import { useState } from "react";
 import { Field, Form, Stats, Table } from "./Widgets";
@@ -157,7 +158,7 @@ export function Promos({ ctx, products }) {
       </div>
       <div className="box">
         <h3>Campañas</h3>
-        {ctx.list("promo").map(({ data: d, id, state }) => (
+        {ctx.list("promo").map(p => [p.id, p.state]).map(({ data: d, id, state }) => (
           <div key={id} className="row item">
             <div>
               <b>{d.name}</b> · {modes.find((x) => x[0] === d.mode)?.[1]}{" "}
@@ -195,8 +196,14 @@ function ReservationForm({ ctx, products, turno }) {
   const selected = products.find(p => p.id === product);
   const total = Math.round(Number(selected?.price || 0) * Number(qty) * 100);
   const paid = Math.round(Number(advance) * 100);
+  const validQty = selected && Number.isInteger(Number(qty)) && Number(qty) > 0;
+  const pricing = useQuote(ctx.company, validQty ? [{ id: product, qty: Number(qty) }] : [],
+    { revision: JSON.stringify([selected?.price, ctx.list("promo").map(p => [p.id, p.state])]) });
+  const discount = Math.round(Number(pricing.quote?.discount || 0) * 100);
+  const estimate = discount > 0 ? Math.round(pricing.quote.total * 100) : total;
+  const waiting = validQty && paid > 0 && !pricing.quote && !pricing.error;
   const needsShift = paid > 0 && !turno;
-  const exceeds = !!selected && paid > total;
+  const exceeds = !!selected && paid > estimate;
   const reserved = new Map();
   for (const { state, data } of ctx.list("hold")) {
     if (state === "active") reserved.set(data.product, (reserved.get(data.product) || 0) + Number(data.qty));
@@ -209,7 +216,7 @@ function ReservationForm({ ctx, products, turno }) {
     data.name = data.name.trim();
     data.phone = data.phone.replace(/[ ()-]/g, "");
     data.amount = advance || "0";
-    if (needsShift || exceeds || !(await ctx.send("reserve", data))) return;
+    if (waiting || needsShift || exceeds || !(await ctx.send("reserve", data))) return;
     form.reset();
     setProduct("");
     setQty("1");
@@ -242,19 +249,21 @@ function ReservationForm({ ctx, products, turno }) {
         </label>
         <label>Adelanto en efectivo (S/) · opcional
           <input name="amount" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00"
-            max={selected ? total / 100 : undefined} value={advance} onChange={e => setAdvance(e.target.value)} />
+            max={selected ? estimate / 100 : undefined} value={advance} onChange={e => setAdvance(e.target.value)} />
         </label>
       </div>
       <div className="reservation-summary" aria-live="polite">
         <div><small>Total antes de descuentos</small><b>{money(total / 100)}</b></div>
         <div><small>Adelanto</small><b className="text-emerald-300">{money(paid / 100)}</b></div>
-        <div><small>Saldo pendiente</small><b className="text-amber-300">{exceeds ? "—" : money((total - paid) / 100)}</b></div>
+        <div><small>{discount ? "Saldo estimado con promoción" : "Saldo pendiente"}</small><b className="text-amber-300">{exceeds ? "—" : money((estimate - paid) / 100)}</b></div>
       </div>
       <div className="row">
+        {discount > 0 && <p className="hint w-full">Descuento vigente de {money(discount / 100)} · Total de hoy {money(estimate / 100)}. La promoción se vuelve a calcular al cobrar.</p>}
+        {pricing.error && <p className="hint w-full">No se pudo consultar la promoción. Se muestra el precio regular.</p>}
         {exceeds ? <p role="alert" className="text-rose-300 text-sm">El adelanto supera el total de la reserva.</p>
           : <p className="hint">{needsShift ? "Abre tu turno arriba para registrar el adelanto. Los datos se conservarán." : "El adelanto se descontará al cobrar la venta."}</p>}
-        <button type="submit" className="gold" disabled={ctx.busy || exceeds || needsShift}>
-          {paid > 0 ? "Reservar y registrar adelanto" : "Reservar"}
+        <button type="submit" className="gold" disabled={ctx.busy || exceeds || needsShift || waiting}>
+          {waiting ? "Consultando precio…" : paid > 0 ? "Reservar y registrar adelanto" : "Reservar"}
         </button>
       </div>
     </form>
@@ -263,6 +272,7 @@ function ReservationForm({ ctx, products, turno }) {
 
 export function Holds({ ctx, products, go }) {
   const [turno, setTurno] = useState(undefined);
+  if (typeof ctx.canReserve !== "boolean") return <p role="alert">Esta base no reconoce las reservas actuales. Verifica la conexión de VestiFlow y la versión de vf_ops antes de recibir dinero.</p>;
   if (ctx.canReserve === false) return <p role="alert">Pide al dueño que active Registrar ventas en Panel → Equipo.</p>;
   return (
     <>

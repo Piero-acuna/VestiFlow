@@ -1,21 +1,21 @@
-# VestiFlow 2.11.1 · Gestión de tienda de ropa
+# VestiFlow 2.12 · Caja y reservas
+
+## Base de VestiFlow ya actualizada
+
+La transición 0052 se aplicó el 20 de diciembre de 2026 en el proyecto conectado de VestiFlow. **No ejecutes SQL en esa base al publicar esta versión.** Sube el contenido de la carpeta VestiFlow al repositorio de la aplicación, conserva las variables privadas de Vercel y publica la interfaz y api juntas. Recarga la página y comprueba el turno activo antes de cobrar. Evita duplicar adelantos recibidos fuera de la aplicación.
+
+- El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo previo a descuentos.
+- El formulario bloquea el registro si el servidor no comunica la compatibilidad con reservas. En tal caso comprueba que Vercel apunta al proyecto correcto.
+- La transición queda documentada en [el registro técnico](docs/Transicion_0052.md). Los documentos de versiones anteriores son históricos.
+- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_12.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
 
 ## Reservas con datos de contacto y adelanto
-
-En la base de VestiFlow con la caja 0046 instalada, guarda una copia y ejecuta `supabase/migrations/0051_acceso_reservas.sql`. Incluye la lógica de 0050 y reemplaza vf_ops sin modificar las cuentas, los permisos ni las reservas. Si usas migraciones automáticas, mantén el orden del historial. Publica el código y recarga las pestañas abiertas.
 
 El dueño tiene acceso. En una cuenta de empleado, el dueño debe otorgar Registrar ventas desde Panel → Equipo → Editar permisos → Movimientos y guardar los permisos. Esta autorización incluye las ventas y los cobros. Si el empleado no debe vender, deja el permiso desactivado. Cuando falta el permiso en el perfil, el formulario de alta ya no determina el acceso de una cuenta existente.
 
 En Reservas y vales, escribe el nombre y el teléfono (de 7 a 15 dígitos), elige una prenda, cantidad y vencimiento. Deja en blanco el adelanto si no recibiste dinero. Para registrar efectivo abre tu turno desde Reservas y vales o desde Movimientos. El botón de apertura de Reservas conserva el formulario. La reserva y el ingreso se guardan juntos o se cancelan juntos si hay un error. Los usuarios autorizados a vender pueden ver el contacto.
 
 El total del formulario usa el precio actual antes de descuentos. Al cobrar en Movimientos, agrega la prenda y selecciona la reserva. Verifica el saldo después de aplicar las promociones. Si los adelantos superan el importe final, el sistema bloquea la venta. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
-
-## Reparación del panel de facturación de 2.10.1 (solo si está pendiente)
-
-1. Respalda la base de VestiFlow. Con 0047 o 0048 instalada, ejecuta una vez `docs/VestiFlow_Reparar_Facturacion.sql` en el editor SQL del proyecto correspondiente. El script instala 0048 si falta y aplica 0049. Si ya lo ejecutaste, omite ambas migraciones individuales. Si gestionas las migraciones con CLI, usa solo las migraciones pendientes hasta 0049 en orden y omite el script combinado.
-2. Comprueba que contador, configuracion e historial devuelvan true. Son verificaciones de permisos en la base. La conexión real de Vercel se prueba por separado.
-3. En Vercel revisa el entorno que usas. SUPABASE_URL y VITE_SUPABASE_URL deben apuntar al mismo proyecto. Si falta SUPABASE_URL, el servidor ahora usa VITE_SUPABASE_URL. SUPABASE_SERVICE_ROLE_KEY debe ser la clave privada del mismo proyecto, solo en el servidor. No uses la clave pública ni pongas la privada en una variable VITE_.
-4. Publica el contenido de VestiFlow incluyendo api y vercel.json. Vuelve a desplegar tras cambiar las variables. Entra como dueño y abre Panel → Facturación. Deben aparecer los proveedores y el historial o su mensaje de lista vacía. Si falla, revisa el nuevo aviso antes de cambiar credenciales del emisor.
 
 Consulta [la guía de configuración](docs/FACTURACION_2_10.md) antes de emitir.
 
@@ -27,9 +27,6 @@ Las preferencias se guardan por usuario y empresa en este navegador. Las prefere
 2. Activa la impresora y pulsa Imprimir ticket de prueba. Selecciona la impresora instalada en el diálogo del sistema y comprueba la salida en papel. La prueba no registra ventas ni emite comprobantes fiscales. Los datos Wi-Fi son de referencia y no abren una conexión directa de red.
 3. Olvidar lector u Olvidar impresora quita solo la preferencia seleccionada. Los permisos del navegador y los emparejamientos del sistema se gestionan por separado.
 
-## Actualización desde versiones anteriores
-La versión 2.8 integra el panel de una columna, las restricciones del plan único de S/ 80 y el cálculo de renovación anticipada. Aplica 0047_prueba_anticipada.sql antes de publicar. Si estabas en 0046, aplica 0047 y después 0048. La migración conserva los días de prueba en pagos futuros y no altera los cobros anteriores. Prueba primero en una copia de la base. Los documentos 2.6 y 2.7 describen las versiones anteriores.
-
 ## Instalar en una carpeta nueva
 
 Conserva tu carpeta anterior y su configuración privada. El paquete contiene el código fuente, las pruebas y las migraciones. Se excluyen el historial Git, las claves locales y las dependencias compiladas para otra máquina.
@@ -40,7 +37,7 @@ Conserva tu carpeta anterior y su configuración privada. El paquete contiene el
 4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
 5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
 
-Para instalar el historial completo utiliza las migraciones hasta 0051. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
 
 ## Usar el plan de reposición
 

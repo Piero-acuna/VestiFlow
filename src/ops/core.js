@@ -27,11 +27,11 @@ export async function ops(company, action, data = {}, request = null) {
   if (error)
     throw new Error(
       ["reserve","deposit","cancel"].includes(action) && error.message === "Acción no autorizada"
-        ? "Revisa el permiso Registrar ventas en Panel → Equipo. Si eres dueño, verifica la migración 0051 de VestiFlow."
+        ? "Revisa el permiso Registrar ventas en Panel → Equipo. Si eres dueño, revisa la conexión y la versión de vf_ops."
         : action === "reserve" && error.message?.includes("Operación no disponible")
-        ? "Aplica 0051_acceso_reservas.sql en Supabase para registrar reservas."
+        ? "El servidor de reservas está desactualizado. Revisa la versión de vf_ops."
         : error.code === "PGRST202"
-        ? "Aplica la migración 0044 antes de operar."
+        ? "No se encuentra la función vf_ops. Verifica el proyecto y la versión del servidor."
         : error.message,
     );
   return result;

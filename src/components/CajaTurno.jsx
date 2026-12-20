@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { newRequestId } from "../utils/requestId";
-import supabase from "../lib/supabaseClient";
+import { supabase } from "../lib/supabaseClient";
 
 const money = (v) =>
   "S/ " +
