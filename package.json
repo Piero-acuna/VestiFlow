@@ -1,7 +1,7 @@
 {
   "name": "vestiflow",
   "private": true,
-  "version": "1.2.0",
+  "version": "2.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

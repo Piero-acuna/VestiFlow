@@ -88,7 +88,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   const openReturn = (t) => {
     setRetErr("");
     // reqId: clave de idempotencia (0039) — vale para ESTE diálogo; un reintento no duplica la devolución.
-    setRet({ t, qty: "1", reason: RETURN_REASONS[0], restock: true, method: t.paymentMethod || "Efectivo", reqId: newRequestId() });
+    setRet({ t, qty: "1", reason: RETURN_REASONS[0], restock: true, method: [...PAYMENT_METHODS,"Plin","Tarjeta"].includes(t.paymentMethod)?t.paymentMethod:"Vale", reqId: newRequestId() });
   };
   const submitReturn = async () => {
     const remaining = ret.t.qty - ret.t.returnedQty;
@@ -99,9 +99,9 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       const res = await recordCustomerReturn(companyId, {
         transactionId: ret.t.raw.id, qty, restock: ret.restock, refundMethod: ret.method, reason: ret.reason, userName, requestId: ret.reqId,
       });
-      setRetNotice(`Devolución registrada: ${qty} × ${ret.t.product} — reembolso ${formatMoney(res.refund, currencySymbol)} (${ret.method})${res.restocked ? "" : ". El stock no se repuso."}`);
+      setRetNotice(res.voucher ? `Vale de cambio por ${formatMoney(res.refund,currencySymbol)} · Copia el código y úsalo en la venta de reemplazo: ${res.voucher}` : `Devolución registrada: ${qty} × ${ret.t.product} — reembolso ${formatMoney(res.refund, currencySymbol)} (${ret.method})${res.restocked ? "" : ". El stock no se repuso."}`);
       setRet(null);
-      setTimeout(() => setRetNotice(""), 8000);
+      if (!res.voucher) setTimeout(() => setRetNotice(""), 8000);
     } catch (err) {
       logError("Error al registrar devolución:", err);
       if (isRequestIdConflict(err)) setRet(r => (r ? { ...r, reqId: newRequestId() } : r));
@@ -247,7 +247,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
     const rows = filtered.map(t => {
       const base = {
         "Fuente":             t.source,
-        "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
+        "Promoción": t.raw?.promotionName || "", "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
         "Tipo":               TYPE_LABEL[t.type] || t.type,
         "Fecha":              t.date || "",
         "Hora":               t.time || "",
@@ -258,6 +258,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         "Presentación":       t.presCount != null ? `${t.presCount} ${t.unit}` : (t.unit || ""),
       };
       if (canViewFinance && t.amount != null) {
+        base["Descuento"] = Number(t.raw?.discountAmount || 0);
         base[`Total (${currencySymbol})`] = Number(Number(t.amount).toFixed(2));
       }
       base["Proveedor / Cliente / Detalle"] = t.party || "—";
@@ -324,7 +325,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
               description: l.description || "", qty: l.presCount,
               unitPrice: l.presCount > 0 ? (l.amount ?? 0) / l.presCount : 0, total: l.amount ?? 0,
             }]
-          : [{ name: l.product || "—", description: l.description || "", qty: l.qty, unitPrice: r.unitCost ?? r.unitPrice ?? 0, total: (l.amount ?? 0) - (l.extraCost || 0) }];
+          : [{ name: l.product || "—", description: l.description || "", qty: l.qty, unitPrice: l.type==="venta" ? l.amount/l.qty : r.unitCost ?? r.unitPrice ?? 0, total: (l.amount ?? 0) - (l.extraCost || 0) }];
     };
     // Compras con viáticos/envío: el comprobante lo lista como una línea aparte (la suma cuadra con el total).
     const extraLines = (l) => (l.extraCost > 0
@@ -342,7 +343,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       invoiceNumber: rec.number,
       isCopy:      true,   // desde el historial siempre es una COPIA del comprobante entregado
       note:        t.note || "",
-      paymentMethod: isVenta ? t.paymentMethod : undefined,
+      paymentMethod: isVenta ? (raw.paymentSplit ? Object.entries(raw.paymentSplit).map(([m,v])=>m+" "+v).join(" + ") : t.paymentMethod) : undefined,
       currencySymbol,
     };
   }
@@ -418,7 +419,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                   <label className="text-xs text-slate-400 mb-1 block">Devolver el dinero por</label>
                   <select value={ret.method} onChange={e => setRet(r => ({ ...r, method: e.target.value }))}
                     className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500">
-                    {PAYMENT_METHODS.map(m => <option key={m}>{m}</option>)}
+                    {[...PAYMENT_METHODS,"Plin","Tarjeta","Vale"].map(m => <option key={m}>{m}</option>)}
                   </select>
                 </div>
               </div>
@@ -603,6 +604,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                       <td className="py-2.5 px-3">
                         <div className="text-slate-200 font-medium">{t.product}</div>
                         <div className="text-slate-500 font-mono">{t.sku}</div>
+                        {canViewFinance && t.raw?.discountAmount>0 && <p className="text-emerald-300">{t.raw.promotionName} · −{formatMoney(t.raw.discountAmount,currencySymbol)}</p>}
                         {t.description && <div className="text-slate-500 text-[11px] max-w-xs truncate">{t.description}</div>}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-300">

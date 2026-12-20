@@ -76,7 +76,6 @@ export {
 export {
   recordPurchase,
   recordWarehousePurchase,
-  recordSale,
   recordCustomerReturn,
 } from "./firestore/transactions";
 

@@ -11,6 +11,9 @@
 // hasta la refactorización; dividirlo hizo mucho más fácil navegar el
 // proyecto y reduce el riesgo de conflictos de merge entre módulos.
 // ─────────────────────────────────────────────────────────────────────────────
+import {useOperations} from "./ops/core";
+import {Banknote,Tags,Contact,CalendarClock,Grid2x2,ChartColumn,ReceiptText,ShieldCheck} from "lucide-react";
+import "./ops/style.css";
 import { LegalFooter } from "./components/legal/LegalLayout";
 import { useState, useEffect, lazy, Suspense } from "react";
 import {
@@ -40,6 +43,7 @@ import { logError } from "./utils/logger";
 // el bundle inicial. Esto es lo que reduce el aviso de Vite de "bloque de
 // más de 500 kB": antes TODO el código de los 5 módulos se descargaba antes
 // de poder ver siquiera el login.
+const Business = lazy(()=>import("./ops/Business"));
 const DashboardModule = lazy(() => import("./modules/DashboardModule"));
 const InventoryModule  = lazy(() => import("./modules/InventoryModule"));
 const MovementsModule  = lazy(() => import("./modules/MovementsModule"));
@@ -103,6 +107,18 @@ export default function InventoryApp() {
   const einvoiceState = useEinvoice(companyId, Boolean(companyId) && (perms.registrarVentas || perms.verMetricas));
   const einvoice = { ...einvoiceState, getIdToken: () => currentUser.getIdToken() };
 
+  const ctx=useOperations(companyId);
+  const extra=[
+    ["cash","Caja",<Banknote size={16}/>,perms.registrarVentas||perms.registrarCompras],
+    ["promo","Promociones",<Tags size={16}/>,isOwner],
+    ["clients","Clientes",<Contact size={16}/>,perms.registrarVentas],
+    ["holds","Reservas y vales",<CalendarClock size={16}/>,perms.registrarVentas],
+    ["matrix","Tallas y compras",<Grid2x2 size={16}/>,perms.verInventario],
+    ["reports","Finanzas y metas",<ChartColumn size={16}/>,perms.verMetricas],
+    ["docs","Comprobantes",<ReceiptText size={16}/>,perms.verMetricas||perms.registrarVentas],
+    ["admin","Administración SaaS",<ShieldCheck size={16}/>,ctx.admin],
+  ].filter(x=>x[3]).map(([id,label,icon])=>({id,label,icon}));
+  visibleTabs.push(...extra);
   const [requestedTab, setActiveTab] = useState(visibleTabs[0]?.id || "inventory");
   // "app" = módulos (Inicio, Inventario…) · "panel" = página Panel (Mis Datos, Equipo…)
   const [view, setView] = useState("app");
@@ -234,7 +250,7 @@ export default function InventoryApp() {
   return (
     <div className="vf-shell min-h-screen bg-slate-950 text-slate-100" style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6">
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 md:px-6">
           <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
             {/* LEFT: logo + insignia + panel */}
             <div className="flex items-center gap-2 min-w-0">
@@ -243,7 +259,7 @@ export default function InventoryApp() {
                 <div className="hidden xs:block sm:block">
                   <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
                   <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
-                  <span className="text-xs text-slate-600 ml-1 font-mono">v1</span>
+                  <span className="text-xs text-slate-400 ml-1 font-mono">v2.5</span>
                 </div>
               </div>
               <RoleBadge role={userProfile?.role} />
@@ -286,7 +302,7 @@ export default function InventoryApp() {
         <TrialBanner daysLeft={trialDaysLeft} isOwner={userProfile?.role === "owner"} />
       )}
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6">
+      <div className="max-w-[1500px] mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6">
         {subLoading ? (
           <div className="flex items-center justify-center py-24"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
         ) : isBlocked ? (
@@ -324,8 +340,8 @@ export default function InventoryApp() {
             <p className="text-xs text-slate-600">Pídele al Dueño que te asigne acceso desde el Panel.</p>
           </div>
         ) : (
-          <>
-            <div className="flex items-center gap-1 bg-slate-800/50 p-1 sm:p-1.5 rounded-xl sm:rounded-2xl border border-slate-700/50 mb-5 sm:mb-6 w-full sm:w-fit max-w-full overflow-x-auto">
+          <div className="vf-layout">
+            <nav className="vf-nav" aria-label="Módulos">
               {visibleTabs.map(tab => {
                 const icon = tab.id === "dashboard" ? <LayoutDashboard size={14} />
                   : tab.id === "inventory" ? <Package size={14} />
@@ -335,12 +351,13 @@ export default function InventoryApp() {
                 return (
                   <button key={tab.id} aria-current={activeTab === tab.id ? "page" : undefined} onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center gap-1.5 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap flex-1 sm:flex-none justify-center ${activeTab === tab.id ? "bg-amber-500 text-slate-900 shadow-lg shadow-amber-500/25" : "text-slate-400 hover:text-slate-200"}`}>
-                    {icon}<span>{tab.label}</span>
+                    {tab.icon || icon}<span>{tab.label}</span>
                   </button>
                 );
               })}
-            </div>
-
+            </nav>
+            <main className="min-w-0">
+            {ctx.error && <p role="alert" className="text-amber-300 text-sm mb-3">{ctx.error}</p>}
             {!companyId ? (
               <div className="flex items-center justify-center py-20"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
             ) : (
@@ -364,7 +381,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "movements" && (
-                  <MovementsModule companyId={companyId} userName={userName}
+                  <MovementsModule ctx={ctx} go={setActiveTab} companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros} billing={billing}
                     products={products} loadingProducts={loadingProducts}
@@ -389,9 +406,11 @@ export default function InventoryApp() {
                     warehouseProducts={warehouseProducts} warehouseStock={stock} warehouseLocations={locations}
                     products={products} assortedLots={assortedLots} />
                 )}
+                {extra.some(x=>x.id===activeTab)&&<Business key={companyId+activeTab} page={activeTab} ctx={ctx} products={products} suppliers={suppliers} perms={perms} einvoice={einvoice} go={setActiveTab}/>}
               </Suspense>
             )}
-          </>
+            </main>
+          </div>
         )}
       </div>
       <LegalFooter className="py-5 px-4 border-t border-slate-800/60" />

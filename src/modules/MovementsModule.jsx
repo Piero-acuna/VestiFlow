@@ -10,14 +10,16 @@ import {
   Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
   Minus, Trash2, Zap, Clock, BookOpen, Loader2, ScanBarcode,
 } from "lucide-react";
-import { recordSale, assignReceiptNumber } from "../services/firestoreService";
+import {ops} from "../ops/core";
+import {useQuote} from "../ops/useQuote";
+import {Checkout} from "../ops/Pos";
+import { assignReceiptNumber } from "../services/firestoreService";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { emitElectronicDocument } from "../services/einvoice";
 import CustomerFields from "../components/einvoice/CustomerFields";
 import PdfButton from "../components/einvoice/PdfButton";
 import { EMPTY_CUSTOMER, toApiCustomer, customerError } from "../components/einvoice/helpers";
-import { logAndGetErrorMessage } from "../utils/errors";
 import { useCollection } from "../hooks/useCollection";
 import { StatusBadge, Spinner } from "../components/shared/StatusUI";
 import TransactionHistory from "../components/TransactionHistory";
@@ -31,7 +33,7 @@ import { logError } from "../utils/logger";
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2 — MOVEMENTS
 // ══════════════════════════════════════════════════════════════════════════════
-const MovementsModule = ({
+const MovementsModule = ({ ctx,go,
   companyId, userName, canPurchase, canSell, canViewFinance, canRefund = false, billing,
   products, loadingProducts: loadingP, warehouseMovements, supplierSales, einvoice,
 }) => {
@@ -171,7 +173,9 @@ const MovementsModule = ({
   const sFiltered = sSearch ? products.filter(p =>
     (matchesGarmentSearch(p, sSearch) || p.barcode?.includes(sSearch)) && p.stock > 0
   ) : [];
-  const cartTotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const [options,setOptions]=useState({});
+  const price=useQuote(companyId,cart,options);
+  const cartTotal=price.quote?.total ?? cart.reduce((s,i)=>s+i.price*i.qty,0);
 
 
   // Agrega una PRESENTACIÓN de un producto al carrito (no el producto
@@ -242,7 +246,16 @@ const MovementsModule = ({
     try {
       // Clave de idempotencia: si el envío se repite (corte de red, doble toque) el servidor
       // devuelve la venta ya registrada en vez de cobrar dos veces.
-      const saleIds = await recordSale(companyId, { cartItems: cart, userName, clientName, paymentMethod, requestId: saleReq.get() });
+      const hold=ctx.list("hold").find(r=>r.id===options.id);
+      const due=Number(Math.max(0,cartTotal-Number(hold?.data.paid||0)-(options.redeem?10:0)-(options.voucherBalance||0)).toFixed(2));
+      if(paymentMethod==="Efectivo"&&options.received&&Number(options.received)<due)throw new Error("Efectivo insuficiente");
+      const split=paymentMethod==="Mixto"
+        ? Object.fromEntries(Object.entries(options.split||{}).filter(([,n])=>Number(n)>0).map(([m,n])=>[m,Number(n)]))
+        : due>0 ? {[paymentMethod]:due} : {};
+      const result=await ops(companyId,"sale",{...JSON.parse(price.key),client:clientName,customer:options.customer||"",
+        voucher:options.voucher||"",voucherBalance:options.voucherBalance||0,redeem:!!options.redeem,id:options.id||"",split,quote:price.quote},saleReq.get());
+      const saleIds=result.ids;
+      ctx.reload();
       saleReq.reset();
       setSSuccess(true);
 
@@ -250,7 +263,7 @@ const MovementsModule = ({
       // La venta ya está guardada: si la emisión falla NO se pierde nada, se reintenta desde Historial.
       if (sunatType !== "none") {
         const r = await emitElectronicDocument(einvoice.getIdToken, {
-          companyId, sourceIds: saleIds, docType: sunatType, customer: toApiCustomer(sunatType, { ...sunatCustomer, name: sunatCustomer.name || clientName }),
+          companyId, sourceIds: saleIds, docType: sunatType, customer: toApiCustomer(sunatType, { ...sunatCustomer, name: sunatCustomer.name || result.client }),
         });
         if (r.ok) setSunatDoc(r.document);
         else setInvoiceMsg(`Venta guardada, pero NO se emitió la ${sunatType} electrónica: ${r.error} Puedes reintentarla desde Historial.`);
@@ -269,14 +282,15 @@ const MovementsModule = ({
             billing,
             docType: "VENTA",
             partyLabel: "Cliente",
-            partyName: clientName.trim() || "Cliente varios",
-            items: cart.map(i => ({
+            partyName: result.client,
+            items: cart.map((i,index) => ({
               name: i.presentationName && i.presentationName !== "Unidad" ? `${i.name} — ${i.presentationName}` : i.name,
-              description: i.description || "", qty: i.qty, unitPrice: i.price, total: i.price * i.qty,
+              description: [i.description,price.quote.lines[index].discount ? "Descuento S/ "+price.quote.lines[index].discount : ""].filter(Boolean).join(" · "),
+              qty:i.qty,unitPrice:price.quote.lines[index].total/i.qty,total:price.quote.lines[index].total,
             })),
             total: cartTotal,
             invoiceNumber,
-            paymentMethod,
+            paymentMethod: Object.entries(result.split).map(([m,n])=>m+" "+n).join(" + "),
             currencySymbol,
           });
         } catch (invErr) {
@@ -286,7 +300,7 @@ const MovementsModule = ({
       }
 
       // Con comprobante SUNAT el cajero necesita tiempo para abrir el PDF: la pantalla de éxito dura más.
-      setTimeout(() => { setSSuccess(false); setCart([]); setClientName(""); setPaymentMethod("Efectivo"); setInvoiceMsg(""); setSunatDoc(null);
+      setTimeout(() => { setSSuccess(false); setOptions({}); setCart([]); setClientName(""); setPaymentMethod("Efectivo"); setInvoiceMsg(""); setSunatDoc(null);
         setSunatType("none"); setSunatCustomer(EMPTY_CUSTOMER); }, sunatType !== "none" ? 12000 : 3500);
     } catch (err) {
       // recordSale ahora valida el stock real del servidor dentro de la
@@ -294,7 +308,7 @@ const MovementsModule = ({
       // alcanza el stock o el producto ya no existe — se lo mostramos
       // directamente al cajero en vez de dejarlo solo en consola.
       if (isRequestIdConflict(err)) saleReq.reset();   // esa clave ya se usó con OTROS datos: la próxima será nueva
-      setSaleError(logAndGetErrorMessage(err, "Error al registrar la venta:", "No se pudo registrar la venta. Intenta de nuevo."));
+      setSaleError(err.message || "Revisa la operación antes de reintentar.");
     }
     setSSaving(false);
   };
@@ -549,23 +563,7 @@ const MovementsModule = ({
                   )}
                 </div>
               )}
-              <div className="mb-3">
-                <label className="text-xs text-slate-400 uppercase tracking-wider mb-1.5 block">Método de pago</label>
-                {/* flex-wrap: en pantallas angostas los 4 botones pasan a 2
-                    filas de 2 en vez de desbordar o achicarse demasiado. */}
-                <div className="flex flex-wrap gap-1.5">
-                  {["Efectivo", "Yape", "Transferencia"].map(m => (
-                    <button key={m} type="button" onClick={() => setPaymentMethod(m)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                        paymentMethod === m
-                          ? "bg-amber-500 border-amber-500 text-slate-900"
-                          : "bg-slate-700/60 border-slate-600 text-slate-300 hover:border-slate-500"
-                      }`}>
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {!sSuccess && <Checkout ctx={ctx} options={options} setOptions={setOptions} price={price} payment={paymentMethod} setPayment={setPaymentMethod} products={products} go={go}/>}
               <div className="flex justify-between items-center mb-4">
                 <span className="text-slate-400 text-sm">Total</span>
                 <span className="text-2xl font-bold font-mono text-amber-400">{formatMoney(cartTotal, currencySymbol)}</span>
@@ -592,7 +590,7 @@ const MovementsModule = ({
                       <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{saleError}
                     </div>
                   )}
-                  <button onClick={handleSale} disabled={cart.length === 0 || sSaving}
+                  <button onClick={handleSale} disabled={!ctx.shift || !price.quote || (options.voucher&&!options.voucherBalance) || cart.length === 0 || sSaving}
                     className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
                     {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />Confirmar Venta y Emitir Comprobante
                   </button>

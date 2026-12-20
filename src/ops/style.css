@@ -1,0 +1,226 @@
+.vf-layout {
+  display: grid;
+  grid-template-columns: 198px minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.vf-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 76px;
+  max-height: calc(100dvh - 94px);
+  overflow: auto;
+  padding: 9px;
+  border: 1px solid #29374d;
+  border-radius: 16px;
+  background: #101a2d;
+  scrollbar-width: thin;
+}
+.vf-nav button {
+  justify-content: flex-start;
+  padding: 11px 12px;
+  gap: 10px;
+  font-size: 13px;
+}
+.vf-nav button:hover:not([aria-current]) {
+  background: #203048;
+}
+.vfops {
+  font-size: 14px;
+  min-width: 0;
+  color: #e2e8f0;
+}
+.vfops .box {
+  background: linear-gradient(115deg, #17243a, #111c2e);
+  border: 1px solid #2c3e57;
+  padding: 18px;
+  border-radius: 16px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+.vfops h2 {
+  font-weight: 750;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.vfops h3 {
+  font-size: 15px;
+  font-weight: 650;
+  color: white;
+  margin-bottom: 10px;
+}
+.vfops .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.vfops .item {
+  border-top: 1px solid #304059;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.vfops .pair,
+.vfops .fields,
+.vfops .stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.vfops .fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  align-items: end;
+  margin: 12px 0;
+}
+.vfops .stats {
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  margin: 14px 0;
+}
+.vfops .stats > div {
+  border: 1px solid #344660;
+  background: #132138;
+  border-radius: 14px;
+  padding: 14px;
+}
+.vfops .stats b {
+  display: block;
+  color: #fbbf24;
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.vfops label,
+.vfops small,
+.vfops .hint {
+  font-size: 12px;
+  color: #b0c0d5;
+  display: block;
+  min-width: 0;
+}
+.vfops input:not([type="checkbox"]),
+.vfops select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  font-size: 13px;
+  color: #f1f5f9;
+  background: #0a1426;
+  padding: 10px;
+  border-radius: 9px;
+  border: 1px solid #394960;
+  margin-top: 5px;
+}
+.vfops button {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 9px 13px;
+  background: #20314c;
+  color: #e2e8f0;
+  border: 1px solid #3b4d66;
+  border-radius: 10px;
+}
+.vfops button.gold {
+  background: #fbb123;
+  color: #111827;
+  border-color: #fbb123;
+}
+.vfops button:hover {
+  filter: brightness(1.13);
+}
+.vfops .badge {
+  border: 1px solid #f59e0b44;
+  background: #f59e0b14;
+  color: #fbbf24;
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.vfops .scroll {
+  overflow: auto;
+  max-height: 55vh;
+  scrollbar-width: thin;
+}
+.vfops table {
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.vfops th,
+.vfops td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #2d405b;
+  white-space: nowrap;
+}
+.vfops th {
+  background: #1c2c44;
+  color: #bacadc;
+  font-size: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.vfops summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.vfops [role="alert"] {
+  color: #fecaca;
+}
+@media (max-width: 1023px) {
+  .vf-layout {
+    display: block;
+  }
+  .vf-nav {
+    position: static;
+    flex-direction: row;
+    max-width: 100%;
+    margin-bottom: 16px;
+  }
+  .vf-nav button {
+    flex: none;
+  }
+}
+@media (max-width: 600px) {
+  .vfops .box {
+    padding: 13px;
+  }
+  .vfops .pair {
+    gap: 8px;
+  }
+  .vfops .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .vfops .stats > div {
+    padding: 11px;
+  }
+  .vfops .stats b {
+    font-size: 16px;
+  }
+}
+@media print {
+  .vf-nav,
+  .vf-shell > header,
+  .vf-shell footer,
+  .vfops form,
+  .vfops button {
+    display: none !important;
+  }
+  .vf-layout {
+    display: block;
+  }
+  .vfops .scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  .vfops * {
+    background: white !important;
+    color: black !important;
+  }
+}

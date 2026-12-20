@@ -1,6 +1,6 @@
-# VestiFlow 1.2 · Gestión de tienda de ropa
+# VestiFlow 2.5 · Gestión de tienda de ropa
 
-Consulta [los cambios de la versión 1.2](docs/REVISION_1_2.md) para conocer las cuatro vistas renovadas y el plan único.
+Lee [la guía de implementación 2.5](docs/IMPLEMENTACION_2_5.md) antes de actualizar la base o publicar la aplicación. Los informes de versiones anteriores son históricos.
 
 ## Instalar en una carpeta nueva
 
@@ -12,7 +12,7 @@ Conserva tu carpeta anterior y su configuración privada. El paquete contiene el
 4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
 5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
 
-Esta actualización no agrega migraciones. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+Esta actualización requiere la migración 0044 sobre una base al día hasta 0043. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
 
 ## Usar el plan de reposición
 
