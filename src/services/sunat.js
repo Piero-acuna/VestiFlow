@@ -68,6 +68,11 @@ export async function listEinvoiceDocuments(companyId, limit = 50, transactionId
     .eq("company_id", companyId).order("created_at", { ascending: false }).limit(limit);
   if(transactionIds) query.overlaps("transaction_ids",transactionIds);
   const {data,error}=await query;
+  if (["PGRST205","PGRST204","42P01","42703"].includes(error?.code)) {
+    throw new Error("Falta el registro de comprobantes o su esquema está desactualizado. Ejecuta VestiFlow_Reparar_Facturacion.sql en Supabase y recarga el panel.");
+  }
+  if (error?.code === "42501") throw new Error("Sin permiso para leer los comprobantes. Verifica tu cuenta de dueño y los permisos de la migración 0049.");
+  if (error?.code === "PGRST301" || error?.code === "PGRST303") throw new Error("Sesión vencida. Vuelve a iniciar sesión.");
   if (error) throw error;
   return (data || []).map(({ has_xml, has_cdr, ...r }) => ({ ...r, hasXml: has_xml === true, hasCdr: has_cdr === true }));
 }

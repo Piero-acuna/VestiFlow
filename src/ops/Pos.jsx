@@ -47,8 +47,8 @@ export function Checkout({
             <option value="">Sin reserva</option>
             {holds.map((x) => (
               <option key={x.id} value={x.id}>
-                {x.data.reference} · {products.find((p) => p.id === x.data.product)?.name} ×{" "}
-                {x.data.qty} · {money(x.data.paid)}
+                {x.data.reference}{x.data.phone && " · " + x.data.phone} · {products.find((p) => p.id === x.data.product)?.name} ×{" "}
+                {x.data.qty} · Adelanto {money(x.data.paid)}
               </option>
             ))}
           </select>

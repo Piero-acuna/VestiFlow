@@ -224,3 +224,28 @@
     color: black !important;
   }
 }
+
+.vfops .reservation-form .fields,
+.vfops .reservation-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.vfops .reservation-summary {
+  margin: 18px 0;
+  background: #0b1629;
+  border: 1px solid #2c3e57;
+  border-radius: 12px;
+  padding: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.vfops .reservation-form .row { justify-content: space-between; }
+@media (max-width: 820px) {
+  .vfops .reservation-form .fields { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 540px) {
+  .vfops .reservation-form .fields, .vfops .reservation-summary { grid-template-columns: 1fr; }
+  .vfops .reservation-summary > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .vfops .reservation-form button { width: 100%; }
+}

@@ -107,6 +107,9 @@ export function createHandler(overrides = {}) {
     else if (includeDisabled) query=query.order("enabled",{ascending:false}).order("updated_at",{ascending:false}).limit(1);
     else query=query.eq("enabled",true);
     const { data, error } = await query.maybeSingle();
+    if (["PGRST205","PGRST204","42P01","42703","42501"].includes(error?.code)) {
+      throw fail(503,"Configuración de facturación inaccesible. Revisa el proyecto y ejecuta VestiFlow_Reparar_Facturacion.sql.");
+    }
     if (error) throw error;
     return data || null;
   }

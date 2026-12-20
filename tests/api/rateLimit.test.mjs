@@ -128,3 +128,15 @@ test("failOpen (por defecto): si el contador cae NO se alerta en cada petición 
   for (let i = 0; i < 3; i++) await rateLimited(req({ "x-real-ip": "7.7.7.9" }), makeRes(), opts(), deps);
   assert.equal(alerts.length, 0);
 });
+
+test("SUNAT bloquea la operación y diferencia error de entorno y contador ausente", async () => {
+  for (const [code, expected] of [["VF_URL",/SUPABASE_URL/],["VF_KEY",/SUPABASE_SERVICE_ROLE_KEY/],["PGRST202",/Reparar_Facturacion/],["42501",/Reparar_Facturacion/]]) {
+    const res = makeRes();
+    const deps = {getAdmin:()=>{throw Object.assign(new Error("dato privado"),{code});},log:logs(),alert:async()=>{}};
+    const blocked=await rateLimited(req({}),res,{keyPrefix:"sunat:ip",failOpen:false},deps);
+    assert.equal(blocked,true);
+    assert.equal(res.statusCode,503);
+    assert.match(res.body.error,expected);
+    assert.doesNotMatch(res.body.error,/dato privado/);
+  }
+});

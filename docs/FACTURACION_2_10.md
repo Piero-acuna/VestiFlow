@@ -2,7 +2,7 @@
 
 ## Actualización desde 2.9
 
-1. Respalda la base y comprueba la última migración aplicada. Prueba primero en una copia. Con la base al día hasta 0047, ejecuta una sola vez el contenido de `supabase/migrations/0048_facturacion.sql` en el editor SQL de Supabase. La copia suelta y la del ZIP son idénticas.
+1. Respalda la base y comprueba la última migración aplicada. Prueba primero en una copia. Sigue las instrucciones de reparación de la versión 2.10.1 en README.md. Si ya aplicaste la reparación, evita repetir las migraciones.
 2. Conserva las variables existentes de Vercel. Configura los secretos adicionales solo en el servidor, sin prefijo VITE_. Despliega la interfaz y la carpeta api juntas. Vite por sí solo no ejecuta las funciones de Vercel.
 3. Entra como dueño y abre Panel → Facturación. Revisa la empresa activa. Completa los datos internos, elige el formato y guarda. Comprueba una venta de prueba con turno abierto y reimprime desde Historial. Para 58 o 80 mm, configura la impresora en el sistema y verifica el papel en el diálogo de impresión. El PDF y el ticket internos no acreditan emisión electrónica.
 

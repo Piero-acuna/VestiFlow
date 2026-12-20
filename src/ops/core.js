@@ -26,7 +26,9 @@ export async function ops(company, action, data = {}, request = null) {
   });
   if (error)
     throw new Error(
-      error.code === "PGRST202"
+      action === "reserve" && error.message?.includes("Operación no disponible")
+        ? "Aplica 0050_reservas.sql en Supabase para registrar reservas."
+        : error.code === "PGRST202"
         ? "Aplica la migración 0044 antes de operar."
         : error.message,
     );
@@ -66,7 +68,7 @@ export function useOperations(company) {
     try {
       await ops(company, action, data, request.current.id);
       request.current = null;
-      msg("Operación guardada");
+      msg(action === "reserve" ? "Reserva guardada" : "Operación guardada");
       await reload();
       return true;
     } catch (e) {

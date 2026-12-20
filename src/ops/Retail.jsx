@@ -187,36 +187,82 @@ export function Promos({ ctx, products }) {
     </>
   );
 }
+function ReservationForm({ ctx, products }) {
+  const [product, setProduct] = useState("");
+  const [qty, setQty] = useState("1");
+  const [advance, setAdvance] = useState("");
+  const selected = products.find(p => p.id === product);
+  const total = Math.round(Number(selected?.price || 0) * Number(qty) * 100);
+  const paid = Math.round(Number(advance) * 100);
+  const exceeds = !!selected && paid > total;
+  const reserved = new Map();
+  for (const { state, data } of ctx.list("hold")) {
+    if (state === "active") reserved.set(data.product, (reserved.get(data.product) || 0) + Number(data.qty));
+  }
+  const available = p => Math.max(0, Number(p.stock) - (reserved.get(p.id) || 0));
+  async function submit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    data.name = data.name.trim();
+    data.phone = data.phone.replace(/[ ()-]/g, "");
+    data.amount = advance || "0";
+    if (exceeds || !(await ctx.send("reserve", data))) return;
+    form.reset();
+    setProduct("");
+    setQty("1");
+    setAdvance("");
+  }
+  return (
+    <form className="box reservation-form" onSubmit={submit}>
+      <h3>Nueva reserva</h3>
+      <div className="fields">
+        <Field label="Nombre del cliente" name="name" minLength={2} maxLength={80}
+          placeholder="Nombre y apellido" autoComplete="off" />
+        <Field label="Teléfono del cliente" name="phone" type="tel" inputMode="tel"
+          placeholder="987 654 321" maxLength={24} autoComplete="off"
+          pattern={String.raw`\+?(?:[ ()\-]*[0-9]){7,15}[ ()\-]*`}
+          title="Escribe de 7 a 15 dígitos, con prefijo internacional opcional." />
+        <Field name="due" type="date" label="Vencimiento" min={day()} />
+        <label>Prenda
+          <select required name="product" value={product} onChange={e => setProduct(e.target.value)}>
+            <option value="">Selecciona…</option>
+            {products.map(p => (
+              <option key={p.id} value={p.id} disabled={available(p) < 1}>
+                {[p.name, p.size, p.color, p.sku].filter(Boolean).join(" · ")} · {available(p)} disp.
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>Cantidad
+          <input required name="qty" type="number" min="1" step="1" max={selected ? available(selected) : undefined}
+            value={qty} onChange={e => setQty(e.target.value)} />
+        </label>
+        <label>Adelanto en efectivo (S/) · opcional
+          <input name="amount" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00"
+            max={selected ? total / 100 : undefined} value={advance} onChange={e => setAdvance(e.target.value)} />
+        </label>
+      </div>
+      <div className="reservation-summary" aria-live="polite">
+        <div><small>Total antes de descuentos</small><b>{money(total / 100)}</b></div>
+        <div><small>Adelanto</small><b className="text-emerald-300">{money(paid / 100)}</b></div>
+        <div><small>Saldo pendiente</small><b className="text-amber-300">{exceeds ? "—" : money((total - paid) / 100)}</b></div>
+      </div>
+      <div className="row">
+        {exceeds ? <p role="alert" className="text-rose-300 text-sm">El adelanto supera el total de la reserva.</p>
+          : <p className="hint">Puedes reservar sin adelanto. Para recibir efectivo, abre un turno en Movimientos.</p>}
+        <button type="submit" className="gold" disabled={ctx.busy || exceeds}>
+          {paid > 0 ? "Reservar y registrar adelanto" : "Reservar"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function Holds({ ctx, products, go }) {
   return (
     <>
-      <div className="box">
-        <Form
-          ctx={ctx}
-          action="hold"
-          title="Separar una variante"
-          button="Reservar"
-        >
-          <Field
-            name="reference" minLength={2} maxLength={80}
-            label="Referencia de reserva"
-          />
-          <Field
-            name="product"
-            label="Prenda"
-            options={productOptions(products)}
-          />
-          <Field
-            name="qty"
-            type="number"
-            min="1"
-            step="1"
-            label="Cantidad"
-            value="1"
-          />
-          <Field name="due" type="date" label="Vencimiento" min={day()} />
-        </Form>
-      </div>
+      <ReservationForm ctx={ctx} products={products} />
       <div className="box">
         <h3>Reservas abiertas</h3>
         <p className="hint">
@@ -232,7 +278,7 @@ export function Holds({ ctx, products, go }) {
             return (
               <div key={id} className="item">
                 <b>
-                  {d.reference} ·{" "}
+                  {d.reference} {d.phone && <a className="text-amber-300 underline" href={`tel:${d.phone}`}>{d.phone}</a>} ·{" "}
                   {p?.name} × {d.qty}
                 </b>
                 <p
@@ -241,7 +287,7 @@ export function Holds({ ctx, products, go }) {
                   {d.due} · Pagado {money(d.paid)} · Saldo antes de descuentos{" "}
                   {money(p?.price * d.qty - d.paid)}
                 </p>
-                <Form
+                {p && p.price * d.qty > d.paid && <Form
                   ctx={ctx}
                   action="deposit"
                   extra={{ id }}
@@ -249,11 +295,11 @@ export function Holds({ ctx, products, go }) {
                 >
                   <Field
                     name="amount"
-                    label="Adelanto (S/)"
+                    label="Nuevo adelanto (S/)" max={(p.price * d.qty - d.paid).toFixed(2)}
                     type="number"
                     min=".01"
                   />
-                </Form>
+                </Form>}
                 <div className="row">
                   <button onClick={() => go("movements")}>Ir a venta</button>
                   <button
@@ -266,7 +312,7 @@ export function Holds({ ctx, products, go }) {
                       ) && ctx.send("cancel", { id })
                     }
                   >
-                    Cancelar y reembolsar
+                    {Number(d.paid) > 0 ? "Cancelar y reembolsar" : "Cancelar reserva"}
                   </button>
                 </div>
               </div>

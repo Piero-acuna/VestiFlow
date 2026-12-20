@@ -115,7 +115,17 @@ export async function rateLimited(
         // Endpoint de dinero/administración rechazando por falta del contador: alguien tiene que enterarse.
         await alert("ratelimit.store_unavailable", { prefix: keyPrefix, err: err?.message });
         res.setHeader("Retry-After", "5");
-        res.status(503).json({ ok: false, error: "Servicio temporalmente no disponible. Intenta de nuevo en unos segundos." });
+        const fallback = "Servicio temporalmente no disponible. Intenta de nuevo en unos segundos.";
+        let message = fallback;
+        if (keyPrefix.startsWith("sunat:")) {
+          if (err?.code === "VF_URL") message = "Falta SUPABASE_URL en Vercel. Configura la URL de VestiFlow y vuelve a desplegar.";
+          else if (err?.code === "VF_KEY" || /invalid api key|invalid jwt/i.test(err?.message || "")) {
+            message = "Revisa SUPABASE_SERVICE_ROLE_KEY en Vercel. Debe corresponder a la base de VestiFlow. Vuelve a desplegar.";
+          } else if (["PGRST202","42883","42501","42P01"].includes(err?.code)) {
+            message = "No se pudo usar el contador de solicitudes. Ejecuta VestiFlow_Reparar_Facturacion.sql en la base de VestiFlow.";
+          } else message = "No hay conexión con el contador de solicitudes. Revisa la conexión de Vercel con Supabase y vuelve a intentar.";
+        }
+        res.status(503).json({ ok: false, error: message });
         return true;
       }
     }

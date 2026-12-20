@@ -18,10 +18,10 @@ let cached;
 
 export function supabaseAdmin() {
   if (cached) return cached;
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) {
-    throw new Error("Faltan SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY en el entorno del servidor.");
+    throw Object.assign(new Error("Falta la conexión privada de Supabase."), {code: !url ? "VF_URL" : "VF_KEY"});
   }
   cached = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   return cached;

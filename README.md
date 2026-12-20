@@ -1,6 +1,21 @@
-# VestiFlow 2.10 · Gestión de tienda de ropa
+# VestiFlow 2.11 · Gestión de tienda de ropa
 
-Esta versión incorpora **Panel → Facturación**. Si ya aplicaste 0047, ejecuta solo 0048_facturacion.sql. Consulta [la guía de configuración](docs/FACTURACION_2_10.md) antes de emitir.
+## Reservas con datos de contacto y adelanto
+
+Respalda la base y ejecuta `supabase/migrations/0050_reservas.sql` en el proyecto de VestiFlow antes de publicar esta versión. Si aplicaste la reparación de 2.10.1, solo necesitas 0050. La reserva utiliza la caja de 0046 y es independiente de la configuración de SUNAT. La migración sustituye la función vf_ops de 0046. Si has personalizado esa función fuera del proyecto, compara los cambios antes de aplicarla. Las reservas existentes se conservan con su referencia. Actualiza las pestañas antiguas antes de crear reservas.
+
+En Reservas y vales, escribe el nombre y el teléfono (de 7 a 15 dígitos), elige una prenda, cantidad y vencimiento. Deja en blanco el adelanto si no recibiste dinero. Para registrar efectivo abre tu turno en Movimientos. La reserva y el ingreso se guardan juntos o se cancelan juntos si hay un error. Los usuarios autorizados a vender pueden ver el contacto.
+
+El total del formulario usa el precio actual antes de descuentos. Al cobrar en Movimientos, agrega la prenda y selecciona la reserva. Verifica el saldo después de aplicar las promociones. Si los adelantos superan el importe final, el sistema bloquea la venta. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
+
+## Reparación del panel de facturación de 2.10.1 (solo si está pendiente)
+
+1. Respalda la base de VestiFlow. Con 0047 o 0048 instalada, ejecuta una vez `docs/VestiFlow_Reparar_Facturacion.sql` en el editor SQL del proyecto correspondiente. El script instala 0048 si falta y aplica 0049. Si ya lo ejecutaste, omite ambas migraciones individuales. Si gestionas las migraciones con CLI, usa solo las migraciones pendientes hasta 0049 en orden y omite el script combinado.
+2. Comprueba que contador, configuracion e historial devuelvan true. Son verificaciones de permisos en la base. La conexión real de Vercel se prueba por separado.
+3. En Vercel revisa el entorno que usas. SUPABASE_URL y VITE_SUPABASE_URL deben apuntar al mismo proyecto. Si falta SUPABASE_URL, el servidor ahora usa VITE_SUPABASE_URL. SUPABASE_SERVICE_ROLE_KEY debe ser la clave privada del mismo proyecto, solo en el servidor. No uses la clave pública ni pongas la privada en una variable VITE_.
+4. Publica el contenido de VestiFlow incluyendo api y vercel.json. Vuelve a desplegar tras cambiar las variables. Entra como dueño y abre Panel → Facturación. Deben aparecer los proveedores y el historial o su mensaje de lista vacía. Si falla, revisa el nuevo aviso antes de cambiar credenciales del emisor.
+
+Consulta [la guía de configuración](docs/FACTURACION_2_10.md) antes de emitir.
 
 ## Panel → Dispositivos
 
@@ -23,7 +38,7 @@ Conserva tu carpeta anterior y su configuración privada. El paquete contiene el
 4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
 5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
 
-Esta actualización requiere la migración 0048 sobre una base al día hasta 0047. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+Para instalar el historial completo utiliza las migraciones hasta 0050. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
 
 ## Usar el plan de reposición
 
