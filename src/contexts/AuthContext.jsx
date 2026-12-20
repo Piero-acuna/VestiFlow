@@ -1,3 +1,4 @@
+import {clearTemporaryDevices} from "../lib/deviceSettings";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/contexts/AuthContext.jsx — versión Supabase
 //
@@ -201,6 +202,7 @@ export function AuthProvider({ children }) {
       if (user) {
         await loadProfile(user);
       } else {
+        clearTemporaryDevices();
         setUserProfile(null);
         setCompanyId(null);
         setCompanyName("");

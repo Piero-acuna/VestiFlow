@@ -1,3 +1,5 @@
+import { emitReceiptDocument } from "../utils/emitReceiptDocument";
+import { printThermalReceipt } from "../utils/printThermalReceipt";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/TransactionHistory.jsx
 // Historial general (ventas, compras, movimientos de almacén y ventas a
@@ -10,13 +12,13 @@ import { filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindo
 import { useState, useMemo } from "react";
 import {
   ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
-  RotateCcw, X, Loader2, AlertTriangle,
+  FileDown, Printer, RotateCcw, X, Loader2, AlertTriangle,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
-import { recordCustomerReturn } from "../services/firestoreService";
+import { assignReceiptNumber, recordCustomerReturn } from "../services/firestoreService";
 import { PAYMENT_METHODS, extraCostLabel } from "../utils/apparel";
 import { newRequestId, isRequestIdConflict } from "../utils/requestId";
 import { exportToExcel } from "../utils/exportExcel";
@@ -46,7 +48,7 @@ import { logError } from "../utils/logger";
   };
 
 // ─── HISTORY TABLE ────────────────────────────────────────────────────────────
-const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, companyId, canRefund = false, userName = "" }) => {
+const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "" }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [showCharts, setShowCharts] = useState(false);
@@ -261,6 +263,96 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
   }
 
 
+  async function buildReceiptParams(t) {
+    const raw = t.raw || t;
+    const isVenta = t.type === "venta";
+    const isVentaProveedor = t.type === "venta_proveedor";
+    // Número GUARDADO (0038_receipt_numbers.sql): reimprimir devuelve el MISMO número
+    // del comprobante original y nunca consume otro del contador. Las ventas
+    // anteriores a esa migración no tenían número: la primera vez se les asigna uno.
+    const ids=isVenta && raw.ticketId ? rawTransactions.filter(x=>x.ticketId===raw.ticketId).map(x=>x.id) : [raw.id];
+    const rec=await assignReceiptNumber(companyId,isVentaProveedor?"supplier_sale":"transaction",ids,userName);
+    // Un carrito de varias prendas son varias filas con el MISMO número: se reimprime
+    // el recibo COMPLETO (todas sus líneas), no una línea suelta.
+    const groupIds = new Set(rec.source_ids || [raw.id]);
+    const lines = (!isVentaProveedor && groupIds.size > 1)
+      ? unifiedHistory.filter(x => x.type === t.type && groupIds.has((x.raw || x).id))
+      : [t];
+    if(lines.length!==groupIds.size) throw new Error("Faltan líneas del comprobante. Recarga el historial.");
+    // Una transacción puede tener múltiples ítems (carrito) o uno solo.
+    // Si se vendió por presentación (Pack/Caja…), se reconstruye la línea
+    // con la cantidad y precio REALES de esa presentación (ej. "2 Pack ×
+    // S/25.00"), no como "12 und" a un precio unitario derivado — mismo
+    // criterio que el comprobante original (ver handleSale en
+    // MovementsModule.jsx), para que un reimpreso se vea igual al que
+    // recibió el cliente la primera vez.
+    const lineItems = (l) => {
+      const r = l.raw || l;
+      return r.items?.length
+        ? r.items.map(i => ({ name: i.name, description: i.description || "", qty: i.qty, unitPrice: i.price ?? i.unitPrice, total: (i.price ?? i.unitPrice) * i.qty }))
+        : l.presCount != null
+          ? [{
+              name: l.unit ? `${l.product || "—"} — ${l.unit}` : (l.product || "—"),
+              description: l.description || "", qty: l.presCount,
+              unitPrice: l.presCount > 0 ? (l.amount ?? 0) / l.presCount : 0, total: l.amount ?? 0,
+            }]
+          : [{ name: l.product || "—", description: l.description || "", qty: l.qty, unitPrice: l.type==="venta" ? l.amount/l.qty : r.unitCost ?? r.unitPrice ?? 0, total: (l.amount ?? 0) - (l.extraCost || 0) }];
+    };
+    // Compras con viáticos/envío: el comprobante lo lista como una línea aparte (la suma cuadra con el total).
+    const extraLines = (l) => (l.extraCost > 0
+      ? [{ name: extraCostLabel(l.extraCostType), description: "", qty: 1, unitPrice: l.extraCost, total: l.extraCost }]
+      : []);
+    return {
+      billing,
+      docType:     isVenta ? "VENTA" : "PROVEEDOR",
+      operationType: (isVenta || isVentaProveedor) ? "venta" : "compra",
+      date:        raw.date || t.date,
+      partyLabel:  isVenta ? "Cliente" : "Proveedor",
+      partyName:   t.party || "—",
+      items:       lines.flatMap(l => [...lineItems(l), ...extraLines(l)]),
+      total:       lines.reduce((sum, l) => sum + (l.amount ?? 0), 0),
+      invoiceNumber: rec.number,
+      isCopy:      true,   // desde el historial siempre es una COPIA del comprobante entregado
+      note:        t.note || "",
+      paymentMethod: isVenta ? (raw.paymentSplit ? Object.entries(raw.paymentSplit).map(([m,v])=>m+" "+v).join(" + ") : t.paymentMethod) : undefined,
+      currencySymbol,
+    };
+  }
+
+  // Genera (o re-imprime) el comprobante de una transacción individual, en
+  // el formato configurado por el Dueño en Panel → Facturación (PDF A4 o
+  // térmica — ver emitReceiptDocument.js). Solo disponible si el usuario
+  // tiene ver_metricas_financieras (necesitamos montos) y si el Dueño
+  // completó sus Datos de Facturación.
+  async function handleReprint(t) {
+    if (!billing?.razonSocial) {
+      alert("Para generar comprobantes, el Dueño debe completar los Datos de Facturación en el Panel → Facturación.");
+      return;
+    }
+    try {
+      const params = await buildReceiptParams(t);
+      await emitReceiptDocument(params);
+    } catch (err) {
+      logError("Error al generar comprobante:", err);
+    }
+  }
+
+  // Fuerza el formato térmico para este reimpreso puntual, sin importar
+  // cuál sea el formato por defecto guardado en Panel → Facturación — útil
+  // para imprimir en el rollo una venta puntual aunque el default de la
+  // empresa sea PDF A4 (o al revés).
+  async function handleReprintThermal(t) {
+    if (!billing?.razonSocial) {
+      alert("Para generar comprobantes, el Dueño debe completar los Datos de Facturación en el Panel → Facturación.");
+      return;
+    }
+    try {
+      const params = await buildReceiptParams(t);
+      printThermalReceipt({ ...params, width: billing?.printFormat === "termica_58" ? "58mm" : "80mm" });
+    } catch (err) {
+      logError("Error al imprimir comprobante térmico:", err);
+    }
+  }
   if (loading) return <Spinner />;
 
   return (
@@ -500,6 +592,26 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                       )}
                       <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}{actorOf(t) && <span className="block text-xs text-slate-400">{actorOf(t)}</span>}</td>
                       <td className="py-2.5 px-3 text-center">
+                        {billing?.razonSocial && t.status!=="Cancelado" && ["venta","compra","venta_proveedor"].includes(t.type) && t.amount!=null && canViewFinance && (
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => handleReprint(t)}
+                              title={billing?.printFormat?.startsWith("termica") ? "Imprimir comprobante (formato configurado)" : "Descargar comprobante PDF"}
+                              aria-label={billing?.printFormat?.startsWith("termica") ? "Imprimir comprobante" : "Descargar comprobante PDF"}
+                              className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded-lg transition-colors"
+                            >
+                              <FileDown size={13} />
+                            </button>
+                            <button
+                              onClick={() => handleReprintThermal(t)}
+                              title="Imprimir en térmica"
+                              aria-label="Imprimir en térmica"
+                              className="p-1.5 text-slate-500 hover:text-amber-400 hover:bg-slate-700 rounded-lg transition-colors"
+                            >
+                              <Printer size={13} />
+                            </button>
+                          </div>
+                        )}
                         {canRefund && t.type === "venta" && (t.qty - t.returnedQty) > 0 && (
                           <button onClick={() => openReturn(t)} title="Devolver prendas de esta venta" aria-label="Devolver prendas de esta venta"
                             className="p-1.5 text-slate-500 hover:text-orange-300 hover:bg-slate-700 rounded-lg transition-colors">

@@ -1,3 +1,10 @@
+import { issueError, issueDates } from "../utils/sunatValidation";
+import { SunatOptions, SunatResult } from "../components/SunatEmitBox";
+import { emitEinvoice, openEinvoicePdf, getEinvoiceStatus } from "../services/sunat";
+import { assignReceiptNumber } from "../services/firestoreService";
+import { emitReceiptDocument } from "../utils/emitReceiptDocument";
+import { logAndGetErrorMessage } from "../utils/errors";
+import { loadDeviceSettings } from "../lib/deviceSettings";
 import CajaTurno from "../components/CajaTurno";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/modules/MovementsModule.jsx
@@ -6,7 +13,7 @@ import CajaTurno from "../components/CajaTurno";
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { matchesGarmentSearch } from "../utils/apparel";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
   Minus, Trash2, Zap, Clock, BookOpen, Loader2, ScanBarcode,
@@ -28,10 +35,12 @@ import { getSellablePresentations, findPresentationByCode } from "../utils/packa
 // MODULE 2 — MOVEMENTS
 // ══════════════════════════════════════════════════════════════════════════════
 const MovementsModule = ({ ctx,
-  companyId, userName, canPurchase, canSell, canViewFinance, canRefund = false,
+  companyId, userName, billing, canPurchase, canSell, canViewFinance, canRefund = false,
   products, loadingProducts: loadingP, warehouseMovements, supplierSales,
 }) => {
-  const { companyCurrency } = useAuth();
+  const { companyCurrency, userProfile } = useAuth();
+  const reader=useMemo(()=>userProfile?.companyId===companyId
+    ? loadDeviceSettings(companyId,userProfile?.id).scanner : null,[companyId,userProfile]);
   const currencySymbol = companyCurrency.currencySymbol;
   // "products", "warehouseMovements" y "supplierSales" YA NO se suscriben
   // acá — llegan como prop desde InventorySystem.jsx (compartidas también
@@ -152,6 +161,46 @@ const MovementsModule = ({ ctx,
     });
   }
   const [paymentMethod, setPaymentMethod] = useState("Efectivo");
+  const NO_SUNAT = { on: false, tipoDoc: "03", numDoc: "", name: "", address: "" };
+  const [sunatEnabled, setSunatEnabled] = useState(false);
+  const [sunatOpts,    setSunatOpts]    = useState(NO_SUNAT);
+  const [sunatState,   setSunatState]   = useState(null); // { status, result, ids, busy }
+  useEffect(() => {
+    let alive = true;
+    const check = () => { if (canSell) getEinvoiceStatus(companyId).then(on => { if (alive) setSunatEnabled(on); }); };
+    check();
+    // Si el Dueño activa la facturación electrónica en el Panel, se refleja al volver a esta pestaña (sin recargar).
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", check);
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", check); };
+  }, [companyId, canSell]);
+
+  const runSunat = async (ids, opts) => {
+    setSunatState({ status: "emitting", ids, result: null });
+    let result;
+    try {
+      result = await emitEinvoice(companyId, {
+        transactionIds: ids, tipoDoc: opts.tipoDoc,
+        client: { numDoc: opts.numDoc, name: opts.name, address: opts.address },
+      });
+    } catch (err) {
+      result = { ok: false, retryable: true, error: logAndGetErrorMessage(err, "Error al emitir comprobante electrónico:", "No se pudo emitir el comprobante electrónico.") };
+    }
+    setSunatState({ status: "done", ids, opts, result, busy: false });
+    if (result.ok) setSunatOpts(o => ({ ...NO_SUNAT, on: o.on, tipoDoc: o.tipoDoc }));
+  };
+  const retrySunat = () => sunatState?.ids && runSunat(sunatState.ids, sunatState.opts);
+  const viewSunatPdf = async () => {
+    const id = sunatState?.result?.document?.id;
+    if (!id) return;
+    setSunatState(s => ({ ...s, result: { ...s.result, pdfError: null }, busy: true }));
+    try { await openEinvoicePdf(companyId, id); }
+    catch (err) { setSunatState(s => s?.result?.document?.id !== id ? s : ({ ...s, result: { ...s.result, pdfError: logAndGetErrorMessage(err, "Error al abrir el PDF:", "No se pudo abrir el PDF.") } })); }
+    setSunatState(s => (s ? { ...s, busy: false } : s));
+  };
+  const [receiptNotice,setReceiptNotice]=useState("");
+  const saleOptions={...sunatOpts,issueDate:issueDates().today};
   const [saleError,    setSaleError]    = useState("");
   const saleReq = useRequestKey();   // idempotencia de la venta (0039)
   const [showScanner,  setShowScanner]  = useState(false);
@@ -199,7 +248,11 @@ const MovementsModule = ({ ctx,
     const found = findPresentationByCode(products, code);
     if (found) {
       const { product, presentation } = found;
-      if (product.stock <= 0 || Number(presentation.multiplier) > product.stock) {
+      const reserved = cart.reduce((units, line) => line.id === product.id
+        ? units + Number(line.qty || 0) * Number(line.multiplier || 1) : units, 0);
+      if (reserved > 0 && reserved + Number(presentation.multiplier || 1) > Number(product.stock) + 1e-9) {
+        setScanFeedback("⚠️ No hay stock suficiente para añadir otra unidad de esta presentación.");
+      } else if (product.stock <= 0 || Number(presentation.multiplier) > product.stock) {
         setScanFeedback(`⚠️ "${product.name}" ${presentation.name !== "Unidad" ? `(${presentation.name}) ` : ""}está agotado`);
       } else {
         addToCart(product, presentation);
@@ -209,10 +262,13 @@ const MovementsModule = ({ ctx,
       setScanFeedback(`❌ No se encontró producto con código: ${code}`);
     }
     setTimeout(() => setScanFeedback(""), 3500);
-  }, [products, addToCart]);
+  }, [products, cart, addToCart]);
 
   const handleSale = async () => {
-    if (cart.length === 0) return;
+    if (!turno || sSaving || sSuccess || cart.length === 0) return;
+    const electronic=sunatEnabled && saleOptions.on;
+    if(electronic && issueError(saleOptions))return setSaleError(issueError(saleOptions));
+    setReceiptNotice("");
     // El input decimal de los ítems por Peso permite quedar momentáneamente
     // vacío mientras se escribe (para poder borrar el "0" y tecliar "0.35")
     // — se corrige recién al perder el foco (onBlur). Si el cajero le da a
@@ -233,11 +289,38 @@ const MovementsModule = ({ ctx,
       const split=paymentMethod==="Mixto"
         ? Object.fromEntries(Object.entries(options.split||{}).filter(([,n])=>Number(n)>0).map(([m,n])=>[m,Number(n)]))
         : due>0 ? {[paymentMethod]:due} : {};
-      await ops(companyId,"sale",{...JSON.parse(price.key),turno,
+      const result=await ops(companyId,"sale",{...JSON.parse(price.key),turno,
         voucher:options.voucher||"",voucherBalance:options.voucherBalance||0,id:options.id||"",split,quote:price.quote},saleReq.get());
       ctx.reload();
       saleReq.reset();
-      setSSuccess(true); setTimeout(()=>{setSSuccess(false); setOptions({}); setCart([]); setPaymentMethod("Efectivo");}, 1800);
+      setSSuccess(true);
+      const saleIds=result.ids;
+      if(electronic) {
+        void runSunat(saleIds,saleOptions);
+      } else if (billing?.razonSocial) {
+        try {
+          const { number: invoiceNumber } = await assignReceiptNumber(companyId, "transaction", saleIds, userName);
+          await emitReceiptDocument({
+            billing,
+            docType: "VENTA",
+            partyLabel: "Cliente",
+            partyName: result.client,
+            items: cart.map((i,index) => ({
+              name: i.presentationName && i.presentationName !== "Unidad" ? `${i.name} — ${i.presentationName}` : i.name,
+              description: [i.description,price.quote.lines[index].discount ? "Descuento S/ "+price.quote.lines[index].discount : ""].filter(Boolean).join(" · "),
+              qty:i.qty,unitPrice:price.quote.lines[index].total/i.qty,total:price.quote.lines[index].total,
+            })),
+            total: cartTotal,
+            invoiceNumber,
+            paymentMethod: Object.entries(result.split).map(([m,n])=>m+" "+n).join(" + "),
+            currencySymbol,
+          });
+
+        } catch {
+          setReceiptNotice("Venta registrada. No se pudo generar el comprobante interno. Reimprime desde Historial.");
+        }
+      }
+      setTimeout(()=>{setSSuccess(false); setOptions({}); setCart([]); setPaymentMethod("Efectivo");}, 1800);
 
     } catch (err) {
       // recordSale ahora valida el stock real del servidor dentro de la
@@ -287,7 +370,14 @@ const MovementsModule = ({ ctx,
 
               <div className="relative">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input value={sSearch} onChange={e => setSSearch(e.target.value)} placeholder="Nombre, SKU o código de barras…"
+                <input value={sSearch} aria-label="Buscar producto o escanear código" onKeyDown={e=>{
+                  if (!reader?.enabled || reader.connection==="wifi" || e.key!=="Enter" || e.nativeEvent.isComposing || e.repeat || sSaving || sSuccess) return;
+                  const code=e.currentTarget.value.trim();
+                  if(!code)return;
+                  e.preventDefault();
+                  setSSearch("");
+                  handleBarcodeScan(code);
+                }} onChange={e => setSSearch(e.target.value)} placeholder="Nombre, SKU o código de barras…"
                   className="w-full pl-9 pr-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
               </div>
 
@@ -478,6 +568,11 @@ const MovementsModule = ({ ctx,
               })}
             </div>
             <div className="mt-4 pt-4 border-t border-slate-700">
+              {receiptNotice && <p role="alert" className="text-amber-300 text-sm">{receiptNotice}</p>}
+              {sunatState && <div className="mb-3"><SunatResult state={sunatState} onRetry={retrySunat} onPdf={viewSunatPdf} onClose={()=>setSunatState(null)}/>
+                {sunatState.status==="done" && !sunatState.result?.ok && !sunatState.result?.pending && <SunatOptions value={{...sunatState.opts,on:true}} onChange={o=>setSunatState(st=>({...st,opts:o}))}/>}
+              </div>}
+              {sunatEnabled && !sSuccess && <SunatOptions value={saleOptions} onChange={setSunatOpts}/>}
               {!sSuccess && <Checkout ctx={ctx} options={options} setOptions={setOptions} price={price} payment={paymentMethod} setPayment={setPaymentMethod} products={products}/>}
               <div className="flex justify-between items-center mb-4">
                 <span className="text-slate-400 text-sm">Total</span>
@@ -494,9 +589,9 @@ const MovementsModule = ({ ctx,
                       <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{saleError}
                     </div>
                   )}
-                  <button onClick={handleSale} disabled={!turno || !price.quote || (options.voucher&&!options.voucherBalance) || cart.length === 0 || sSaving}
+                  <button onClick={handleSale} disabled={sunatState?.status==="emitting" || !turno || !price.quote || (options.voucher&&!options.voucherBalance) || cart.length === 0 || sSaving}
                     className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
-                    {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />Confirmar Venta
+                    {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />{sunatEnabled && sunatOpts.on ? "Confirmar venta y emitir "+(sunatOpts.tipoDoc==="01"?"factura":"boleta") : "Confirmar Venta"}
                   </button>
                 </div>
               )}
@@ -512,7 +607,7 @@ const MovementsModule = ({ ctx,
             <BookOpen size={16} className="text-amber-400" />Historial General
             <span className="ml-auto text-xs bg-slate-700 text-slate-400 px-2 py-0.5 rounded-full font-mono">Inventario · Almacén · Proveedores</span>
           </h3>
-          <TransactionHistory transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
+          <TransactionHistory billing={billing} transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
         </div>
       )}
 

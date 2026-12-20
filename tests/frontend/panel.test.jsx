@@ -16,11 +16,11 @@ const base = (over = {}) => ({
   companyId: "c1", getIdToken: async () => "t", ...over,
 });
 
-test("Dueño: título, 4 pestañas y datos de Mis Datos", () => {
+test("Dueño: título, 5 pestañas y datos de Mis Datos", () => {
   render(<PanelPage {...base()} />);
   assert.ok(screen.getByRole("heading", { name: /Panel/ }));
-  for (const n of ["Mis Datos", "Equipo", "Dispositivos", "Soporte"]) assert.ok(screen.getByRole("tab", { name: new RegExp(n) }), n);
-  assert.equal(screen.queryByRole("tab", {name:/Facturación/}),null);
+  for (const n of ["Mis Datos", "Equipo", "Facturación", "Dispositivos", "Soporte"]) assert.ok(screen.getByRole("tab", { name: new RegExp(n) }), n);
+
   assert.ok(screen.getByText("Dueño")); assert.ok(screen.getByText("Maya")); assert.ok(screen.getByText("Activo"));
   assert.ok(screen.getByText(/Pagado hasta el/));
   assert.ok(screen.getByText(/S\/ 80\.00 \/ mes/));

@@ -14,8 +14,10 @@ import {
   addSupplier, updateSupplier, deleteSupplier,
   returnFloorToSupplier, recordGarmentPurchase, recordAssortedPurchase, classifyAssortedLot, ensureVariantInCatalog, cancelAssortedLot,
   updateSupplierSaleStatus, sellWarehouseToSupplier, cancelSupplierSale,
+  assignReceiptNumber,
 } from "../services/firestoreService";
 import { exportToExcel } from "../utils/exportExcel";
+import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { buildVariantIndex, matchesGarmentSearch, extraCostLabel } from "../utils/apparel";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
@@ -34,7 +36,7 @@ import { sumTotals } from "../utils/finance";
 // MODULE 3 — SUPPLIERS
 // ══════════════════════════════════════════════════════════════════════════════
 const SuppliersModule = ({
-  companyId, userName, canManageSuppliers, canDelete, canViewFinance,
+  companyId, userName, canManageSuppliers, canDelete, canViewFinance, billing,
   suppliers, loadingSuppliers: loadingSup,
   supplierSales, loadingSupplierSales: loadingSS,
   warehouseProducts, warehouseStock, warehouseLocations,
@@ -153,6 +155,15 @@ const SuppliersModule = ({
       const extraMsg = extra > 0 ? ` + ${extraCostLabel(f.extraType).toLowerCase()} ${formatMoney(extra, currencySymbol)} (total ${formatMoney(total, currencySymbol)})` : "";
       flashPurchase(`${warning ? "⚠️ " : ""}Compra registrada: ${qty} × "${f.product.name}" a ${formatMoney(cost, currencySymbol)} c/u${extraMsg} (${destination === "piso" ? "piso de venta" : `almacén · ${loc?.name}`}).${warning.replace("⚠️", "")}`);
       setKForm(prev => ({ ...EMPTY_KNOWN, supplier: prev.supplier, dest: prev.dest, payment: prev.payment }));
+      await emitInvoice({
+        partyName: f.supplier,
+        items: [
+          { name: f.product.name, description: "", qty, unitPrice: cost, total: qty * cost },
+          ...(extra > 0 ? [{ name: extraCostLabel(f.extraType), description: "", qty: 1, unitPrice: extra, total: extra }] : []),
+        ],
+        total, note: f.note, operationType: "compra",
+        source: { type: "transaction", ids: [res.transaction_id] },
+      });
     } catch (err) {
       if (isRequestIdConflict(err)) kReq.reset();
       setPError(logAndGetErrorMessage(err, "Error al registrar compra a proveedor:", "Error al registrar la compra."));
@@ -182,6 +193,15 @@ const SuppliersModule = ({
       const extraMsg = extra > 0 ? ` + ${extraCostLabel(f.extraType).toLowerCase()} ${formatMoney(extra, currencySymbol)} (total ${formatMoney(total, currencySymbol)})` : "";
       flashPurchase(`Lote registrado: ${qty} prendas a ${formatMoney(cost, currencySymbol)} c/u${extraMsg}. El gasto ya está contado; clasifícalo más abajo a medida que lo desempaques.`);
       setLForm(prev => ({ ...EMPTY_LOT, supplier: prev.supplier, payment: prev.payment }));
+      await emitInvoice({
+        partyName: f.supplier,
+        items: [
+          { name: `Lote surtido: ${f.what.trim()}`, description: "", qty, unitPrice: cost, total: qty * cost },
+          ...(extra > 0 ? [{ name: extraCostLabel(f.extraType), description: "", qty: 1, unitPrice: extra, total: extra }] : []),
+        ],
+        total, note: f.note, operationType: "compra",
+        source: { type: "transaction", ids: [res.transaction_id] },
+      });
     } catch (err) {
       if (isRequestIdConflict(err)) lReq.reset();
       setPError(logAndGetErrorMessage(err, "Error al registrar lote surtido:", "Error al registrar el lote."));
@@ -308,8 +328,9 @@ const SuppliersModule = ({
     try {
       const sup = suppliers.find(s => s.name === ssForm.supplier);
       const entry = ssForm.product;
+      let saleId;
       if (ssForm.locationId === "piso") {
-        await returnFloorToSupplier(companyId, {
+        saleId = await returnFloorToSupplier(companyId, {
           productId: entry.floor.id, qty, unitPrice: Number(ssForm.unitPrice),
           supplierId: sup?.id || "", supplierName: ssForm.supplier,
           note: ssForm.note, userName, status: ssForm.status, requestId: rReq.get(),
@@ -317,7 +338,7 @@ const SuppliersModule = ({
         rReq.reset();
       } else {
         const loc = warehouseLocations.find(l => l.id === ssForm.locationId);
-        await sellWarehouseToSupplier(companyId, {
+        saleId = await sellWarehouseToSupplier(companyId, {
           warehouseProductId: entry.wh.id, warehouseProductName: entry.name, sku: entry.sku || "",
           description: entry.wh.description || "",
           locationId: ssForm.locationId, locationName: loc?.name || "",
@@ -327,6 +348,15 @@ const SuppliersModule = ({
         });
       }
       setSsSuccess(true);
+      if (ssForm.status === "Entregado") {
+        await emitInvoice({
+          partyName: ssForm.supplier,
+          items: [{ name: ssForm.product.name, description: "", qty, unitPrice: Number(ssForm.unitPrice), total: qty * Number(ssForm.unitPrice) }],
+          total: qty * Number(ssForm.unitPrice),
+          note: ssForm.note, operationType: "venta",
+          source: { type: "supplier_sale", ids: [saleId] },
+        });
+      }
       setTimeout(() => { setSsSuccess(false); setSsForm({ supplier: "", product: null, productSearch: "", locationId: "", qty: "", unitPrice: "", note: "", status: "Entregado" }); }, 2500);
     } catch (err) {
       if (isRequestIdConflict(err)) rReq.reset();
@@ -342,13 +372,40 @@ const SuppliersModule = ({
 
   const [invoiceMsgSupplier, setInvoiceMsgSupplier] = useState("");
 
+  // `source` = { type: "transaction"|"supplier_sale", ids: [...] }: el número queda guardado
+  // para ese movimiento (ver 0038_receipt_numbers.sql); no se pide uno nuevo en cada impresión.
+  async function emitInvoice({ partyName, items, total, note, operationType, source }) {
+    if (!billing?.razonSocial) {
+      setInvoiceMsgSupplier("No se generó comprobante: completa tus Datos de Facturación en el Panel.");
+      setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+      return;
+    }
+    try {
+      const { number: invoiceNumber } = await assignReceiptNumber(companyId, source.type, source.ids, userName);
+      await emitReceiptDocument({
+        billing, docType: "PROVEEDOR", partyLabel: "Proveedor", operationType,
+        partyName: partyName || "—", items, total, note: note || "", invoiceNumber,
+        currencySymbol,
+      });
+    } catch (err) {
+      setInvoiceMsgSupplier(logAndGetErrorMessage(err, "Error al generar comprobante:", "Ocurrió un error al generar el comprobante."));
+      setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+    }
+  }
 
   async function handleMarkDelivered(sale) {
     setInvoiceMsgSupplier("");
     try {
       await updateSupplierSaleStatus(companyId, sale.id, "Entregado");
+      await emitInvoice({
+        partyName: sale.supplier,
+        items: [{ name: sale.packName ? `${sale.product} — ${sale.packName}` : sale.product, description: sale.description || "", qty: sale.qty, unitPrice: sale.unitPrice, total: sale.total }],
+        total: sale.total,
+        note: sale.note, operationType: "venta",
+        source: { type: "supplier_sale", ids: [sale.id] },
+      });
     } catch (err) {
-      setInvoiceMsgSupplier(logAndGetErrorMessage(err, "Error al marcar entregado:", "No se pudo marcar la entrega."));
+      setInvoiceMsgSupplier(logAndGetErrorMessage(err, "Error al marcar entregado / generar comprobante:", "Ocurrió un error al generar el comprobante."));
       setTimeout(() => setInvoiceMsgSupplier(""), 4500);
     }
   }

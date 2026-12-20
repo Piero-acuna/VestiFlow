@@ -23,7 +23,7 @@ import {
 import { useAuth } from "./contexts/AuthContext";
 import {
   subscribeToEmployees, updateUserPermissions, setEmployeeActive,
-  subscribeToSubscription,
+  subscribeToSubscription, subscribeToCompany, updateCompanyBilling,
 } from "./services/firestoreService";
 import PanelPage, { PanelButton, RoleBadge } from "./components/RolePanel";
 import { hasPermission, canSeeTab, TAB_DEFS } from "./config/permissions";
@@ -167,6 +167,13 @@ export default function InventoryApp() {
   // `subscription === undefined` = todavía cargando. `null` = no existe el
   // documento (no debería pasar en una empresa creada normalmente, pero si
   // pasa, se trata como bloqueado — mejor fallar cerrado que dejar pasar).
+  const [billingState,setBillingState]=useState(null);
+  useEffect(()=>{
+    if(!companyId)return;
+    return subscribeToCompany(companyId,company=>setBillingState({id:companyId,billing:company?.billing??null}));
+  },[companyId]);
+  const billingReady=!!companyId && billingState?.id===companyId;
+  const billing=billingReady?billingState.billing:null;
   const [subscription, setSubscription] = useState(undefined);
   useEffect(() => {
     if (!companyId) return;
@@ -231,7 +238,7 @@ export default function InventoryApp() {
                 <div className="hidden xs:block sm:block">
                   <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
                   <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
-                  <span className="text-xs text-slate-400 ml-1 font-mono">v2.8</span>
+                  <span className="text-xs text-slate-400 ml-1 font-mono">v2.10</span>
                 </div>
               </div>
               <RoleBadge role={userProfile?.role} />
@@ -286,7 +293,7 @@ export default function InventoryApp() {
             reason={blockReason}
           />
         ) : view === "panel" ? (
-          <PanelPage
+          <PanelPage billing={billing} billingReady={billingReady} onSaveBilling={data=>updateCompanyBilling(companyId,data)}
             userProfile={userProfile}
             companyName={companyName}
             canManage={canManage}
@@ -350,7 +357,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "movements" && (
-                  <MovementsModule ctx={ctx} companyId={companyId} userName={userName}
+                  <MovementsModule key={companyId} billing={billing} ctx={ctx} companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros}
                     products={products} loadingProducts={loadingProducts}
@@ -366,7 +373,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "suppliers" && (
-                  <SuppliersModule companyId={companyId} userName={userName}
+                  <SuppliersModule billing={billing} companyId={companyId} userName={userName}
                     canManageSuppliers={perms.gestionarProveedores} canDelete={perms.eliminarRegistros}
                     canViewFinance={perms.verMetricas}
                     suppliers={suppliers} loadingSuppliers={loadingSuppliers}

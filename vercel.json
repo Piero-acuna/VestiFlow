@@ -38,5 +38,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/sunat.js": {
+      "maxDuration": 60
+    }
+  }
 }

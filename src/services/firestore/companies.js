@@ -38,6 +38,11 @@ export function subscribeToCompany(companyId, onData) {
   return subscribeToRow("companies", "id", companyId, onData);
 }
 
+export async function updateCompanyBilling(companyId, billing) {
+  const { error } = await supabase.from("companies").update({ billing }).eq("id", companyId);
+  assertNoError(error, "updateCompanyBilling");
+}
+
 export function subscribeToSubscription(companyId, onData) {
   return subscribeToRow("subscriptions", "company_id", companyId, onData);
 }
@@ -48,3 +53,19 @@ export async function getSubscription(companyId) {
   return data ? rowToCamel(data) : null;
 }
 
+/**
+ * Número de comprobante GUARDADO (ver 0038_receipt_numbers.sql). Asigna el número
+ * una sola vez por recibo: todas las líneas de un carrito comparten UN número, y
+ * reimprimir devuelve el mismo (nunca consume otro). Antes cada impresión pedía un
+ * número nuevo al contador.
+ * @param sourceType "transaction" (venta/compra/devolución) | "supplier_sale"
+ * @param sourceIds  ids de los movimientos que forman el recibo
+ * @returns {{ number:number, is_copy:boolean, source_ids:string[] }}
+ */
+export async function assignReceiptNumber(companyId, sourceType, sourceIds, userName) {
+  const { data, error } = await supabase.rpc("assign_receipt_number", {
+    p_company: companyId, p_source_type: sourceType, p_source_ids: sourceIds, p_user_name: userName || null,
+  });
+  assertNoError(error, "assignReceiptNumber");
+  return data;
+}

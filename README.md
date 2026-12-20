@@ -1,6 +1,17 @@
-# VestiFlow 2.8 · Gestión de tienda de ropa
+# VestiFlow 2.10 · Gestión de tienda de ropa
 
-La versión 2.8 integra el panel de una columna, las restricciones del plan único de S/ 80 y el cálculo de renovación anticipada. Aplica 0047_prueba_anticipada.sql antes de publicar. Si estabas en 0046, solo necesitas 0047. La migración conserva los días de prueba en pagos futuros y no altera los cobros anteriores. Prueba primero en una copia de la base. Los documentos 2.6 y 2.7 describen las versiones anteriores.
+Esta versión incorpora **Panel → Facturación**. Si ya aplicaste 0047, ejecuta solo 0048_facturacion.sql. Consulta [la guía de configuración](docs/FACTURACION_2_10.md) antes de emitir.
+
+## Panel → Dispositivos
+
+Las preferencias se guardan por usuario y empresa en este navegador. Las preferencias antiguas compartidas quedan sin asignar. Configura de nuevo el equipo y guarda los cambios. Para terminales de uso compartido, activa las preferencias temporales antes de guardar. Se borran al recargar o cerrar sesión. El modo temporal afecta solo a estas preferencias.
+
+1. Activa el lector y elige el tipo y la conexión. Si funciona como teclado USB o Bluetooth, enfoca Probar lector y escanea un código con terminador Enter. Guarda y repite en el buscador de Movimientos para añadir la prenda al carrito.
+2. Activa la impresora y pulsa Imprimir ticket de prueba. Selecciona la impresora instalada en el diálogo del sistema y comprueba la salida en papel. La prueba no registra ventas ni emite comprobantes fiscales. Los datos Wi-Fi son de referencia y no abren una conexión directa de red.
+3. Olvidar lector u Olvidar impresora quita solo la preferencia seleccionada. Los permisos del navegador y los emparejamientos del sistema se gestionan por separado.
+
+## Actualización desde versiones anteriores
+La versión 2.8 integra el panel de una columna, las restricciones del plan único de S/ 80 y el cálculo de renovación anticipada. Aplica 0047_prueba_anticipada.sql antes de publicar. Si estabas en 0046, aplica 0047 y después 0048. La migración conserva los días de prueba en pagos futuros y no altera los cobros anteriores. Prueba primero en una copia de la base. Los documentos 2.6 y 2.7 describen las versiones anteriores.
 
 ## Instalar en una carpeta nueva
 
@@ -12,7 +23,7 @@ Conserva tu carpeta anterior y su configuración privada. El paquete contiene el
 4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
 5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
 
-Esta actualización requiere la migración 0047 sobre una base al día hasta 0046. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+Esta actualización requiere la migración 0048 sobre una base al día hasta 0047. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
 
 ## Usar el plan de reposición
 

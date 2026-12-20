@@ -1,3 +1,4 @@
+import BillingTab from "./panel/BillingTab";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/RolePanel.jsx
 //
@@ -10,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState } from "react";
 import {
-  LayoutPanelLeft, UserPlus, Users, Mail, Lock, User as UserIcon,
+  Receipt, LayoutPanelLeft, UserPlus, Users, Mail, Lock, User as UserIcon,
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
   Power, PowerOff, ChevronDown, Settings2, Save, Building2,
   Package, BarChart2, Warehouse, Truck, Sliders, Zap, Loader2,
@@ -23,7 +24,7 @@ import { SUPPORT_CHANNELS } from "../config/support";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
 import PaywallScreen from "./PaywallScreen";
-import { DeviceSettingsPanel } from "./DeviceSettingsModal";
+import DeviceSettingsView from "./DeviceSettingsView";
 
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
 // Iconos por grupo de permisos (solo visual, permissions.js se queda sin JSX)
@@ -180,7 +181,7 @@ export default function PanelPage({
   userProfile, companyName, canManage,
   employees, employeesLoading,
   onRegisterEmployee, onChangePermissions, onToggleActive,
-  onUpdatePhone,
+  onUpdatePhone, billing, billingReady, onSaveBilling,
   subscription, isBlocked, trialDaysLeft, companyId, getIdToken,
 }) {
   const [tab,      setTab]      = useState("perfil");
@@ -189,6 +190,7 @@ export default function PanelPage({
   const tabs = [
     { id: "perfil",       label: "Mis Datos",    icon: UserIcon,    show: true },
     { id: "equipo",       label: "Equipo",       icon: Users,       show: canManage },
+    { id: "facturacion", label: "Facturación", icon: Receipt, show: userProfile?.role === "owner" },
     { id: "dispositivos", label: "Dispositivos", icon: ScanBarcode, show: true },
     { id: "soporte",      label: "Soporte",      icon: LifeBuoy,    show: true },
   ].filter(t => t.show);
@@ -240,7 +242,14 @@ export default function PanelPage({
               currentUid={userProfile?.id}
             />
           )}
-          {tab === "dispositivos" && <DeviceSettingsPanel />}
+          {tab === "facturacion" && userProfile?.role==="owner" && (
+            billingReady && companyId && userProfile.companyId===companyId ?
+            <BillingTab key={companyId+":"+userProfile.id} companyName={companyName} companyId={companyId} billing={billing} onSave={onSaveBilling}/>
+            : <p role="status">Esperando los datos de la empresa…</p>
+          )}
+          {tab === "dispositivos" && (companyId && userProfile?.id && companyId===userProfile.companyId
+            ? <DeviceSettingsView key={companyId+":"+userProfile.id} companyId={companyId} userId={userProfile.id} />
+            : <p role="status" className="text-sm text-slate-300">Esperando el perfil de tu empresa…</p>)}
           {tab === "soporte" && <SupportTab />}
         </div>
       </div>
