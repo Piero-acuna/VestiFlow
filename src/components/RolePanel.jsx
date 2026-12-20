@@ -17,7 +17,8 @@ import {
   ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, Instagram, Copy, Check, ExternalLink,
 } from "lucide-react";
 import { PERMISSION_GROUPS, defaultPermissions, getEffectivePermissions } from "../config/permissions";
-import { PLAN_AMOUNT_SOLES } from "../config/pricing";
+import { PlanDetails, PlanLink } from "./PlanDetails";
+import { PLAN_AMOUNT_SOLES, PLAN_DAYS } from "../config/pricing";
 import { SUPPORT_CHANNELS } from "../config/support";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
@@ -193,12 +194,11 @@ export default function PanelPage({
   ].filter(t => t.show);
 
   return (
-    <section aria-label="Panel" className="max-w-[1120px] mx-auto">
-      <h1 className="vf-panel rounded-2xl md:rounded-[20px] p-4 md:p-[26px] flex items-center gap-3 md:gap-4 text-xl md:text-2xl font-bold text-white mb-4 md:mb-5 mt-1">
-        <LayoutPanelLeft size={24} className="text-amber-400" /> Panel<span className="ml-auto text-right text-xs md:text-sm text-slate-300 font-medium">Configuración de cuenta</span>
+    <section aria-label="Panel" className="max-w-3xl mx-auto">
+      <h1 className="text-lg sm:text-xl font-bold text-white mb-4 flex items-center gap-2">
+        <LayoutPanelLeft size={18} className="text-amber-400" /> Panel
       </h1>
-
-      <div className="bg-slate-900 border border-slate-700/80 rounded-xl overflow-hidden shadow-lg shadow-black/20">
+      <div className="bg-slate-900 border border-slate-700 rounded-xl overflow-hidden">
         <div role="tablist" aria-label="Configuración de cuenta" className="vf-account-tabs flex border-b border-slate-800">
           {tabs.map(t => {
             const Icon = t.icon;
@@ -213,15 +213,14 @@ export default function PanelPage({
                   setTab(tabs[next].id);
                   document.getElementById("account-"+tabs[next].id)?.focus();
                 }} onClick={() => setTab(t.id)}
-                className={`flex items-center justify-center gap-2 px-3 md:px-[18px] h-12 md:h-14 text-sm md:text-base font-semibold whitespace-nowrap transition-colors border-b-2 -mb-px ${
-                  active ? "text-amber-400 border-amber-400" : "text-slate-400 border-transparent hover:text-white"}`}>
-                <Icon size={17} /> {t.label}
+                className={`flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${active ? "text-amber-400 border-b-2 border-amber-400" : "text-slate-400 hover:text-slate-300"}`}>
+                <Icon size={13} /> {t.label}
               </button>
             );
           })}
         </div>
 
-        <div id="account-content" role="tabpanel" aria-labelledby={"account-"+tab} className="p-4 sm:p-5 lg:p-[25px]">
+        <div id="account-content" role="tabpanel" aria-labelledby={"account-"+tab} className="p-4 sm:p-6">
           {tab === "perfil" && (
             <PerfilTab
               userProfile={userProfile} companyName={companyName} onUpdatePhone={onUpdatePhone}
@@ -251,9 +250,10 @@ export default function PanelPage({
 
 // ── Fila "ETIQUETA ......... valor" ──────────────────────────────────────────
 const InfoRow = ({ label, children }) => (
-  <div className="flex items-center justify-between gap-3 text-sm lg:text-base min-h-[30px]">
-    <span className="text-slate-400 uppercase tracking-wider text-xs">{label}</span>
-    <span className="text-slate-100 font-medium text-right min-w-0 [overflow-wrap:anywhere]">{children}</span>
+
+  <div className="flex items-center justify-between gap-3 text-xs">
+    <span className="text-slate-400 uppercase tracking-wider">{label}</span>
+    <span className="text-slate-200 font-medium text-right min-w-0 [overflow-wrap:anywhere]">{children}</span>
   </div>
 );
 
@@ -264,26 +264,22 @@ function PerfilTab({ userProfile, companyName, onUpdatePhone, subscription, isBl
   const perms = getEffectivePermissions(userProfile);
   const activeKeys = Object.entries(perms).filter(([, v]) => v).map(([k]) => k);
   return (
-    <div className={isOwner ? "vf-profile" : "space-y-4"}>
-      <div className="min-w-0">
-      <div className="flex items-center gap-4 pb-5 border-b border-slate-800">
-        <div className="w-12 h-12 md:w-[55px] md:h-[55px] rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-base font-bold text-slate-900 flex-shrink-0">
+    <div className="space-y-3">
+      <div className="flex items-center gap-3 pb-3 border-b border-slate-800">
+        <div className="shrink-0 w-11 h-11 rounded-full bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-sm font-bold text-slate-900">
           {(userProfile.name || userProfile.email || "?")[0]?.toUpperCase()}
         </div>
-        <div className="min-w-0">
-          <p className="text-base md:text-lg font-semibold text-white break-words">{userProfile.name || "Sin nombre"}</p>
-          <p className="text-sm text-slate-400 [overflow-wrap:anywhere]">{userProfile.email}</p>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <p className="text-sm font-semibold text-white">{userProfile.name || "Sin nombre"}</p>
+          <p className="text-xs text-slate-400">{userProfile.email}</p>
         </div>
       </div>
 
-      <div className="space-y-3 mt-5 lg:mt-12">
-        <InfoRow label="Rol">{isOwner ? "Dueño" : "Empleado"}</InfoRow>
-        <InfoRow label="Empresa">{companyName}</InfoRow>
-        <PhoneRow phone={userProfile.phone} onSave={onUpdatePhone} />
-        <InfoRow label="Estado">{userProfile.active === false ? "Desactivado" : "Activo"}</InfoRow>
-      </div>
+      <InfoRow label="Rol">{isOwner ? "Dueño" : "Empleado"}</InfoRow>
+      <InfoRow label="Empresa">{companyName}</InfoRow>
+      <PhoneRow key={userProfile.id} phone={userProfile.phone} onSave={onUpdatePhone} />
+      <InfoRow label="Estado">{userProfile.active === false ? "Desactivado" : "Activo"}</InfoRow>
 
-      </div>
       {isOwner && (
         <SubscriptionSection
           subscription={subscription} isBlocked={isBlocked} trialDaysLeft={trialDaysLeft}
@@ -370,6 +366,8 @@ function PhoneRow({ phone, onSave }) {
 function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId, companyName, getIdToken }) {
   const [showPay, setShowPay] = useState(false);
 
+  const trialEnd = new Date(subscription?.trialEndsAt || NaN);
+  const datePE = d => d.toLocaleDateString("es-PE", {timeZone:"America/Lima"});
   const paidUntilDate = subscription?.paidUntil ? new Date(subscription.paidUntil) : null;
   const now = new Date().getTime();
   const isPaidActive = subscription?.status === "active" && paidUntilDate && paidUntilDate.getTime() > now;
@@ -380,7 +378,7 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
     statusLabel = "Vencida — renueva para seguir usando Vestiflow";
   } else if (isPaidActive) {
     tone = "emerald";
-    statusLabel = `Pagado hasta el ${paidUntilDate.toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric" })}`;
+    statusLabel = `Pagado hasta el ${paidUntilDate.toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric", timeZone:"America/Lima" })}`;
   } else if (subscription?.status === "trial" && trialDaysLeft != null) {
     tone = "amber";
     statusLabel = `Prueba gratis — ${trialDaysLeft === 1 ? "queda" : "quedan"} ${trialDaysLeft} día${trialDaysLeft === 1 ? "" : "s"}`;
@@ -397,25 +395,38 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   };
 
   return (
-    <div className="vf-plan min-w-0 rounded-2xl lg:rounded-[20px] p-4 lg:p-5 border border-amber-400/30 bg-amber-400/5">
-      <p className="text-xs lg:text-sm text-amber-300 uppercase tracking-wide mb-3 flex items-center gap-1.5">
-        <CreditCard size={15} /> Suscripción
+    <div className="pt-3 border-t border-slate-800">
+      <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+        <CreditCard size={11} /> Suscripción
       </p>
 
-      <div className={`flex flex-wrap items-center gap-2 px-4 py-3 rounded-[10px] border text-sm lg:text-base font-medium mb-3 ${TONE_CLASSES[tone]}`}>
-        {tone === "emerald" && <CheckCircle2 size={15} className="flex-shrink-0" />}
-        {tone === "red" && <AlertCircle size={15} className="flex-shrink-0" />}
+      {/* flex-wrap: en pantallas angostas el ícono + texto pueden pasar a
+          dos líneas sin romper el recuadro (ej. "Pagado hasta el 15 de
+          septiembre de 2026" es largo). */}
+      <div className={`flex flex-wrap items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium mb-2 ${TONE_CLASSES[tone]}`}>
+        {tone === "emerald" && <CheckCircle2 size={13} className="flex-shrink-0" />}
+        {tone === "red" && <AlertCircle size={13} className="flex-shrink-0" />}
         <span className="min-w-0 break-words">{statusLabel}</span>
       </div>
+      <p className="text-[11px] text-slate-400 mb-2" data-testid="current-plan">
+        Plan <span className="font-semibold text-slate-200">VestiFlow</span>
+        {` · S/ ${PLAN_AMOUNT_SOLES.toFixed(2)} / mes`}
+      </p>
 
-      <p className="text-sm lg:text-base font-medium text-slate-200">Plan único VestiFlow</p>
-      <p className="text-2xl lg:text-3xl font-bold text-white tracking-tight my-1.5">S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes</p>
-      <p className="text-xs lg:text-sm text-slate-300 mb-5">30 días por pago. Si renuevas antes, conservas tus días pendientes.</p>
-
+      {subscription?.status==="trial" && trialDaysLeft>0 && <div className="rounded-lg bg-emerald-500/10 text-emerald-200 p-3 my-3 text-xs">
+        <strong>Paga hoy y conserva tu prueba gratis</strong>
+        <p className="mt-1">{Number.isFinite(trialEnd.getTime())
+          ? `Tu prueba termina el ${datePE(trialEnd)}. Los ${PLAN_DAYS} días pagados se suman al final. Tendrás acceso hasta el ${datePE(new Date(trialEnd.getTime()+PLAN_DAYS*86400000))}.`
+          : `Los ${PLAN_DAYS} días pagados se suman al final de tu prueba.`}</p>
+      </div>}
+      <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-3 my-3 space-y-3 text-xs text-slate-300">
+        <PlanDetails />
+        <PlanLink />
+      </div>
       {!showPay ? (
         <button
           onClick={() => setShowPay(true)}
-          className={`w-full text-sm lg:text-base font-semibold px-4 min-h-[50px] rounded-[10px] transition-colors ${
+          className={`w-full text-xs font-semibold px-3 py-2.5 rounded-lg transition-colors ${
             isPaidActive
               ? "bg-transparent border border-slate-700 text-slate-300 hover:border-amber-500/50 hover:text-amber-400"
               : "bg-amber-500 hover:bg-amber-400 text-slate-900"

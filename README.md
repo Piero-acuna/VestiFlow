@@ -1,7 +1,6 @@
-# VestiFlow 2.7.2 · Gestión de tienda de ropa
+# VestiFlow 2.8 · Gestión de tienda de ropa
 
-Esta revisión actualiza el diseño del panel. Si ya aplicaste 0046, no ejecutes más migraciones.
-Lee [la guía de implementación 2.7](docs/IMPLEMENTACION_2_7.md) antes de actualizar la base o publicar la aplicación. Los informes de versiones anteriores son históricos.
+La versión 2.8 integra el panel de una columna, las restricciones del plan único de S/ 80 y el cálculo de renovación anticipada. Aplica 0047_prueba_anticipada.sql antes de publicar. Si estabas en 0046, solo necesitas 0047. La migración conserva los días de prueba en pagos futuros y no altera los cobros anteriores. Prueba primero en una copia de la base. Los documentos 2.6 y 2.7 describen las versiones anteriores.
 
 ## Instalar en una carpeta nueva
 
@@ -13,7 +12,7 @@ Conserva tu carpeta anterior y su configuración privada. El paquete contiene el
 4. Ejecuta `npm run dev` y abre la dirección que indique Vite. Las funciones de servidor de la carpeta api requieren un entorno compatible con Vercel y sus variables. Vite por sí solo sirve la interfaz.
 5. Para compilar ejecuta `npm run build`. Antes de publicar, valida el inicio de sesión, los permisos y una venta en un entorno de prueba.
 
-Esta actualización requiere la migración 0046 sobre una base al día hasta 0045. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
+Esta actualización requiere la migración 0047 sobre una base al día hasta 0046. Coordina la actualización con el despliegue de la interfaz y las funciones de servidor. No vuelvas a ejecutar el historial SQL sobre una base existente. Los scripts locales de preparación de base pueden borrar y recrear bases de pruebas.
 
 ## Usar el plan de reposición
 

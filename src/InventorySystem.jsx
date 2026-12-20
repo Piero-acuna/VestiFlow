@@ -220,18 +220,18 @@ export default function InventoryApp() {
   const smartAlerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots });
 
   return (
-    <div className="vf-shell min-h-screen bg-slate-950 text-slate-100" style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
+    <div className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
-        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 md:px-6">
-          <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6">
+          <div className="flex items-center justify-between h-[52px] sm:h-14 gap-2">
             {/* LEFT: logo + insignia + panel */}
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 flex-shrink-0">
-                <BrandLogo className="w-8 h-8 sm:w-9 sm:h-9" />
+                <BrandLogo className="w-7 h-7 sm:w-8 sm:h-8" />
                 <div className="hidden xs:block sm:block">
                   <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
                   <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
-                  <span className="text-xs text-slate-400 ml-1 font-mono">v2.5</span>
+                  <span className="text-xs text-slate-400 ml-1 font-mono">v2.8</span>
                 </div>
               </div>
               <RoleBadge role={userProfile?.role} />

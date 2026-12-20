@@ -93,12 +93,8 @@ html, body, #root {
   .vf-inventory td:nth-child(2) > div { gap: .375rem }
   .vf-inventory td:nth-child(2) span { max-width: 100% }
 }
-.vf-profile {display:grid; gap:1rem}
 .vf-total {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;
   background:linear-gradient(110deg,#1c2534,#28231e);border:1px solid #f59e0b50;border-radius:16px;padding:16px 20px}
-@media(min-width:860px){
-  .vf-profile {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,3.5vw,40px);align-items:start}
-}
 @media(max-width:639px){
   .vf-account-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .vf-account-tabs button {padding:8px 4px;font-size:13px;margin:0}
@@ -106,3 +102,4 @@ html, body, #root {
   .vf-wh-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .vf-wh-tabs button {white-space:normal;line-height:1.3;padding:10px 4px}
 }
+.vf-shell.vf-account-view { background-image:none; }

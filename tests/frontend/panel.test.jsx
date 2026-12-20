@@ -75,3 +75,10 @@ test("Panel del titular con un día de prueba y navegación de teclado",()=>{
  fireEvent.keyDown(screen.getByRole("tab",{name:"Soporte"}),{key:"Home"});
  assert.ok(screen.getByRole("tabpanel",{name:"Mis Datos"}));
 });
+
+test("Fecha de prueba en Lima y plan de VestiFlow",()=>{
+ render(<PanelPage {...base({subscription:{status:"trial",trialEndsAt:"2026-12-26T03:00:00Z"},trialDaysLeft:6})}/>);
+ assert.ok(screen.getByText(/25\/12\/2026.*24\/1\/2027/));
+ assert.ok(screen.getByRole("button",{name:"Ver planes y restricciones"}));
+ assert.equal(screen.queryByText(/sucursal/i),null);
+});

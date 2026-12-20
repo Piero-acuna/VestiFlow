@@ -114,10 +114,11 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno }) {
     }
   }, [rpc, setTurno]);
   useEffect(() => {
+    const requestRevision = revision;
     refresh();
     window.addEventListener("focus", refresh);
     return () => {
-      revision.current++;
+      requestRevision.current++;
       window.removeEventListener("focus", refresh);
     };
   }, [refresh]);

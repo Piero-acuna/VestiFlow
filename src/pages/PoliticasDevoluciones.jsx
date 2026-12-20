@@ -151,7 +151,7 @@ export default function PoliticasDevoluciones() {
           </p>
           <ul className="list-disc list-inside space-y-1 text-slate-300 pl-2">
             <li>Importación masiva de catálogos y listas de precios desde Excel.</li>
-            <li>Configuración de alertas de stock crítico y almacenes sucursales.</li>
+            <li>Configuración de alertas de stock crítico y ubicaciones de almacén.</li>
             <li>Resolución de dudas sobre usuarios, cajas chicas y cierres de turno.</li>
           </ul>
         </section>
