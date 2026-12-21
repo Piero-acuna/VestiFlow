@@ -249,14 +249,22 @@ export function createHandler(overrides = {}) {
     }
 
     const charge = culqi.json || {};
-    const chargeId = charge.id ? String(charge.id) : null;
-    // Se compara monto/moneda solo si Culqi los devuelve (no se asume el esquema).
-    const amountMismatch = charge.amount !== undefined && Number(charge.amount) !== PLAN_AMOUNT_CENTS;
-    const currencyMismatch = charge.currency_code !== undefined && charge.currency_code !== "PEN";
+    const chargeId = typeof charge.id === "string" ? charge.id.trim() : "";
+    // Un resultado ambiguo requiere conciliación, sin repetir el cobro ni devolver un monto supuesto.
+    const amount = typeof charge.amount === "string" && /^\d+$/.test(charge.amount)
+      ? Number(charge.amount) : charge.amount;
+    if (!chargeId || !Number.isSafeInteger(amount) || amount !== PLAN_AMOUNT_CENTS ||
+        charge.currency_code !== "PEN" || charge.paid === false || charge.captured === false) {
+      const reason = "Confirmación de cargo incompleta o incompatible con el plan";
+      await mark(admin, paymentId, { status: "unknown", error: reason, ...(chargeId ? { charge_id: chargeId } : {}) });
+      await alert("culqi.outcome_unknown", { paymentId, companyId, reason });
+      return res.status(502).json({ ok: false, reference,
+        error: `Pago pendiente de verificación. No vuelvas a pagar. Contacta a soporte (ref. ${reference}).` });
+    }
 
     // 4b. País: evidencia que devuelve Culqi dentro del cargo (ver api/_countryCheck.js) ----------
     let countryBlocked = false;
-    if (chargeId && !amountMismatch && !currencyMismatch) {
+    {
       const evidence = countryEvidence(charge.source);
       const verdict = evaluateCountry(evidence, String(process.env.COUNTRY_CHECK_MODE || "enforce").toLowerCase());
       await mark(admin, paymentId, { issuer_country: evidence.issuer, ip_country: evidence.ip, country_check: verdict });
@@ -270,12 +278,8 @@ export function createHandler(overrides = {}) {
     // 5. Activar (con reintentos; apply es idempotente) --------------------------
     let applied = null;
     let applyErr = null;
-    if (!chargeId) {
-      applyErr = new Error("Culqi confirmó el cobro sin devolver un id.");
-    } else if (countryBlocked) {
+    if (countryBlocked) {
       applyErr = new Error("country_mismatch: ni el banco emisor ni la IP son de Perú");
-    } else if (amountMismatch || currencyMismatch) {
-      applyErr = new Error(`El cobro no coincide con el plan (amount=${charge.amount}, currency=${charge.currency_code}).`);
     } else {
       for (let attempt = 0; attempt <= APPLY_RETRY_DELAYS_MS.length; attempt++) {
         try {
@@ -302,20 +306,10 @@ export function createHandler(overrides = {}) {
     // 6. No se pudo activar: compensar -------------------------------------------
     d.log.error("culqi-charge: cobro confirmado pero NO activado", { paymentId, chargeId, err: applyErr?.message || applyErr });
 
-    const done = chargeId ? await alreadyApplied(admin, paymentId) : null;
+    const done = await alreadyApplied(admin, paymentId);
     if (done) {
       // El RPC sí se aplicó y solo se perdió la respuesta: éxito, nada que reembolsar.
       return res.status(200).json({ ok: true, paidUntil: done.paid_until_after });
-    }
-
-    if (!chargeId) {
-      await mark(admin, paymentId, { status: "unknown", error: "Culqi confirmó sin id de cargo" });
-      await alert("culqi.outcome_unknown", { paymentId, companyId, reason: "Culqi confirmó el cobro sin id" });
-      return res.status(502).json({
-        ok: false,
-        reference,
-        error: `No pudimos confirmar tu cobro. No vuelvas a pagar todavía y contáctanos (ref. ${reference}).`,
-      });
     }
 
     let refunded = false;

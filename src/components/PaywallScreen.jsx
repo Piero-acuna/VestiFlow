@@ -33,7 +33,7 @@ function loadCulqiScript() {
 }
 
 export default function PaywallScreen({ isOwner, companyId, companyName, getIdToken, reason, embedded = false }) {
-  const [status, setStatus] = useState("idle"); // idle | loading-widget | charging | error | success
+  const [status, setStatus] = useState("idle"); // idle | loading-widget | charging | review | error | success
   const [errorMsg, setErrorMsg] = useState("");
   const callbackRef = useRef(null);
 
@@ -82,6 +82,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
           setErrorMsg(err || "No se recibió el token de pago.");
           return;
         }
+        callbackRef.current = null;
         setStatus("charging");
         try {
           const idToken = await getIdToken();
@@ -91,10 +92,15 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
             body: JSON.stringify({ token, companyId }),
           });
           const data = await parseJsonResponse(res);
+          if (res.status === 502 && data.reference) {
+            setStatus("review");
+            setErrorMsg(`Pago pendiente de verificación. No vuelvas a pagar. Contacta a soporte con la referencia ${data.reference}.`);
+            return;
+          }
           if (!res.ok || !data.ok) throw new Error(data.error || "El cobro no se pudo confirmar.");
           setStatus("success");
           // No hace falta recargar nada: el listener de suscripción en
-          // InventorySystem.jsx detecta el cambio en Firestore (escrito por
+          // InventorySystem.jsx detecta el cambio en Supabase (escrito por
           // el backend) y esta pantalla desaparece sola en cuanto llegue.
         } catch (e) {
           setStatus("error");
@@ -130,7 +136,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
         ) : (
           <button
             onClick={handlePay}
-            disabled={status === "loading-widget"}
+            disabled={status === "loading-widget" || status === "review"}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-wait text-slate-900 font-bold text-xs rounded-lg transition-colors"
           >
             {status === "loading-widget"
@@ -178,7 +184,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
           ) : (
             <button
               onClick={handlePay}
-              disabled={status === "loading-widget"}
+              disabled={status === "loading-widget" || status === "review"}
               className="flex items-center gap-2 px-6 py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-wait text-slate-900 font-bold text-sm rounded-xl transition-colors shadow-lg shadow-amber-500/20"
             >
               {status === "loading-widget"

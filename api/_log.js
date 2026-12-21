@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { createHash } from "node:crypto";
 
-const SENSITIVE_KEY = /(authorization|token|secret|password|passwd|apikey|api_key|cookie|e-?mail|card|cvv|source_id|access_token|refresh_token|signature)/i;
+const SENSITIVE_KEY = /(authorization|token|secret|password|passwd|apikey|api_key|cookie|e-?mail|card|cvv|source_id|access_token|refresh_token|signature|phone|tel[eé]fono|celular|dni|ruc|documento|customer.?name|nombre|address|direcci[oó]n)/i;
 const MAX_STR = 500;
 const MAX_ARRAY = 20;
 const MAX_DEPTH = 4;
@@ -26,6 +26,8 @@ const MAX_DEPTH = 4;
 /** Quita de un texto libre lo que parece JWT, "Bearer …", correo o clave larga. */
 export function scrubText(s) {
   return String(s)
+    .replace(/(?:\+?51[ .-]?)?\b9\d{2}[ .-]?\d{3}[ .-]?\d{3}\b/g, "[tel]")
+    .replace(/\b(?:\d{8}|\d{11})\b/g, "[doc]")
     .replace(/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, "[jwt]")
     .replace(/Bearer\s+[\w.~+/=-]+/gi, "Bearer [redacted]")
     .replace(/\b(?:sk|pk|tkn|chr|APP_USR)[_-](?:live|test)?[_-]?[A-Za-z0-9-]{10,}/g, (m) => (/^chr_/i.test(m) ? m : "[key]"))

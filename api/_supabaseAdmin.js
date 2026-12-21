@@ -46,5 +46,8 @@ export async function verifyBearerToken(req) {
     err.status = 401;
     throw err;
   }
+  if (data.user.user_metadata?.must_change_password === true) {
+    throw Object.assign(new Error("Cambia tu contraseña temporal antes de continuar."), { status: 403 });
+  }
   return data.user; // { id, email, ... }
 }

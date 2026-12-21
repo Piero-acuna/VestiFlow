@@ -123,3 +123,8 @@ test("isExpected: matriz de clasificación", () => {
   assert.equal(isExpected({ code: "42501" }), false); assert.equal(isExpected({ code: "PGRST301" }), false); assert.equal(isExpected(new TypeError("x")), false);
   assert.equal(isExpected(null), false); assert.equal(isExpected("texto"), false);
 });
+
+test("oculta teléfonos y documentos en texto", () => {
+  const text = sanitize("contacto +51 987 654 321 DNI 12345678 RUC 20123456789");
+  assert.doesNotMatch(text, /987|12345678/);
+});

@@ -86,3 +86,8 @@ test("notifyCritical NUNCA lanza: red caída, respuesta no ok, URL inválida, fe
 test("notifyCritical: aunque el logger también falle, no lanza", async () => {
   assert.equal(await notifyCritical("z", {}, { fetchFn: hook({ throws: "x" }).fetchFn, env: ENV, logger: { warn() { throw new Error("log roto"); } } }), false);
 });
+
+test("oculta teléfonos y documentos en texto", () => {
+  const text = scrubText("contacto +51 987 654 321 DNI 12345678 RUC 20123456789");
+  assert.doesNotMatch(text, /987|12345678/);
+});

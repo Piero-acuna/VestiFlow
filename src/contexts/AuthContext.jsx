@@ -187,7 +187,7 @@ export function AuthProvider({ children }) {
       setTelemetryToken(session?.access_token);          // para asociar los errores al usuario (el servidor lo verifica)
       const user = normalizeUser(session?.user);
       setCurrentUser(user);
-      if (user) await loadProfile(user);
+      if (user && !user.mustChangePassword) await loadProfile(user);
       if (mounted) setLoading(false);
     }
     bootstrap();
@@ -199,7 +199,7 @@ export function AuthProvider({ children }) {
       if (_event === "PASSWORD_RECOVERY") { setRecoveryMode(true); writeRecoveryFlag(true); }
       const user = normalizeUser(session?.user);
       setCurrentUser(user);
-      if (user) {
+      if (user && !user.mustChangePassword) {
         await loadProfile(user);
       } else {
         clearTemporaryDevices();

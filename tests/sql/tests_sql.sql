@@ -81,10 +81,10 @@ select 'P10 DELETE de la bitácora                                -> ' || t_role
 
 \echo ''
 \echo '════ #6c  PAÍS / PASARELA INMUTABLES TRAS PAGAR ════'
-select 'C1 empresa B (sin pagos) cambia país a MX/mercadopago -> ' || t_role('authenticated', :B, $$update public.companies set country='MX', payment_gateway='mercadopago', currency_code='USD', currency_symbol='$' where id='bbbbbbbb-0000-0000-0000-000000000003'$$);
+select 'C1 empresa B (sin pagos) cambia país a MX/retirada -> ' || t_role('authenticated', :B, $$update public.companies set country='MX', payment_gateway='retirada', currency_code='USD', currency_symbol='$' where id='bbbbbbbb-0000-0000-0000-000000000003'$$);
 select 'C2 empresa B vuelve a PE/culqi (aún sin pagos)       -> ' || t_role('authenticated', :B, $$update public.companies set country='PE', payment_gateway='culqi', currency_code='PEN', currency_symbol='S/' where id='bbbbbbbb-0000-0000-0000-000000000003'$$);
-select 'C3 empresa A (YA pagó) intenta cambiar país          -> ' || t_role('authenticated', :A, $$update public.companies set country='US', payment_gateway='mercadopago', currency_code='USD', currency_symbol='$' where id='aaaaaaaa-0000-0000-0000-000000000001'$$);
-select 'C4 empresa A (YA pagó) intenta solo payment_gateway  -> ' || t_role('authenticated', :A, $$update public.companies set payment_gateway='mercadopago' where id='aaaaaaaa-0000-0000-0000-000000000001'$$);
+select 'C3 empresa A (YA pagó) intenta cambiar país          -> ' || t_role('authenticated', :A, $$update public.companies set country='US', payment_gateway='retirada', currency_code='USD', currency_symbol='$' where id='aaaaaaaa-0000-0000-0000-000000000001'$$);
+select 'C4 empresa A (YA pagó) intenta solo payment_gateway  -> ' || t_role('authenticated', :A, $$update public.companies set payment_gateway='retirada' where id='aaaaaaaa-0000-0000-0000-000000000001'$$);
 select 'C5 empresa A sigue pudiendo editar su nombre/billing -> ' || t_role('authenticated', :A, $$update public.companies set name='Empresa A SAC' where id='aaaaaaaa-0000-0000-0000-000000000001'$$);
 select '    país actual de A = ' || country || ' / ' || payment_gateway from public.companies where id='aaaaaaaa-0000-0000-0000-000000000001';
 

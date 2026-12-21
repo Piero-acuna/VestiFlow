@@ -180,18 +180,21 @@ test("el reembolso no se confirma por red (excepción) → igual 'refund_failed'
   assert.equal(lastStatus(ctx.admin), "refund_failed");
 });
 
-test("monto distinto al plan en la respuesta de Culqi → no activa y reembolsa", async () => {
-  const { res, admin, fetchFn } = await run({ fetchOpts: { charge: { status: 201, json: { id: "chr_x", amount: 100, currency_code: "PEN" } } } });
-  assert.equal(res.statusCode, 500);
-  assert.equal(admin.st.rpc.length, 0, "no se intentó activar");
-  assert.ok(fetchFn.calls.some((c) => c.url.endsWith("/refunds")));
-});
-
-test("si Culqi no devuelve monto/moneda en la respuesta NO se asume nada (sin falsos reembolsos)", async () => {
-  const { res, fetchFn } = await run({ fetchOpts: { charge: { status: 201, json: { id: "chr_ok" } } } });
-  assert.equal(res.statusCode, 200);
-  assert.equal(fetchFn.calls.some((c) => c.url.endsWith("/refunds")), false);
-});
+for (const [name, override] of Object.entries({
+  monto: { amount: 100 }, moneda: { currency_code: "USD" }, incompleto: { amount: undefined },
+  sinMoneda: { currency_code: undefined }, sinId: { id: "" }, noPagado: { paid: false },
+  sinCaptura: { captured: false }, formato: { amount: [8000] },
+})) {
+  test("confirmación incierta sin activar ni reembolsar: " + name, async () => {
+    const json = { id: "chr_x", amount: PLAN_AMOUNT_CENTS, currency_code: "PEN", ...override };
+    const { res, admin, fetchFn } = await run({ fetchOpts: { charge: { status: 201, json } } });
+    assert.equal(res.statusCode, 502);
+    assert.equal(lastStatus(admin), "unknown");
+    assert.equal(admin.st.rpc.length, 0);
+    assert.equal(fetchFn.calls.length, 1);
+    assert.ok(res.body.reference);
+  });
+}
 
 test("un fallo al actualizar el libro no tapa el resultado real del pago", async () => {
   const { res } = await run({ adminOpts: { updateError: { message: "x" }, apply: () => ({ error: { code: "08006", message: "down" } }) } });

@@ -10,7 +10,11 @@ begin
  assert (r->>'paid_until')::timestamptz=now()+interval '36 days',r::text;
  r:=apply_subscription_payment(c,'culqi',k,8000,'PEN',30);
  assert (r->>'already_applied')::boolean and (r->>'paid_until')::timestamptz=now()+interval '36 days';
- r:=apply_subscription_payment(c,'mercadopago',gen_random_uuid()::text,8000,'PEN',30);
+ begin
+   perform apply_subscription_payment(c,'retirada',gen_random_uuid()::text,8000,'PEN',30);
+   assert false;
+ exception when invalid_parameter_value then null; end;
+ r:=apply_subscription_payment(c,'culqi',gen_random_uuid()::text,8000,'PEN',30);
  assert (r->>'paid_until')::timestamptz=now()+interval '66 days';
  update subscriptions set status='trial',trial_ends_at=now()-interval '1 day',paid_until=null where company_id=c;
  r:=apply_subscription_payment(c,'culqi',gen_random_uuid()::text,8000,'PEN',30);
