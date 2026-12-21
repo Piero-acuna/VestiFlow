@@ -22,9 +22,31 @@ export default defineConfig([
         sourceType: 'module',
       },
     },
+    plugins: {
+      local: {
+        rules: {
+          // JSX usa el componente por nombre, incluso en <Menu.Item />.
+          'jsx-uses-vars': {
+            create(context) {
+              return {
+                JSXOpeningElement(node) {
+                  let tag = node.name
+                  const member = tag.type === 'JSXMemberExpression'
+                  while (tag.object) tag = tag.object
+                  if (tag.type === 'JSXIdentifier' && (member || !/^[a-z]/.test(tag.name))) {
+                    context.sourceCode.markVariableAsUsed(tag.name, node)
+                  }
+                },
+              }
+            },
+          },
+        },
+      },
+    },
     rules: {
+      'local/jsx-uses-vars': 'error',
       'no-unused-vars': ['error', {
-        varsIgnorePattern: '^[A-Z_]',
+        varsIgnorePattern: '^(React$|_)',
         // convención ya usada en el código: nombre con "_" al inicio =
         // parámetro/callback intencionalmente ignorado (ej. callbacks de
         // terceros con firma fija, o el binding de un catch que no se usa).

@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useMemo, useEffect } from "react";
 import {
-  Search, X, Plus, Package, History, ArrowUpCircle, ArrowDownCircle,
+  Search, X, Plus, History, ArrowUpCircle, ArrowDownCircle,
   AlertTriangle, CheckCircle, Edit3, Box, Zap, Loader2, ScanBarcode, Save,
   FileSpreadsheet,
 } from "lucide-react";

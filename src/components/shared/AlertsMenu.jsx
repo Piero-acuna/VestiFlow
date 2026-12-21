@@ -1,7 +1,7 @@
 // Aviso "N alertas" del encabezado + menú con TODAS las alertas inteligentes,
 // agrupadas, con su detalle y un acceso directo a cada módulo.
 import { useState, useEffect, useRef } from "react";
-import { AlertTriangle, PackageX, Boxes, Clock, ArrowRight, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, PackageX, Boxes, Clock, ArrowRight } from "lucide-react";
 import { countAlerts } from "../../utils/smartAlerts";
 
 const ICONS = { lots: Boxes, out: PackageX, low: AlertTriangle, wh: Boxes, ss: Clock };
@@ -69,8 +69,4 @@ export default function AlertsMenu({ alerts, onNavigate }) {
       )}
     </div>
   );
-}
-
-export function AlertsEmpty() {
-  return <div className="flex items-center gap-2 text-sm text-emerald-400"><CheckCircle2 size={16} />Todo en orden — sin alertas pendientes.</div>;
 }

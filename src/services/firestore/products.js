@@ -7,13 +7,6 @@ import { supabase, paramsToSnake, assertNoError, rowsToCamel, uniqueChannelName,
 import { getLocalDateTimeParams } from "../../utils/localDateTime";
 import { logError } from "../../utils/logger";
 
-export async function addProduct(companyId, product) {
-  const payload = { ...paramsToSnake(product), company_id: companyId };
-  const { data, error } = await supabase.from("products").insert(payload).select("id").single();
-  assertNoError(error, "addProduct");
-  return data.id;
-}
-
 export async function updateProduct(companyId, productId, data) {
   const { error } = await supabase
     .from("products")

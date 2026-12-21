@@ -1,16 +1,24 @@
-# VestiFlow 2.12.2 · Ventas y reservas
+# VestiFlow 2.13.0 · Promociones automáticas y limpieza de código
 
-Esta versión no requiere cambios en la base de datos. El carrito conserva el descuento manual y las promociones automáticas. Se retiraron el selector de reservas y el campo de cupón. Las nuevas promociones se crean sin código.
+Se conservan el descuento manual, las promociones automáticas y el cobro desde Reservas → Ir a venta. Se retiraron las páginas legales duplicadas, los componentes y servicios sin llamadas y los estilos de animación sin uso. Las páginas vigentes están en `src/components/legal`.
+
+## Comprobaciones del proyecto
+
+Ejecuta `npm run lint` para detectar variables e importaciones sin uso y módulos desconectados de la aplicación y de la API. El análisis recorre las importaciones dinámicas y trata las rutas públicas de Vercel como puntos de entrada. No verifica el tráfico externo. Se conservan los endpoints de Mercado Pago para evitar interrumpir notificaciones de pagos anteriores.
+
+Ejecuta `npm test`, `npm run test:browser` y `npm run build` para validar la aplicación antes de publicar.
 
 ## Base de VestiFlow ya actualizada
 
-La transición 0052 y la actualización 0053 se aplicaron el 20 de diciembre de 2026 en el proyecto conectado de VestiFlow. **No ejecutes SQL en esa base al publicar esta versión.** Sube el contenido de la carpeta VestiFlow al repositorio de la aplicación, conserva las variables privadas de Vercel y publica la interfaz y api juntas. Recarga la página y comprueba el turno activo antes de cobrar. Evita duplicar adelantos recibidos fuera de la aplicación.
+Las actualizaciones 0052, 0053 y 0054 ya están aplicadas en el proyecto conectado. La 0054 retira el uso de cupones en el cálculo y rechaza nuevas campañas con código para que no se conviertan en descuentos generales. En otra base que esté en 0053, la migración 0054 se detendrá si existen promociones con código. Revisa esas campañas antes de continuar.
+
+**No ejecutes SQL en esa base al publicar esta versión.** Sube el contenido de la carpeta VestiFlow al repositorio de la aplicación, conserva las variables privadas de Vercel y publica la interfaz y api juntas. Recarga la página y comprueba el turno activo antes de cobrar. Evita duplicar adelantos recibidos fuera de la aplicación.
 
 - La versión 2.12.1 retira los vales de Reservas, ventas y devoluciones. En Promociones se conserva el registro completo al mostrar las campañas. La versión publicada debe actualizarse para reflejar los cambios.
 - El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo previo a descuentos.
 - El formulario bloquea el registro si el servidor no comunica la compatibilidad con reservas. En tal caso comprueba que Vercel apunta al proyecto correcto.
 - La transición queda documentada en [el registro técnico](docs/Transicion_0052.md). Los documentos de versiones anteriores son históricos.
-- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_12_1.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
+- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_13.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
 
 ## Reservas con datos de contacto y adelanto
 

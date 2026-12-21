@@ -13,7 +13,7 @@ import { useState } from "react";
 import {
   Receipt, LayoutPanelLeft, UserPlus, Users, Mail, Lock, User as UserIcon,
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
-  Power, PowerOff, ChevronDown, Settings2, Save, Building2,
+  Power, PowerOff, ChevronDown, Settings2, Save,
   Package, BarChart2, Warehouse, Truck, Sliders, Zap, Loader2,
   ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, Instagram, Copy, Check, ExternalLink,
 } from "lucide-react";

@@ -39,29 +39,6 @@ export async function readExcelRows(file) {
 }
 
 /**
- * Convierte una celda de fecha a "AAAA-MM-DD".
- *
- * @returns {string|null} "AAAA-MM-DD"; "" si la celda viene vacía; null si
- *   el texto no se pudo interpretar como fecha (QUAL-04: quien llama debe
- *   tratar null como fila inválida).
- */
-export function parseExcelDateCell(raw) {
-  if (raw === "" || raw === null || raw === undefined) return "";
-  if (raw instanceof Date) {
-    if (isNaN(raw.getTime())) return null;
-    const y = raw.getUTCFullYear(), m = raw.getUTCMonth() + 1, d = raw.getUTCDate();
-    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  }
-  const s = String(raw).trim();
-  if (!s) return "";
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
-  return null;
-}
-
-/**
  * Genera y descarga una plantilla .xlsx con encabezados y filas de ejemplo.
  */
 export async function downloadExcelTemplate(headers, exampleRows, filename) {

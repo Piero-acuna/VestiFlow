@@ -1,10 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/shared/StatusUI.jsx
-// Piezas de UI reutilizadas por varios módulos: badge de estado, calificación
-// por estrellas, spinner de carga, y la lista de estados de stock posibles.
-// Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
-import { CheckCircle, AlertTriangle, X, Clock, Star, Loader2 } from "lucide-react";
+import { CheckCircle, AlertTriangle, X, Clock, Loader2 } from "lucide-react";
 
 // constante compartida entre pestañas de Almacén, no un componente; no
 // aplica dividir en otro archivo solo por esto.
@@ -27,14 +24,6 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-const Stars = ({ rating, max = 5 }) => (
-  <div className="flex gap-0.5">
-    {Array.from({ length: max }).map((_, i) => (
-      <Star key={i} size={13} className={i < rating ? "text-amber-400 fill-amber-400" : "text-slate-600"} />
-    ))}
-  </div>
-);
-
 const Spinner = () => (
   <div className="flex items-center justify-center py-20">
     <Loader2 size={28} className="animate-spin text-amber-400" />
@@ -52,4 +41,4 @@ const EmptyState = ({ icon, msg, sub }) => (
   </div>
 );
 
-export { StatusBadge, Stars, Spinner, EmptyState };
+export { StatusBadge, Spinner, EmptyState };

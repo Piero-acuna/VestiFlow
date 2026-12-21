@@ -25,7 +25,6 @@ import { printTestTicket } from "../utils/printTestTicket";
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useEffect } from "react";
 import {
-  X,
   ScanBarcode,
   Printer,
   Usb,

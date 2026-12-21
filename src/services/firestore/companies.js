@@ -4,8 +4,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { supabase, rowToCamel, assertNoError, subscribeToRow } from "./shared";
 
-export const TRIAL_DAYS = 14; // informativo — el valor real vive en create_company() (SQL)
-
 /**
  * Crea la empresa + perfil del Dueño + suscripción de prueba, TODO dentro de
  * una sola función Postgres atómica (create_company). auth.uid() ya debe
@@ -45,12 +43,6 @@ export async function updateCompanyBilling(companyId, billing) {
 
 export function subscribeToSubscription(companyId, onData) {
   return subscribeToRow("subscriptions", "company_id", companyId, onData);
-}
-
-export async function getSubscription(companyId) {
-  const { data, error } = await supabase.from("subscriptions").select("*").eq("company_id", companyId).maybeSingle();
-  assertNoError(error, "getSubscription");
-  return data ? rowToCamel(data) : null;
 }
 
 /**

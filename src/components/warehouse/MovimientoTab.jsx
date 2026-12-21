@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useRef } from "react";
 import {
-  Warehouse, X, Package, Search, RefreshCw, CheckCircle, AlertTriangle, Store, MapPin,
+  Warehouse, X, Package, RefreshCw, CheckCircle, AlertTriangle, Store, MapPin,
 } from "lucide-react";
 import { addWarehouseMovement, sendWarehouseToInventory } from "../../services/firestoreService";
 import { logAndGetErrorMessage } from "../../utils/errors";

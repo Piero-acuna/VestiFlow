@@ -14,7 +14,7 @@ import { useMemo } from "react";
 import {
   LayoutDashboard, Package, Warehouse, Truck, BarChart2, AlertTriangle,
   CheckCircle2, TrendingUp, TrendingDown, Clock, ArrowRight, Wallet,
-  Boxes, Users, ShoppingCart, PackageX, Loader2, Trophy, ArrowDownCircle,
+  Boxes, ShoppingCart, PackageX, Loader2, Trophy, ArrowDownCircle,
 } from "lucide-react";
 import { useDashboardTransactionsSummary } from "../hooks/useDashboardSummary";
 import { useAuth } from "../contexts/AuthContext";

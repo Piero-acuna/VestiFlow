@@ -10,7 +10,6 @@ import { useState, useEffect, useRef } from "react";
 import { X, Loader2, ScanBarcode, CameraOff, Download } from "lucide-react";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 import JsBarcode from "jsbarcode";
-import { Spinner } from "./shared/StatusUI";
 import { logError, logWarn } from "../utils/logger";
 
 function BarcodeDisplay({ value, height = 80, showDownload = false, productName = "" }) {

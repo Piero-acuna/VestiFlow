@@ -52,15 +52,6 @@ export function sumTotals(list) {
 }
 
 /**
- * Suma el campo `total` de una lista de transacciones, filtrando primero
- * por tipo ("venta" o "compra"). Es la operación que se repite en Historial,
- * Dashboard y Movimientos para sacar "total vendido" / "total comprado".
- */
-export function sumTransactionsByType(transactions, type) {
-  return sumTotals((transactions || []).filter(t => t.type === type));
-}
-
-/**
  * Ganancia bruta de un periodo (hoy, la semana, el mes, todo el histórico):
  * total vendido − total comprado en ese periodo. Es un MONTO.
  */

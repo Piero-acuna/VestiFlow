@@ -52,24 +52,6 @@ export function makePresentationId() {
   return `pres_${Date.now()}_${presentationSeq}`;
 }
 
-/**
- * Presentación por defecto para el formulario "Nuevo Producto": todo
- * producto de Inventario arranca solo con "Unidad" (unidad mínima,
- * multiplicador fijo en 1, no se puede borrar). El usuario agrega el resto
- * (Pack, Caja, etc.) él mismo con "+ Agregar" — no vienen precargadas.
- * unitType="peso" nombra esa fila base "Kg" en vez de "Unidad" — sigue
- * siendo multiplicador 1 (1 Kg = la unidad base), pero admite decimales
- * (ver stock/qty numeric(14,3) en la base, y los inputs con step="0.001").
- */
-export function buildDefaultPresentations(unitType = "unidad") {
-  return [
-    // isBase: true bloquea el multiplicador en 1 en la UI — se identifica
-    // por este flag, no por el nombre, para que renombrar "Unidad" (ej. a
-    // "Suelto") no le haga perder su rol de unidad base.
-    { id: makePresentationId(), name: unitType === "peso" ? "Kg" : "Unidad", multiplier: 1, price: "", barcode: "", locked: true, isBase: true },
-  ];
-}
-
 /** Renglón vacío para "+ Agregar presentación" (ej. una tercera fila "Caja"). */
 export function buildEmptyPresentation() {
   return { id: makePresentationId(), name: "", multiplier: "", price: "", barcode: "", locked: false, isBase: false };

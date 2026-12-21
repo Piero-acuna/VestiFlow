@@ -38,6 +38,11 @@ begin
  begin perform vf_ops('bbbbbbbb-0000-0000-0000-000000000003','read'); exception when others then fail:=true; end;
  assert fail;
  perform vf_ops(c,'promo','{"name":"Oferta","mode":"2x1","qty":2,"value":1,"minimum":0,"start":"2020-01-01","end":"2099-01-01"}',gen_random_uuid());
+ fail:=false;
+ begin
+   perform vf_ops(c,'promo','{"name":"Privada","code":"TEST","mode":"2x1","qty":2,"value":1,"minimum":0,"start":"2020-01-01","end":"2099-01-01"}',gen_random_uuid());
+ exception when others then fail:=sqlerrm='Solo se admiten promociones automáticas'; end;
+ assert fail, 'Una campaña privada no debe convertirse en promoción automática';
  perform vf_ops(c,'reserve',jsonb_build_object('name','Ana','phone','987654321','product',p,'qty',2,'due',current_date+5),gen_random_uuid());
  select (x->>'id')::uuid into h from jsonb_array_elements(vf_ops(c,'read')->'records') x where x->>'kind'='hold';
  fail:=false;

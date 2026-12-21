@@ -1,11 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/services/firestore/warehouse.js — versión Supabase
-// adjustWarehouseStock / addWarehouseMovement / sendWarehouseToInventory ahora
-// son RPC atómicas (ver 0003_functions.sql) en vez de runTransaction +
-// Promise.all — de hecho, más atómicas que el original: antes
-// addWarehouseMovement hacía el ajuste de stock y el insert del movimiento
-// como dos pasos sueltos (Promise.all no es una transacción); acá ambos
-// pasos ocurren dentro de la MISMA transacción de Postgres.
 // ─────────────────────────────────────────────────────────────────────────────
 import { supabase, paramsToSnake, assertNoError, subscribeToCollection } from "./shared";
 import { getLocalDateTimeParams } from "../../utils/localDateTime";
@@ -39,21 +33,6 @@ export function subscribeToWarehouseStock(companyId, onData) {
   return subscribeToCollection(companyId, "warehouse_stock", onData, "updatedAt");
 }
 
-/** Ajuste directo de stock de almacén — RPC atómica con row-lock. */
-export async function adjustWarehouseStock(companyId, { productId, productName, sku, locationId, locationName, delta }) {
-  const { data, error } = await supabase.rpc("adjust_warehouse_stock", {
-    p_company: companyId,
-    p_product_id: productId,
-    p_product_name: productName,
-    p_sku: sku,
-    p_location_id: locationId,
-    p_location_name: locationName,
-    p_delta: delta,
-  });
-  assertNoError(error, "adjustWarehouseStock");
-  return data; // nuevo qty
-}
-
 export function subscribeToWarehouseMovements(companyId, onData, limit = 500) {
   // limit=500: es un historial que solo crece — HistorialTab.jsx únicamente
   // filtra/muestra una lista, no calcula ningún total histórico completo,
@@ -64,13 +43,6 @@ export function subscribeToWarehouseMovements(companyId, onData, limit = 500) {
 
 export function subscribeToWarehouseProducts(companyId, onData) {
   return subscribeToCollection(companyId, "warehouse_products", onData, "name");
-}
-
-export async function addWarehouseProduct(companyId, data) {
-  const payload = { ...paramsToSnake(data), company_id: companyId };
-  const { data: row, error } = await supabase.from("warehouse_products").insert(payload).select("id").single();
-  assertNoError(error, "addWarehouseProduct");
-  return row.id;
 }
 
 export async function updateWarehouseProduct(companyId, productId, data) {

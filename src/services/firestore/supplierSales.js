@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/services/firestore/supplierSales.js — versión Supabase
 // ─────────────────────────────────────────────────────────────────────────────
-import { supabase, assertNoError, paramsToSnake } from "./shared";
+import { supabase, assertNoError } from "./shared";
 import { getLocalDateTimeParams } from "../../utils/localDateTime";
 
 export async function sellWarehouseToSupplier(companyId, {
@@ -55,18 +55,6 @@ export async function cancelSupplierSale(companyId, sale, userName) {
     p_client_time: clientTime,
   });
   assertNoError(error, "cancelSupplierSale");
-}
-
-/**
- * Alta directa de una venta a proveedor sin tocar almacén (no se usa desde
- * la UI actual — sellWarehouseToSupplier es el flujo real — se deja por
- * paridad con la función original addSupplierSale de Firestore).
- */
-export async function addSupplierSale(companyId, sale) {
-  const payload = { ...paramsToSnake(sale), company_id: companyId };
-  const { data, error } = await supabase.from("supplier_sales").insert(payload).select("id").single();
-  assertNoError(error, "addSupplierSale");
-  return data.id;
 }
 
 /** Devolución a proveedor desde el PISO DE VENTA (desde Almacén se usa sellWarehouseToSupplier). */

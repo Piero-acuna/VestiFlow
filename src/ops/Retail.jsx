@@ -167,7 +167,7 @@ export function Promos({ ctx, products }) {
                     : day() > d.end
                       ? "Finalizada"
                       : "Vigente"}{" "}
-                · {d.code || "Automática"} · mín. {d.qty} uds. /{" "}
+                · Automática · mín. {d.qty} uds. /{" "}
                 {money(d.minimum)}
               </small>
             </div>
