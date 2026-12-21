@@ -91,3 +91,9 @@ test("oculta teléfonos y documentos en texto", () => {
   const text = scrubText("contacto +51 987 654 321 DNI 12345678 RUC 20123456789");
   assert.doesNotMatch(text, /987|12345678/);
 });
+
+test("Los registros omiten parámetros de recuperación, claves y números de tarjeta de ejemplo", () => {
+  const value = scrubText("https://ejemplo.pe/?code=privado&token_hash=privado sb_secret_privado 4111 1111 1111 1111");
+  assert.doesNotMatch(value,/privado|4111/);
+  assert.doesNotMatch(JSON.stringify(redact({clave:"privado",certificado:"privado"})),/privado/);
+});

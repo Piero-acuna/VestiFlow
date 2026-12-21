@@ -76,7 +76,7 @@ export function Checkout({
       {price.quote && (
         <p className="text-amber-300">
           {o.id && !hold ? "Reserva no disponible. Vuelve a Reservas para comprobar su estado."
-            : net < 0 ? "El adelanto supera el total en " + money(-net) + ". Revisa la promoción y la reserva antes de confirmar."
+            : net < 0 ? "El adelanto supera el total en " + money(-net) + ". Revisa el descuento o devuelve el exceso desde Reservas."
             : payment === "Mixto"
               ? "Por distribuir " +
                 money(due - sum(Object.values(o.split || {}), (x) => x))

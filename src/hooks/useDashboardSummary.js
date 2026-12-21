@@ -16,7 +16,7 @@
 //
 // Si la RPC falla por cualquier motivo, esto NUNCA tira la excepción hacia
 // arriba — no queremos que un error acá tumbe todo el Dashboard. Se
-// degrada mostrando el resumen en ceros/vacío y se loguea el error en
+// degrada mostrando una opción de reintento y se loguea el error en
 // consola, para que el resto de la pantalla (Almacén, Proveedores,
 // Inventario) siga funcionando normal.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,23 +33,32 @@ const EMPTY_SUMMARY = {
 };
 
 export function useDashboardTransactionsSummary(companyId) {
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!companyId) { setLoading(false); return; }
-    let cancelled = false;
+    let cancelled = false, sequence = 0;
+    const day = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Lima" }).format(new Date());
+    let lastDay = day();
     setLoading(true);
 
     async function fetchSummary() {
+      const request = ++sequence;
+      lastDay = day();
       try {
         const data = await getDashboardTransactionsSummary(companyId);
-        if (!cancelled) setSummary({ ...EMPTY_SUMMARY, ...data });
+        if (cancelled || request !== sequence) return;
+        if (!data?.salesToday || !data?.purchasesToday) throw new Error("Resumen incompleto");
+        setError(false);
+        setSummary({ ...EMPTY_SUMMARY, ...data });
       } catch (err) {
         logError("[useDashboardTransactionsSummary]", err);
-        if (!cancelled) setSummary(EMPTY_SUMMARY);
+        if (!cancelled && request === sequence) { setError(true); setSummary(EMPTY_SUMMARY); }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && request === sequence) setLoading(false);
       }
     }
 
@@ -77,12 +86,16 @@ export function useDashboardTransactionsSummary(companyId) {
     // expuesto a quedarse "ciego" en tiempo real tras un back/forward.
     const unsubscribeChannel = subscribeToChannel({ buildChannel, refetch: fetchSummary });
 
+    window.addEventListener("focus", scheduleFetch);
+    const timer = setInterval(() => { if (day() !== lastDay) scheduleFetch(); }, 60000);
     return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", scheduleFetch);
       cancelled = true;
       if (debounceTimer) clearTimeout(debounceTimer);
       unsubscribeChannel();
     };
-  }, [companyId]);
+  }, [companyId, attempt]);
 
-  return [summary, loading];
+  return [summary, loading, error, () => setAttempt(n => n + 1)];
 }

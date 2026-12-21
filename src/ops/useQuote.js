@@ -8,6 +8,7 @@ export function useQuote(company, cart, options) {
       qty,
       presentationId,
     })),
+    ...(options.checkout ? {checkout:true, id:options.id || ""} : {}),
     manual: options.manual || 0,
     revision: options.revision || 0,
   });

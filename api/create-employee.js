@@ -11,18 +11,8 @@
 //   2. Crea la cuenta de Auth del empleado (Admin API, con confirmación de
 //      email automática — igual de conveniente que createUserWithEmailAndPassword
 //      de Firebase, que tampoco pedía confirmar correo).
-//   3. Inserta su perfil en public.users con permisos por defecto (mismo
-//      candado que la regla de Firestore original: el alta SIEMPRE crea con
-//      defaultPermissions(), nunca con los permisos elegidos directamente).
-//   4. Aplica los permisos REALES elegidos en el formulario, con el
-//      service_role (bypasea RLS igual que antes lo hacía el Dueño
-//      autenticado con updateUserPermissions).
-//
-// Si el paso 3 o 4 falla después de creada la cuenta de Auth, se hace
-// rollback borrando esa cuenta — para no dejar "usuarios fantasma" sin
-// perfil, el mismo tipo de estado inconsistente que el comentario original
-// de firestore.rules ya advertía que podía pasar por condiciones de carrera.
-// ─────────────────────────────────────────────────────────────────────────────
+//   3. Inserta el perfil con los permisos definitivos y elimina el alta de Auth si falla.
+import { ALL_PERMISSION_KEYS, getEffectivePermissions } from "../src/config/permissions.js";
 import { supabaseAdmin, verifyBearerToken } from "./_supabaseAdmin.js";
 import { rateLimited } from "./_rateLimit.js";
 import { log } from "./_log.js";
@@ -44,6 +34,10 @@ export default async function handler(req, res) {
     const { email, password, name, permissions, companyId } = req.body || {};
     if (!email || !password || !name || !companyId) {
       return res.status(400).json({ ok: false, error: "Faltan datos (email, password, name, companyId)." });
+    }
+    if (!permissions || typeof permissions !== "object" || Array.isArray(permissions) ||
+        Object.entries(permissions).some(([key, value]) => !ALL_PERMISSION_KEYS.includes(key) || typeof value !== "boolean")) {
+      return res.status(400).json({ ok: false, error: "Revisa los permisos del empleado." });
     }
     // SEC-04: Validar longitudes y formato para evitar inyección de datos
     // masivos o malformados. bcrypt trunca a 72 bytes, así que contraseñas
@@ -123,7 +117,7 @@ export default async function handler(req, res) {
     const uid = created.user.id;
 
     try {
-      // 2. Perfil con permisos por defecto.
+      // 2. Perfil con permisos definitivos.
       const { error: insertErr } = await admin.from("users").insert({
         id: uid,
         company_id: companyId,
@@ -131,21 +125,9 @@ export default async function handler(req, res) {
         email,
         role: "empleado",
         active: true,
-        permissions: {
-          ver_inventario: true, crear_productos: false, editar_productos: false,
-          registrar_ventas: true, registrar_compras: false,
-          ver_almacen: false, gestionar_almacen: false,
-          ver_proveedores: false, gestionar_proveedores: false,
-          ver_metricas_financieras: false, eliminar_registros: false,
-        },
+        permissions: getEffectivePermissions({ role: "empleado", permissions }),
       });
       if (insertErr) throw insertErr;
-
-      // 3. Permisos reales elegidos en el formulario.
-      if (permissions && Object.keys(permissions).length) {
-        const { error: updateErr } = await admin.from("users").update({ permissions }).eq("id", uid);
-        if (updateErr) throw updateErr;
-      }
     } catch (innerErr) {
       // Rollback: no dejar una cuenta de Auth sin perfil.
       await admin.auth.admin.deleteUser(uid).catch(() => {});

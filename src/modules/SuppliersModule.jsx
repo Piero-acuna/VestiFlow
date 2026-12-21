@@ -344,8 +344,9 @@ const SuppliersModule = ({
           locationId: ssForm.locationId, locationName: loc?.name || "",
           packCount: qty, packName: entry.wh.packName || "Prenda", packQty: entry.wh.packQty || 1,
           unitPricePerPack: Number(ssForm.unitPrice), supplierId: sup?.id || "", supplierName: ssForm.supplier,
-          note: ssForm.note, userName, status: ssForm.status,
+          note: ssForm.note, userName, status: ssForm.status, requestId: rReq.get(),
         });
+        rReq.reset();
       }
       setSsSuccess(true);
       if (ssForm.status === "Entregado") {

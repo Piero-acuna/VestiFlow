@@ -50,7 +50,7 @@ export default function DashboardModule({
   // con MovementsModule.jsx / SuppliersModule.jsx, que sí necesitan las
   // FILAS individuales de transactions para sus propias pantallas, y por
   // eso siguen usando useCollection normal.)
-  const [txSummary, loadingTx] = useDashboardTransactionsSummary(companyId);
+  const [txSummary, loadingTx, txError, retrySummary] = useDashboardTransactionsSummary(companyId);
 
   // "locations", "warehouseStock" y "warehouseProducts" YA NO se suscriben
   // acá — llegan como prop desde InventorySystem.jsx (useWarehouseData),
@@ -96,7 +96,7 @@ export default function DashboardModule({
     // Ahora: txSummary.topProductsAgg ya viene UN renglón por producto (con
     // el qty ya sumado) desde dashboard_transactions_summary() — la misma
     // lógica de ranking de siempre, solo que ordenando muchas menos filas.
-    const ranked = [...(txSummary.topProductsAgg || [])].sort((a, b) => b.qty - a.qty);
+    const ranked = [...(txSummary.topProductsAgg || [])].filter(p => p.qty > 0).sort((a, b) => b.qty - a.qty);
     const n = ranked.length;
     const mostList = ranked.slice(0, Math.min(7, n));
     const leastCount = Math.min(7, Math.max(0, n - mostList.length));
@@ -158,18 +158,20 @@ export default function DashboardModule({
         </div>
         <div className="min-w-0">
           <h2 className="text-base sm:text-lg font-bold text-white truncate">{greeting}, {userName.split(" ")[0]}</h2>
-          <p className="text-xs text-slate-300">{companyName} · {new Date().toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long" })}</p>
+          <p className="text-xs text-slate-300">{companyName} · {new Date().toLocaleDateString("es-PE", { timeZone:"America/Lima", weekday: "long", day: "numeric", month: "long" })}</p>
         </div>
       </div>
 
-      {/* ── KPIs del día ── */}
+      {txError && (perms.registrarVentas || perms.registrarCompras) && <div role="alert" className="vf-panel rounded-xl p-4 text-amber-300">
+        No se pudo cargar el resumen de movimientos. <button className="underline" onClick={retrySummary}>Reintentar</button>
+      </div>}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        {(perms.registrarVentas) && (
-          <KpiCard icon={<TrendingUp size={16} />} color="emerald" label="Ventas de hoy"
+        {!txError && (perms.registrarVentas) && (
+          <KpiCard icon={<TrendingUp size={16} />} color="emerald" label="Ventas netas de hoy"
             value={perms.verMetricas ? money(mv.salesTotal) : String(mv.salesCount)}
             sub={perms.verMetricas ? `${mv.salesCount} venta${mv.salesCount === 1 ? "" : "s"}` : "registradas hoy"} />
         )}
-        {(perms.registrarCompras) && (
+        {!txError && (perms.registrarCompras) && (
           <KpiCard icon={<TrendingDown size={16} />} color="sky" label="Compras de hoy"
             value={perms.verMetricas ? money(mv.purchasesTotal) : String(mv.purchasesCount)}
             sub={perms.verMetricas ? `${mv.purchasesCount} compra${mv.purchasesCount === 1 ? "" : "s"}` : "registradas hoy"} />
@@ -182,6 +184,17 @@ export default function DashboardModule({
         )}
       </div>
 
+      {!txError && perms.registrarVentas && perms.verMetricas && txSummary.salesToday.gross != null && (
+        <section className="vf-panel rounded-xl p-4">
+          <h3 className="font-bold mb-3">Ventas de hoy · hora de Perú</h3>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <MiniStat label="Ventas tras descuentos" value={money(txSummary.salesToday.gross)} />
+            <MiniStat label="Descuentos aplicados" value={money(txSummary.salesToday.discounts)} />
+            <MiniStat label="Devoluciones" value={money(txSummary.salesToday.returns)} />
+            <MiniStat label="Ganancia bruta estimada" value={txSummary.profit == null ? "Costos incompletos" : money(txSummary.profit)} />
+          </div>
+        </section>
+      )}
       {perms.verInventario && perms.verAlmacen && perms.verMetricas && (
         <div className="vf-total">
           <div className="flex gap-3 items-center">
@@ -226,7 +239,7 @@ export default function DashboardModule({
             <MiniStat label="Agotados" value={inv.outStock} color={inv.outStock > 0 ? "text-red-400" : undefined} />
           </ModuleCard>
         )}
-        {(perms.registrarVentas || perms.registrarCompras) && (
+        {!txError && (perms.registrarVentas || perms.registrarCompras) && (
           <ModuleCard title="Movimientos" icon={<BarChart2 size={16} />} onOpen={() => onNavigate("movements")}>
             <MiniStat label="Ventas hoy" value={mv.salesCount} />
             <MiniStat label="Compras hoy" value={mv.purchasesCount} />
@@ -266,7 +279,7 @@ export default function DashboardModule({
       )}
 
       {/* ── Últimos movimientos ── */}
-      {(perms.registrarVentas || perms.registrarCompras) && mv.recent.length > 0 && (
+      {!txError && (perms.registrarVentas || perms.registrarCompras) && mv.recent.length > 0 && (
         <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-white flex items-center gap-2"><ShoppingCart size={14} className="text-amber-400" />Últimos movimientos</h3>

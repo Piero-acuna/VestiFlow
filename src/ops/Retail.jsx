@@ -192,10 +192,11 @@ function ReservationForm({ ctx, products, turno }) {
   const paid = Math.round(Number(advance) * 100);
   const validQty = selected && Number.isInteger(Number(qty)) && Number(qty) > 0;
   const pricing = useQuote(ctx.company, validQty ? [{ id: product, qty: Number(qty) }] : [],
-    { revision: JSON.stringify([selected?.price, ctx.list("promo").map(p => [p.id, p.state])]) });
+    { revision: JSON.stringify([ctx.revision, selected?.price, ctx.list("promo").map(p => [p.id, p.state])]) });
   const discount = Math.round(Number(pricing.quote?.discount || 0) * 100);
   const estimate = discount > 0 ? Math.round(pricing.quote.total * 100) : total;
   const waiting = validQty && paid > 0 && !pricing.quote && !pricing.error;
+  const blocked = paid > 0 && !!pricing.error;
   const needsShift = paid > 0 && !turno;
   const exceeds = !!selected && paid > estimate;
   const reserved = new Map();
@@ -210,7 +211,7 @@ function ReservationForm({ ctx, products, turno }) {
     data.name = data.name.trim();
     data.phone = data.phone.replace(/[ ()-]/g, "");
     data.amount = advance || "0";
-    if (waiting || needsShift || exceeds || !(await ctx.send("reserve", data))) return;
+    if (waiting || blocked || needsShift || exceeds || !(await ctx.send("reserve", data))) return;
     form.reset();
     setProduct("");
     setQty("1");
@@ -253,15 +254,37 @@ function ReservationForm({ ctx, products, turno }) {
       </div>
       <div className="row">
         {discount > 0 && <p className="hint w-full">Descuento vigente de {money(discount / 100)} · Total de hoy {money(estimate / 100)}. La promoción se vuelve a calcular al cobrar.</p>}
-        {pricing.error && <p className="hint w-full">No se pudo consultar la promoción. Se muestra el precio regular.</p>}
+        {pricing.error && <p className="hint w-full">No se pudo consultar la promoción. Actualiza antes de recibir dinero.</p>}
         {exceeds ? <p role="alert" className="text-rose-300 text-sm">El adelanto supera el total de la reserva.</p>
           : <p className="hint">{needsShift ? "Abre tu turno arriba para registrar el adelanto. Los datos se conservarán." : "El adelanto se descontará al cobrar la venta."}</p>}
-        <button type="submit" className="gold" disabled={ctx.busy || exceeds || needsShift || waiting}>
+        <button type="submit" className="gold" disabled={ctx.busy || exceeds || needsShift || waiting || blocked}>
           {waiting ? "Consultando precio…" : paid > 0 ? "Reservar y registrar adelanto" : "Reservar"}
         </button>
       </div>
     </form>
   );
+}
+
+function HoldBalance({ ctx, id, data, product, turno }) {
+  const pricing = useQuote(ctx.company, product ? [{id: data.product, qty: Number(data.qty)}] : [],
+    {revision: JSON.stringify([product?.price, ctx.revision])});
+  const cents = Math.round(Number(pricing.quote?.total) * 100) - Math.round(Number(data.paid) * 100);
+  const excess = -cents / 100;
+  return <>
+    <p className={data.due < day() ? "text-rose-300" : "text-slate-300"}>
+      {data.due} · Pagado {money(data.paid)} · {Number.isFinite(cents)
+        ? <>Total de hoy {money(pricing.quote.total)} · Saldo {money(Math.max(cents,0)/100)}</>
+        : pricing.error || !product ? "Saldo no disponible. Pulsa Actualizar." : "Consultando saldo…"}
+    </p>
+    {cents > 0 && turno && <Form ctx={ctx} action="deposit" extra={{id}} button="Registrar adelanto">
+      <Field name="amount" label="Nuevo adelanto (S/)" max={(cents/100).toFixed(2)} type="number" min=".01" />
+    </Form>}
+    {cents < 0 && <button className="gold" disabled={!turno || ctx.busy} onClick={() => {
+      if (confirm("¿Registrar la devolución en efectivo de " + money(excess) + " a " + data.reference + " y mantener la reserva?"))
+        ctx.send("refund_excess", {id,amount:excess.toFixed(2)});
+    }}>Devolver exceso de {money(excess)}</button>}
+    {!turno && Number.isFinite(cents) && cents !== 0 && <p className="hint">Abre tu turno para recibir o devolver efectivo.</p>}
+  </>;
 }
 
 export function Holds({ ctx, products, go }) {
@@ -291,25 +314,7 @@ export function Holds({ ctx, products, go }) {
                   {d.reference} {d.phone && <a className="text-amber-300 underline" href={`tel:${d.phone}`}>{d.phone}</a>} ·{" "}
                   {p?.name} × {d.qty}
                 </b>
-                <p
-                  className={d.due < day() ? "text-rose-300" : "text-slate-300"}
-                >
-                  {d.due} · Pagado {money(d.paid)} · Saldo antes de descuentos{" "}
-                  {money(p?.price * d.qty - d.paid)}
-                </p>
-                {p && p.price * d.qty > d.paid && <Form
-                  ctx={ctx}
-                  action="deposit"
-                  extra={{ id }}
-                  button="Registrar adelanto"
-                >
-                  <Field
-                    name="amount"
-                    label="Nuevo adelanto (S/)" max={(p.price * d.qty - d.paid).toFixed(2)}
-                    type="number"
-                    min=".01"
-                  />
-                </Form>}
+                <HoldBalance ctx={ctx} id={id} data={d} product={p} turno={turno} />
                 <div className="row">
                   <button disabled={!p || p.stock < Number(d.qty)} onClick={() => go("movements", id)}>Ir a venta</button>
                   <button

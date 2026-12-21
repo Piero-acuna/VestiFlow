@@ -30,9 +30,14 @@ export function lineAmounts({ qty, price, total, igvIncluded = true }) {
   const q = Number(qty);
   // `total` (importe real cobrado de la línea) manda sobre qty × price: evita arrastrar redondeos.
   const base = total != null ? Number(total) : q * Number(price);
-  const gross = igvIncluded ? round2(base) : round2(base * (1 + IGV_RATE));
-  const valorVenta = round2(gross / (1 + IGV_RATE));
-  const igv = round2(gross - valorVenta);
+  // Redondear una vez por línea en céntimos, incluso en los medios céntimos.
+  const cents = Math.round(round2(base) * 100);
+  const rate = Math.round(IGV_RATE * 100);
+  const net = igvIncluded ? Math.round(cents * 100 / (100 + rate)) : cents;
+  const tax = igvIncluded ? cents - net : Math.round(net * rate / 100);
+  const gross = (net + tax) / 100;
+  const valorVenta = net / 100;
+  const igv = tax / 100;
   return {
     mtoValorUnitario: round2(valorVenta / q),
     mtoPrecioUnitario: round2(gross / q),

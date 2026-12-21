@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useEffect, useRef } from "react";
 import { X, Loader2, ScanBarcode, CameraOff, Download } from "lucide-react";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+
 import JsBarcode from "jsbarcode";
 import { logError, logWarn } from "../utils/logger";
 
@@ -82,25 +82,21 @@ function BarcodeDisplay({ value, height = 80, showDownload = false, productName 
 
 // ─── BARCODE SCANNER COMPONENT ────────────────────────────────────────────────
 // La cámara siempre intenta abrirse con getUserMedia.
-// Si BarcodeDetector nativo está disponible → detección automática.
-// Si no → cámara visible + entrada manual (el usuario apunta y escribe el código).
 function BarcodeScanner({ onDetected, onClose }) {
   const videoRef     = useRef(null);
-  const readerRef    = useRef(null);
   const controlsRef  = useRef(null);
   const doneRef      = useRef(false);
-  const cancelledRef = useRef(false);
 
   const [camStatus, setCamStatus] = useState("starting");
   const [manual,    setManual]    = useState("");
 
   useEffect(() => {
-    const reader = new BrowserMultiFormatReader();
-    readerRef.current = reader;
-    cancelledRef.current = false;
-
+    let cancelled = false;
     async function start() {
       try {
+        const { BrowserMultiFormatReader } = await import("@zxing/browser");
+        if (cancelled || doneRef.current) return;
+        const reader = new BrowserMultiFormatReader();
         if (videoRef.current) {
           videoRef.current.onplay = () => setCamStatus("active");
         }
@@ -120,11 +116,11 @@ function BarcodeScanner({ onDetected, onClose }) {
             },
           },
           videoRef.current,
-          (result, _err) => {
-            if (doneRef.current) return;
+          (result, _err, scanner) => {
+            if (cancelled || doneRef.current) return;
             if (result) {
               doneRef.current = true;
-              controls.stop();
+              scanner.stop();
               onDetected(result.getText());
             }
             // _err es normal cuando no hay código en el frame — ignorar
@@ -135,7 +131,7 @@ function BarcodeScanner({ onDetected, onClose }) {
         // estaba iniciando (esta promesa tarda unos cientos de ms). Si
         // eso pasó, hay que apagarla apenas resuelve — si no, la cámara
         // se queda prendida (luz encendida) aunque el modal ya se cerró.
-        if (cancelledRef.current) {
+        if (cancelled || doneRef.current) {
           controls.stop();
           return;
         }
@@ -154,6 +150,7 @@ function BarcodeScanner({ onDetected, onClose }) {
           // No soportado en este dispositivo/navegador — no es un error real.
         }
       } catch (err) {
+        if (cancelled || doneRef.current) return;
         logError("Scanner error:", err);
         setCamStatus("error");
       }
@@ -161,7 +158,7 @@ function BarcodeScanner({ onDetected, onClose }) {
 
     start();
     return () => {
-      cancelledRef.current = true;
+      cancelled = true;
       // Este es el fix real: la librería @zxing/browser NO tiene un
       // método reset() en BrowserMultiFormatReader (llamarlo tira un
       // TypeError que quedaba silenciado por el try/catch, así que la

@@ -51,7 +51,15 @@ function activateRow(event) {
   }
 }
 
-const InventoryModule = ({
+function Availability({ stock, reserved }) {
+  if (!reserved) return null;
+  return <span className="block text-[11px] font-normal leading-tight">
+    <span className="block text-amber-300">Reservado {reserved}</span>
+    <span className="block text-emerald-300">Disponible {Math.max(0, stock - reserved)}</span>
+  </span>;
+}
+
+const InventoryModule = ({ held = {},
   companyId, userName, canCreate, canEdit, canDelete, canViewFinance, canManageWarehouse,
   products, loadingProducts: loadingP, locations = [], warehouseProducts = [],
 }) => {
@@ -176,7 +184,7 @@ const InventoryModule = ({
       const row = {
         "Nombre": p.baseName || p.name, "Categoría": p.category || "", "Marca": p.brand || "",
         "Talla": p.size || "", "Color": p.color || "", "SKU": p.sku || "",
-        "Stock": p.stock ?? 0, "Stock Mínimo": p.minStock ?? 0,
+        "Stock": p.stock ?? 0, "Reservado": held[p.id] || 0, "Disponible": Math.max(0,(p.stock || 0)-(held[p.id] || 0)), "Stock Mínimo": p.minStock ?? 0,
         [`Precio de Venta (${currencySymbol})`]: Number(p.price) || 0,
       };
       if (canViewFinance) row[`Costo (${currencySymbol})`] = Number(p.cost) || 0;
@@ -578,7 +586,7 @@ const InventoryModule = ({
                 <tr className="border-b border-slate-700/80">
                   <th className="text-left py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">SKU</th>
                   <th className="text-left py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Prenda</th>
-                  <th className="text-right py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Stock</th>
+                  <th className="text-right py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Stock físico</th>
                   {restocking && <th className="text-right py-3 px-4 text-xs text-amber-300 uppercase">Reponer</th>}
                   <th className="text-right py-3 px-4 text-xs text-slate-400 uppercase tracking-wider hidden sm:table-cell">Precio</th>
                   <th className="text-center py-3 px-4 text-xs text-slate-400 uppercase tracking-wider">Estado</th>
@@ -602,7 +610,7 @@ const InventoryModule = ({
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-right font-mono font-bold"><span className={row.stock === 0 ? "text-red-400" : row.status === "En Stock" ? "text-emerald-400" : "text-amber-400"}>{row.stock}</span></td>
+                        <td className="py-3 px-4 text-right font-mono font-bold"><span className={row.stock === 0 ? "text-red-400" : row.status === "En Stock" ? "text-emerald-400" : "text-amber-400"}>{row.stock}</span><Availability stock={row.stock} reserved={row.items.reduce((n,x)=>n+Number(held[x.id]||0),0)} /></td>
                         <td className="py-3 px-4 text-right font-mono text-slate-300 hidden sm:table-cell">{row.minPrice === row.maxPrice ? formatMoney(row.minPrice, currencySymbol) : `${formatMoney(row.minPrice, currencySymbol)} – ${formatMoney(row.maxPrice, currencySymbol)}`}</td>
                         <td className="py-3 px-4 text-center"><StatusBadge status={row.status} /></td>
                         <td className="py-3 px-4"></td>
@@ -629,6 +637,7 @@ const InventoryModule = ({
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-bold">
                       <span className={p.stock === 0 ? "text-red-400" : p.stock <= p.minStock ? "text-amber-400" : "text-emerald-400"}>{p.stock}{p.unitType === "peso" ? " kg" : ""}</span>
+                      <Availability stock={p.stock} reserved={held[p.id]} />
                     </td>
                     {restocking && <td className="py-3 px-4 text-right text-amber-300 font-bold tabular-nums">+{unitsToRestock(p)}<span className="block text-xs text-slate-400 font-normal">Mín. {p.minStock ?? 0}</span></td>}
                     <td className="py-3 px-4 text-right font-mono text-slate-300 hidden sm:table-cell">{formatMoney(p.price, currencySymbol)}</td>

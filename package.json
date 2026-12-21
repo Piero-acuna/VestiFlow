@@ -1,7 +1,7 @@
 {
   "name": "vestiflow",
   "private": true,
-  "version": "2.14.0",
+  "version": "2.18.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,11 @@
     "test": "npm run test:api && npm run test:ui",
     "test:api": "node --experimental-test-module-mocks --test \"tests/api/*.test.mjs\"",
     "test:ui": "node tests/frontend/run.mjs",
-    "test:browser": "node tests/browser/run.mjs"
+    "test:browser": "node tests/browser/run.mjs",
+    "test:startup": "node scripts/check-startup.mjs",
+    "test:db": "bash scripts/test-recovery.sh",
+    "check:production": "node scripts/check-production.mjs",
+    "test:release": "npm run lint && npm test && npm run test:startup && npm run test:browser && npm run test:db"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",

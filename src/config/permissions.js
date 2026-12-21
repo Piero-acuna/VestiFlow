@@ -53,7 +53,7 @@ export function defaultPermissions() {
 }
 
 export function getEffectivePermissions(userProfile) {
-  if (!userProfile) return defaultPermissions();
+  if (!userProfile || userProfile.active === false) return Object.fromEntries(ALL_PERMISSION_KEYS.map(k => [k, false]));
   if (userProfile.role === "owner") {
     const all = {};
     ALL_PERMISSION_KEYS.forEach(k => { all[k] = true; });
@@ -61,7 +61,7 @@ export function getEffectivePermissions(userProfile) {
   }
   // Los valores del formulario de alta no conceden permisos a cuentas existentes.
   const permissions = userProfile.permissions || {};
-  return { ...defaultPermissions(), ...permissions, registrar_ventas: permissions.registrar_ventas === true };
+  return Object.fromEntries(ALL_PERMISSION_KEYS.map(k => [k, permissions[k] === true]));
 }
 
 export function hasPermission(profile, key) {
@@ -77,7 +77,7 @@ export const TAB_DEFS = {
 };
 
 export function canSeeTab(profile, tabId) {
-  if (!profile) return false;
+  if (!profile || profile.active === false) return false;
   if (profile.role === "owner") return true;
   if (tabId === "inventory") return hasPermission(profile, "ver_inventario") || hasPermission(profile, "crear_productos") || hasPermission(profile, "editar_productos");
   if (tabId === "movements") return hasPermission(profile, "registrar_ventas") || hasPermission(profile, "registrar_compras");

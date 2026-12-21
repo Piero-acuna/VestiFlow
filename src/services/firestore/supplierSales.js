@@ -9,7 +9,7 @@ export async function sellWarehouseToSupplier(companyId, {
   locationId, locationName,
   packCount, packName, packQty,
   unitPricePerPack, supplierId, supplierName,
-  note, userName, status = "Entregado",
+  note, userName, status = "Entregado", requestId,
 }) {
   const { clientDate, clientTime } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("sell_warehouse_to_supplier", {
@@ -31,6 +31,7 @@ export async function sellWarehouseToSupplier(companyId, {
     p_status: status,
     p_client_date: clientDate,
     p_client_time: clientTime,
+    p_request_id: requestId,
   });
   assertNoError(error, "sellWarehouseToSupplier");
   return data; // id de la venta

@@ -4,18 +4,21 @@
 import { supabase, rowsToCamel, assertNoError, uniqueChannelName, subscribeToChannel } from "./shared";
 import { logError } from "../../utils/logger";
 
-export function subscribeToEmployees(companyId, onData) {
-  let cancelled = false;
+export function subscribeToEmployees(companyId, onData, onError) {
+  let cancelled = false, sequence = 0;
 
   async function fetchAll() {
-    const { data, error } = await supabase.from("users").select("*").eq("company_id", companyId);
-    if (error) {
+    const request = ++sequence;
+    try {
+      const { data, error } = await supabase.from("users")
+        .select("id,name,email,role,active,permissions").eq("company_id", companyId).order("name");
+      if (cancelled || request !== sequence) return;
+      if (error) throw error;
+      onData(rowsToCamel(data).map(u => ({ ...u, uid: u.id })));
+    } catch (error) {
+      if (cancelled || request !== sequence) return;
       logError("[supabase] subscribeToEmployees:", error);
-      return;
-    }
-    if (!cancelled) {
-      const items = rowsToCamel(data).map((u) => ({ ...u, uid: u.id }));
-      onData(items);
+      onError();
     }
   }
 
@@ -50,12 +53,14 @@ export async function updateUserPermissions(companyId, uid, permissions) {
   // ya usan products.js/suppliers.js/warehouse.js, por consistencia y para
   // que un intento así falle con 0 filas afectadas de forma clara, en vez
   // de depender únicamente de la policy.
-  const { error } = await supabase.from("users").update({ permissions }).eq("id", uid).eq("company_id", companyId);
+  const { error } = await supabase.from("users").update({ permissions }).eq("id", uid).eq("company_id", companyId)
+    .eq("role", "empleado").select("id").single();
   assertNoError(error, "updateUserPermissions");
 }
 
 export async function setEmployeeActive(companyId, uid, active) {
-  const { error } = await supabase.from("users").update({ active }).eq("id", uid).eq("company_id", companyId);
+  const { error } = await supabase.from("users").update({ active }).eq("id", uid).eq("company_id", companyId)
+    .eq("role", "empleado").eq("active", !active).select("id").single();
   assertNoError(error, "setEmployeeActive");
 }
 

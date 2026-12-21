@@ -299,6 +299,7 @@ export function createHandler(overrides = {}) {
     }
 
     const igvIncluded = settings.igv_included !== false;
+    if (b.fromCheckout === true && !igvIncluded) throw fail(409, "La configuración cambió. Revisa el IGV antes de emitir para que el importe coincida con el cobro.");
     const issueDate=txs[0].date;
     if(txs.some(t=>t.date!==issueDate)) throw fail(400,"Las líneas de una venta deben tener la misma fecha.");
     const problem=issueError({tipoDoc,numDoc:b.client?.numDoc,name:b.client?.name,issueDate});
@@ -733,7 +734,7 @@ export function createHandler(overrides = {}) {
         // Para el cajero: ¿hay facturación electrónica activa? (sin exponer ninguna configuración)
         if (!canSell) return res.status(403).json({ ok: false, error: "No autorizado." });
         const s = await loadSettings(admin, companyId);
-        return res.status(200).json({ ok: true, enabled: isReady(s), environment: s?.environment || "beta" });
+        return res.status(200).json({ ok: true, enabled: Boolean(isReady(s)), igvIncluded: s?.igv_included !== false, environment: s?.environment || "beta" });
       }
       if (action === "settings_get") {
         const profile = b.provider===undefined && b.environment===undefined ? null : checkProfile(b);

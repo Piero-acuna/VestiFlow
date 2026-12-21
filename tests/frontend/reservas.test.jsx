@@ -19,3 +19,29 @@ test("La reserva muestra 59.25 pendientes con 5% de promoción y 31 de adelanto"
   assert.ok(screen.getByText(/Total de hoy S\/ 90.25/));
   assert.equal(screen.getByText("Reservar y registrar adelanto").disabled,false);
 });
+
+test("el segundo adelanto queda limitado al saldo con promoción",async()=>{
+  globalThis.__fakeSupabase={rpc:async fn=>({data:fn==="caja_operar"?{id:"turno"}:{discount:4.75,total:90.25}})};
+  const hold={id:"h",state:"active",data:{reference:"Ana",product:"p",paid:31,qty:1}};
+  render(<Holds ctx={{...ctx,canReserve:true,list:k=>k==="hold"?[hold]:[]}} products={[{id:"p",name:"Polo",price:95,stock:2}]} />);
+  const input=await screen.findByLabelText(/Nuevo adelanto/);
+  assert.equal(input.max,"59.25");
+  fireEvent.change(input,{target:{value:"64"}});
+  assert.equal(input.validity.rangeOverflow,true);
+});
+test("se confirma el importe del exceso antes de registrarlo",async()=>{
+  globalThis.__fakeSupabase={rpc:async fn=>({data:fn==="caja_operar"?{id:"turno"}:{discount:4.75,total:90.25}})};
+  const hold={id:"h",state:"active",data:{reference:"Ana",product:"p",paid:95,qty:1}};
+  const calls=[];
+  const prior=globalThis.confirm;
+  try {
+    render(<Holds ctx={{...ctx,canReserve:true,send:(...args)=>calls.push(args),list:k=>k==="hold"?[hold]:[]}} products={[{id:"p",name:"Polo",price:95,stock:2}]} />);
+    const button=await screen.findByText("Devolver exceso de S/ 4.75");
+    globalThis.confirm=()=>false;
+    fireEvent.click(button);
+    assert.equal(calls.length,0);
+    globalThis.confirm=()=>true;
+    fireEvent.click(button);
+    assert.deepEqual(calls,[["refund_excess",{id:"h",amount:"4.75"}]]);
+  } finally {globalThis.confirm=prior;}
+});

@@ -1,6 +1,42 @@
-# VestiFlow 2.14.0 · Suscripciones con Culqi y protección de cuentas
+# VestiFlow 2.18.0 · Etapa 8
 
-Se conservan el descuento manual, las promociones automáticas y el cobro desde Reservas → Ir a venta. Se retiraron las páginas legales duplicadas, los componentes y servicios sin llamadas y los estilos de animación sin uso. Las páginas vigentes están en `src/components/legal`.
+Consulta [el informe de producción](docs/PRODUCCION_2_18.md) antes de publicar. Para actualizar desde 2.17.0 conserva la base y las variables. No hay nuevas migraciones. Los registros de errores filtran más datos privados en navegador y servidor.
+
+- `npm run check:production` comprueba la configuración ya inyectada en el entorno privado.
+- `npm run test:db` realiza un ensayo local de aislamiento, copia y recuperación.
+- `npm run test:release` reúne las verificaciones de código, interfaz, navegador, carga inicial y SQL.
+
+## Versión anterior 2.17.0 · Rendimiento, sesiones y equipo
+
+## Actualización desde 2.16.0
+
+Publica el proyecto conservando las variables de entorno y recarga las pestañas abiertas. Esta versión mantiene el esquema de 2.16.0. No apliques de nuevo la migración 0059 ni uses el instalador en una base existente.
+
+- El acceso carga el sistema de inventario después de iniciar sesión. Los gráficos y las consultas de historial se activan al entrar en Historial. El decodificador de cámara se carga al abrir el escáner.
+- Equipo consulta los campos de la lista únicamente mientras el dueño tiene la pestaña abierta. Si la consulta falla puedes reintentar. Al salir se cierra la suscripción.
+- Al cambiar de usuario se descartan el perfil y la empresa anteriores. Una respuesta tardía de una sesión anterior no restablece esos datos.
+- Usa `npm run test:startup` para medir el JavaScript inicial de producción con configuración simulada. Comprueba que la pantalla de acceso no importe anticipadamente inventario, historial, gráficos, cámara, PDF o Excel. El tamaño comprimido no mide el tiempo de conexión.
+- Para comprobar el escáner en el dispositivo, abre la cámara, cierra el cuadro antes de aceptar el permiso y vuelve a abrirlo. Comprueba que solo se registre una lectura y que el indicador de cámara se apague al cerrar.
+
+## Versión anterior 2.16.0 · Caja, Inicio, Facturación y Equipo
+
+## Actualizar desde 2.15.0
+
+La base conectada de VestiFlow ya tiene la migración 0059. En otra base con 2.15.0 aplica una vez `supabase/migrations/0059_caja_inicio.sql`. Publica juntos el frontend y la API y recarga las pestañas abiertas. Conserva las variables de entorno. El instalador completo es solo para proyectos vacíos.
+
+## Etapas 4, 5 y 6
+
+- Caja desglosa Yape y Plin, adelantos y devoluciones de adelantos en cierres nuevos. Los anteriores mantienen su agrupación original. Inicio cuenta tickets y descuenta devoluciones sobre las ventas ya rebajadas. Los días corresponden a Lima.
+- La ganancia bruta estimada descuenta el costo de las prendas vendidas. Una devolución repone el costo original solo si se reincorpora al stock. No incluye gastos operativos. Si falta algún costo o se registró en cero, aparece «Costos incompletos». No se reconstruyen ventas antiguas con precios actuales.
+- La emisión desde caja requiere precios con IGV incluido para evitar diferencias de importe. Si tu configuración suma IGV por separado, revisa primero los precios finales. La interfaz muestra el importe previsto antes de cobrar. Si ya se guardó la venta, usa el reintento de emisión para esa misma operación. Ante un estado pendiente, consulta Panel → Facturación.
+- Equipo guarda los permisos elegidos al crear la cuenta. Al volver a la pestaña y cada 30 segundos mientras está visible, el navegador consulta el perfil del empleado. Si la conexión falla, la actualización queda pendiente de la siguiente consulta. Al cambiar los permisos se reinicia la vista y pueden descartarse borradores.
+- Pruebas locales de PostgreSQL con datos ficticios en `tests/sql/inicio_0059.sql` después de `tests/sql/vf.sql`. Nunca ejecutes la batería de pruebas en producción.
+
+## Versión anterior 2.15.0
+
+- La migración 0057 incorpora el saldo con promociones, la devolución del exceso y la revisión del stock al cotizar. El conteo físico sigue incluyendo las unidades apartadas. El carrito solo puede usar las disponibles y las de su propia reserva.
+- La migración 0058 registra una salida de almacén por identificador de solicitud. Si falla la conexión, reintenta desde el mismo formulario, sin recargar. Si cerraste la pantalla, verifica el historial antes de registrar otra operación. Una nueva solicitud con los mismos datos puede representar otra devolución legítima. La protección requiere la interfaz 2.15.0 y no modifica salidas antiguas.
+- Para actualizar otra base desde 2.14.0, aplica 0057 y 0058 en ese orden. Publica el código completo y actualiza las pestañas abiertas. Las pruebas de SQL de esta versión están en tests/sql/stock_0057.sql y tests/sql/salida_0058.sql. Úsalas únicamente con datos de ensayo en una instalación local después de tests/sql/vf.sql.
 
 ## Comprobaciones del proyecto
 
@@ -10,15 +46,15 @@ Ejecuta `npm test`, `npm run test:browser` y `npm run build` para validar la apl
 
 ## Base de VestiFlow ya actualizada
 
-Las actualizaciones 0052 a 0056 ya están aplicadas en el proyecto conectado. La 0054 retira el uso de cupones en el cálculo y rechaza nuevas campañas con código para que no se conviertan en descuentos generales. En otra base que esté en 0053, la migración 0054 se detendrá si existen promociones con código. Revisa esas campañas antes de continuar.
+Las actualizaciones 0052 a 0059 ya están aplicadas en el proyecto conectado. La 0054 retira el uso de cupones en el cálculo y rechaza nuevas campañas con código para que no se conviertan en descuentos generales. En otra base que esté en 0053, la migración 0054 se detendrá si existen promociones con código. Revisa esas campañas antes de continuar.
 
 **No ejecutes SQL en esa base al publicar esta versión.** Sube el contenido de la carpeta VestiFlow al repositorio de la aplicación, conserva las variables privadas de Vercel y publica la interfaz y api juntas. Recarga la página y comprueba el turno activo antes de cobrar. Evita duplicar adelantos recibidos fuera de la aplicación.
 
 - La versión 2.12.1 retira los vales de Reservas, ventas y devoluciones. En Promociones se conserva el registro completo al mostrar las campañas. La versión publicada debe actualizarse para reflejar los cambios.
-- El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo previo a descuentos.
+- El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo con la promoción vigente. Pulsa Actualizar si cambia una campaña.
 - El formulario bloquea el registro si el servidor no comunica la compatibilidad con reservas. En tal caso comprueba que Vercel apunta al proyecto correcto.
 - La transición queda documentada en [el registro técnico](docs/Transicion_0052.md). Los documentos de versiones anteriores son históricos.
-- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_14.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
+- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_16.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
 
 ## Reservas con datos de contacto y adelanto
 
@@ -26,7 +62,7 @@ El dueño tiene acceso. En una cuenta de empleado, el dueño debe otorgar Regist
 
 En Reservas, escribe el nombre y el teléfono (de 7 a 15 dígitos), elige una prenda, cantidad y vencimiento. Deja en blanco el adelanto si no recibiste dinero. Para registrar efectivo abre tu turno desde Reservas o desde Movimientos. El botón de apertura de Reservas conserva el formulario. La reserva y el ingreso se guardan juntos o se cancelan juntos si hay un error. Los usuarios autorizados a vender pueden ver el contacto.
 
-El total del formulario usa el precio actual antes de descuentos. En Reservas pulsa «Ir a venta» para cargar la prenda, la cantidad y el adelanto de la reserva elegida. Verifica el saldo después de aplicar las promociones. Si los adelantos superan el importe final, el sistema bloquea la venta. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
+Antes de aceptar cada adelanto se comprueba el saldo de la prenda con las promociones vigentes. En Reservas pulsa «Ir a venta» para cargar la prenda, la cantidad y el adelanto de la reserva elegida. Verifica el saldo después de aplicar las promociones. Si una promoción posterior deja un exceso, abre un turno y usa «Devolver exceso» en Reservas. Confirma el retiro una sola vez, entrega el efectivo y verifica el saldo. La reserva queda abierta. Si el exceso solo aparece por un descuento manual o una promoción que depende de otras prendas, revisa el carrito antes de cobrar. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
 
 Consulta [la guía de configuración](docs/FACTURACION_2_10.md) antes de emitir.
 

@@ -9,7 +9,7 @@ afterEach(cleanup);
 const owner = { id: "u1", name: "Jesus", email: "jesus@tienda.pe", role: "owner", active: true, phone: null };
 const future = new Date(Date.now() + 40 * 86400000).toISOString();
 const base = (over = {}) => ({
-  userProfile: owner, companyName: "Maya", canManage: true, employees: [], employeesLoading: false,
+  userProfile: owner, companyName: "Maya", canManage: true, subscribeTeam: (_, receive) => { receive([]); return () => {}; },
   onRegisterEmployee: async () => {}, onChangePermissions: async () => {}, onToggleActive: async () => {},
   billing: null, onSaveBilling: async () => {}, onUpdatePhone: async () => "",
   subscription: { status: "active", paidUntil: future }, isBlocked: false, trialDaysLeft: null,
@@ -90,4 +90,22 @@ test("El permiso de ventas no se hereda del formulario de alta en cuentas existe
   assert.equal(canSell({role:"empleado",permissions:{}}),false);
   assert.equal(canSell({role:"empleado",permissions:{registrar_ventas:false}}),false);
   assert.equal(canSell({role:"empleado",permissions:defaultPermissions()}),true);
+});
+
+test("Equipo consulta al abrir, permite reintentar y deja de escuchar al salir", () => {
+  let started=0, stopped=0;
+  render(<PanelPage {...base({subscribeTeam:(company, receive, fail)=>{
+    assert.equal(company,"c1");
+    if (++started===1) fail();
+    else receive([{uid:"e1",name:"María",role:"empleado",active:true}]);
+    return ()=>{stopped++;};
+  }})}/>);
+  assert.equal(started,0);
+  fireEvent.click(screen.getByRole("tab",{name:"Equipo"}));
+  assert.ok(screen.getByRole("alert"));
+  fireEvent.click(screen.getByText("Reintentar"));
+  assert.ok(screen.getByText("María"));
+  assert.equal(started,2);
+  fireEvent.click(screen.getByRole("tab",{name:"Mis Datos"}));
+  assert.equal(stopped,2);
 });

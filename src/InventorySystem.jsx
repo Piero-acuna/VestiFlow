@@ -52,21 +52,6 @@ const WarehouseModule  = lazy(() => import("./WarehouseModule"));
 // ══════════════════════════════════════════════════════════════════════════════
 // ROOT — Vestiflow
 // ══════════════════════════════════════════════════════════════════════════════
-// Wrapper que provee el catálogo de TIENDA al módulo de almacén, solo como
-// destino posible del botón "Enviar a Inventario" — el almacén NUNCA elige
-// productos de este catálogo para su propio stock, tiene el suyo propio.
-// `storeProducts` y los 4 datos de almacén llegan ya cargados desde
-// InventorySystem.jsx (compartidos con SuppliersModule.jsx y
-// MovementsModule.jsx) — este wrapper ya no abre ninguna suscripción propia.
-function WarehouseModuleWrapper({ canViewFinance, companyId, userName, canManage, storeProducts, locations, stock, movements, warehouseProducts, loadingWarehouse }) {
-  return (
-    <WarehouseModule canViewFinance={canViewFinance}
-      companyId={companyId} userName={userName} storeProducts={storeProducts} canManage={canManage}
-      locations={locations} stock={stock} movements={movements} warehouseProducts={warehouseProducts} loading={loadingWarehouse}
-    />
-  );
-}
-
 // Loader liviano mientras se descarga el chunk del módulo elegido.
 function ModuleLoader() {
   return (
@@ -126,27 +111,13 @@ export default function InventoryApp() {
   // permitida, saltamos a la primera pestaña que sí puede ver.
   const activeTab = visibleTabs.some(t => t.id === requestedTab) ? requestedTab : visibleTabs[0]?.id;
 
-  const [team, setTeam] = useState(null);
-  const employees = canManage && team?.companyId === companyId ? team?.items ?? [] : [];
-  const employeesLoading = Boolean(companyId && canManage && team?.companyId !== companyId);
+  const refreshOperations = ctx.reload;
   useEffect(() => {
-    if (!companyId || !canManage) return;
-    return subscribeToEmployees(companyId, items => setTeam({ companyId, items }));
-  }, [companyId, canManage]);
+    if (!["holds","inventory","movements"].includes(activeTab)) return;
+    const timer = setTimeout(refreshOperations, 0);
+    return () => clearTimeout(timer);
+  }, [activeTab, refreshOperations]);
 
-  // HALLAZGO CORREGIDO: estos 5 handlers (los de acá abajo también) no
-  // tenían NINGÚN try/catch propio — simplemente reenviaban la llamada tal
-  // cual. Hoy no es un bug activo porque cada lugar que los invoca (ver
-  // RolePanel.jsx: EmployeeForm.handleSubmit, EmployeeRow.handleSave/
-  // handleToggleActive, CurrencySection.handleSave, BillingTab.handleSave)
-  // SÍ los envuelve en su propio try/catch con logAndGetErrorMessage — pero
-  // que la única red de seguridad esté en el llamador es frágil: si mañana
-  // alguien agrega un botón nuevo que llame a uno de estos handlers y se
-  // olvida del try/catch, el error se vuelve una promise rejection sin
-  // atrapar y sin ningún rastro en consola. Acá se loguea SIEMPRE, en el
-  // origen, y se re-lanza tal cual para que el catch de quien llama (que
-  // sigue siendo el responsable de mostrarle algo al usuario) seguga
-  // funcionando exactamente igual que antes.
   async function handleRegisterEmployee({ name, email, password, permissions }) {
     try {
       await registerEmployee(email, password, name, permissions);
@@ -306,8 +277,7 @@ export default function InventoryApp() {
             userProfile={userProfile}
             companyName={companyName}
             canManage={canManage}
-            employees={employees}
-            employeesLoading={employeesLoading}
+            subscribeTeam={subscribeToEmployees}
             onRegisterEmployee={handleRegisterEmployee}
             onChangePermissions={handleChangePermissions}
             onToggleActive={handleToggleActive}
@@ -357,7 +327,7 @@ export default function InventoryApp() {
                     loadingWarehouse={loadingWarehouse} assortedLots={assortedLots} />
                 )}
                 {activeTab === "inventory" && (
-                  <InventoryModule companyId={companyId} userName={userName}
+                  <InventoryModule held={ctx.held} companyId={companyId} userName={userName}
                     canCreate={perms.crearProductos} canEdit={perms.editarProductos}
                     canDelete={perms.eliminarRegistros} canViewFinance={perms.verMetricas}
                     canManageWarehouse={perms.gestionarAlmacen}
@@ -374,11 +344,11 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "warehouse" && (
-                  <WarehouseModuleWrapper canViewFinance={perms.verMetricas} companyId={companyId} userName={userName}
+                  <WarehouseModule canViewFinance={perms.verMetricas} companyId={companyId} userName={userName}
                     canManage={perms.gestionarAlmacen}
                     storeProducts={products}
                     locations={locations} stock={stock} movements={movements}
-                    warehouseProducts={warehouseProducts} loadingWarehouse={loadingWarehouse}
+                    warehouseProducts={warehouseProducts} loading={loadingWarehouse}
                     />
                 )}
                 {activeTab === "suppliers" && (

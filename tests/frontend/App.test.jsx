@@ -19,9 +19,9 @@ test("sin sesión → Login", () => {
   assert.equal(has("login-screen"), true); assert.equal(has("inventory-app"), false);
 });
 
-test("usuario normal → la app", () => {
+test("usuario normal → la app", async () => {
   auth({ currentUser: user() }); render(<App />);
-  assert.equal(has("inventory-app"), true); assert.equal(has("cp-title"), false);
+  await screen.findByTestId("inventory-app"); assert.equal(has("cp-title"), false);
 });
 
 test("empleado con contraseña temporal → pantalla de cambio y NUNCA la app (no se puede saltar)", () => {
@@ -41,9 +41,9 @@ test("bandera de recuperación 'huérfana' SIN sesión → Login (la compuerta e
   assert.equal(has("login-screen"), true); assert.equal(has("cp-title"), false);
 });
 
-test("al cambiar la contraseña (marca apagada) se pasa a la app", () => {
+test("al cambiar la contraseña (marca apagada) se pasa a la app", async () => {
   auth({ currentUser: user({ mustChangePassword: true }) }); const { rerender } = render(<App />);
   assert.equal(has("inventory-app"), false);
   auth({ currentUser: user({ mustChangePassword: false }) }); rerender(<App />);
-  assert.equal(has("inventory-app"), true); assert.equal(has("cp-title"), false);
+  await screen.findByTestId("inventory-app"); assert.equal(has("cp-title"), false);
 });

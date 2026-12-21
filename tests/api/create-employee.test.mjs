@@ -77,3 +77,16 @@ test("error desconocido de Auth → mensaje GENÉRICO (antes se devolvía error.
   assert.equal(res.statusCode, 400); assert.equal(res.body.error, "No se pudo crear la cuenta.");
   assert.ok(!JSON.stringify(res.body).includes("SECRETO"));
 });
+
+test("El alta solo concede permisos expresos en la primera escritura", async () => {
+  await call(body());
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].row.permissions.ver_inventario, true);
+  assert.equal(inserted[0].row.permissions.registrar_ventas, false);
+});
+test("Se rechazan permisos inválidos antes de crear la cuenta", async () => {
+  for (const permissions of [{ registrar_ventas: "false" }, { desconocido: true }, []]) {
+    assert.equal((await call(body({ permissions }))).statusCode, 400);
+  }
+  assert.equal(created.length, 0);
+});

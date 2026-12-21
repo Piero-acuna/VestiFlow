@@ -130,3 +130,49 @@ test("telemetría: AuthContext pasa el token de sesión (y lo retira al cerrar s
   reportClientError(new Error("sin sesión"), {}, deps);
   assert.equal(sent[1].Authorization, undefined);
 });
+
+test("Al volver a la pestaña se actualizan permisos y se cierra el acceso desactivado", async () => {
+  const fake = setup({ session: sessionFor() });
+  await mount();
+  const profile = globalThis.__ctx.userProfile;
+  globalThis.__svc.getUserProfile = async () => ({ ...profile, permissions: { registrar_ventas: false } });
+  await act(async () => window.dispatchEvent(new window.Event("focus")));
+  await waitFor(() => assert.equal(globalThis.__ctx.userProfile.permissions.registrar_ventas, false));
+  globalThis.__svc.getUserProfile = async () => ({ ...profile, active: false });
+  await act(async () => window.dispatchEvent(new window.Event("focus")));
+  await waitFor(() => assert.equal(fake.calls.signOut, 1));
+  assert.equal(globalThis.__ctx.currentUser, null);
+  assert.equal(globalThis.__ctx.companyId, null);
+});
+
+test("Una consulta de perfil tardía no restaura una empresa tras salir", async () => {
+  const fake = setup();
+  await mount();
+  let resolveCompany;
+  globalThis.__svc.getCompanyProfile = () => new Promise(resolve => { resolveCompany = resolve; });
+  await act(async () => fake.emit("SIGNED_IN",sessionFor()));
+  await waitFor(() => assert.equal(typeof resolveCompany,"function"));
+  await act(async () => fake.emit("SIGNED_OUT",null));
+  await act(async () => resolveCompany({ name:"Anterior" }));
+  assert.equal(globalThis.__ctx.currentUser,null);
+  assert.equal(globalThis.__ctx.userProfile,null);
+  assert.equal(globalThis.__ctx.companyId,null);
+  assert.equal(globalThis.__ctx.companyName,"");
+});
+
+test("Cambiar de cuenta limpia la empresa anterior antes de recibir el nuevo perfil", async () => {
+  const fake = setup({session: sessionFor()});
+  await mount();
+  let resume;
+  globalThis.__svc.getUserProfile = () => new Promise(resolve => { resume = resolve; });
+  const session = sessionFor();
+  session.user.id = "u2";
+  await act(async () => fake.emit("SIGNED_IN",session));
+  await waitFor(() => assert.equal(typeof resume,"function"));
+  assert.equal(globalThis.__ctx.userProfile,null);
+  assert.equal(globalThis.__ctx.companyId,null);
+  assert.equal(globalThis.__ctx.loading,true);
+  await act(async () => resume({id:"u2",role:"empleado",companyId:"c2",active:true}));
+  assert.equal(globalThis.__ctx.companyId,"c2");
+  assert.equal(globalThis.__ctx.loading,false);
+});

@@ -9,7 +9,7 @@ import BillingTab from "./panel/BillingTab";
 //   • "Dispositivos"  → lector de código de barras e impresora de ESTE terminal
 //   • "Soporte"       → contacto y enlaces de ayuda
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Receipt, LayoutPanelLeft, UserPlus, Users, Mail, Lock, User as UserIcon,
   Crown, Shield, RefreshCw, AlertCircle, CheckCircle, CheckCircle2, CreditCard,
@@ -179,7 +179,7 @@ export function PanelButton({ active, onClick }) {
 // ════════════════════════════════════════════════════════════════════════════
 export default function PanelPage({
   userProfile, companyName, canManage,
-  employees, employeesLoading,
+  subscribeTeam,
   onRegisterEmployee, onChangePermissions, onToggleActive,
   onUpdatePhone, billing, billingReady, onSaveBilling,
   subscription, isBlocked, trialDaysLeft, companyId, getIdToken,
@@ -232,8 +232,7 @@ export default function PanelPage({
           )}
           {tab === "equipo" && canManage && (
             <EquipoTab
-              employees={employees}
-              loading={employeesLoading}
+              key={companyId} companyId={companyId} subscribeTeam={subscribeTeam}
               showForm={showForm}
               setShowForm={setShowForm}
               onRegisterEmployee={onRegisterEmployee}
@@ -523,9 +522,18 @@ function labelFor(key) {
 
 // ── Pestaña: Equipo (registrar empleados + lista con permisos editables) ────
 function EquipoTab({
-  employees, loading, showForm, setShowForm,
+  companyId, subscribeTeam, showForm, setShowForm,
   onRegisterEmployee, onChangePermissions, onToggleActive, currentUid,
 }) {
+  const [team, setTeam] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!companyId) return;
+    return subscribeTeam(companyId, items => setTeam({ items }), () => setTeam({ failed: true }));
+  }, [companyId, subscribeTeam, attempt]);
+  const loading = !team;
+  const employees = team?.items ?? [];
+
   return (
     <div className="space-y-3">
       {!showForm ? (
@@ -542,10 +550,14 @@ function EquipoTab({
 
       <div className="pt-2 border-t border-slate-800">
         <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">
-          {loading ? "Cargando equipo…" : `Equipo (${employees.length})`}
+          {team?.failed ? "Equipo" : loading ? "Cargando equipo…" : `Equipo (${employees.length})`}
         </p>
 
-        {loading ? (
+        {team?.failed ? (
+          <p role="alert" className="text-amber-300">No se pudo cargar el equipo.{" "}
+            <button className="underline" onClick={() => { setTeam(null); setAttempt(n => n+1); }}>Reintentar</button>
+          </p>
+        ) : loading ? (
           <div className="flex justify-center py-4"><RefreshCw size={16} className="animate-spin text-slate-500" /></div>
         ) : (
           // max-h + overflow-y-auto SOLO en la lista (no en todo el panel):
@@ -597,6 +609,8 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
   }
 
   async function handleToggleActive() {
+    if (isSelf || saving || togglingActive || editing) return;
+    if (isActive && !window.confirm(`¿Desactivar el acceso de ${emp.name || emp.email}?`)) return;
     setTogglingActive(true); setError("");
     try {
       await onToggleActive(emp.uid, !isActive);
@@ -627,7 +641,12 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
         ) : (
           <>
             <button
-              onClick={() => setEditing(e => !e)}
+              disabled={isSelf || saving || togglingActive}
+              onClick={() => {
+                setError("");
+                setDraft(getEffectivePermissions(emp));
+                setEditing(e => !e);
+              }}
               title="Editar permisos"
               aria-label="Editar permisos"
               className={`p-1.5 rounded-lg transition-colors ${editing ? "bg-amber-500/20 text-amber-400" : "text-slate-400 hover:bg-slate-700 hover:text-slate-200"}`}
@@ -637,7 +656,7 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
             <button
               title={isActive ? "Desactivar acceso" : "Activar acceso"}
               aria-label={isActive ? "Desactivar acceso" : "Activar acceso"}
-              disabled={isSelf || togglingActive}
+              disabled={isSelf || togglingActive || saving || editing}
               onClick={handleToggleActive}
               className={`p-1.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${isActive ? "text-emerald-400 hover:bg-emerald-500/10" : "text-slate-600 hover:bg-slate-700"}`}
             >

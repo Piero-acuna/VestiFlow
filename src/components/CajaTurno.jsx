@@ -41,8 +41,15 @@ function Resumen({ t }) {
       <dl>
         {row("Fondo inicial", t.inicial)}
         {row("Ventas netas en efectivo", t.efectivo)}
-        {row("Ingresos y adelantos", t.ingresos)}
-        {row("Retiros y reembolsos de reservas", -t.retiros)}
+        {t.anticipos == null ? <>
+          {row("Ingresos y adelantos", t.ingresos)}
+          {row("Retiros y reembolsos de reservas", -t.retiros)}
+        </> : <>
+          {row("Otros ingresos", t.ingresos - t.anticipos)}
+          {row("Adelantos de reservas", t.anticipos)}
+          {row("Otros retiros", -(t.retiros - t.reembolsos))}
+          {row("Reembolsos de reservas", -t.reembolsos)}
+        </>}
         {row("Efectivo esperado", t.esperado)}
         {row("Efectivo declarado", t.declarado)}
       </dl>
@@ -64,7 +71,7 @@ function Resumen({ t }) {
         Cobros Digitales
       </h3>
       <dl>
-        {row("Yape/Plin", t.digital)}
+        {t.yape == null ? row("Yape/Plin", t.digital) : <>{row("Yape", t.yape)}{row("Plin", t.plin)}</>}
         {row("Transferencia", t.transferencia)}
         {row("Tarjeta", t.tarjeta)}
       </dl>

@@ -1,5 +1,5 @@
 import { supabase, assertNoError } from "./shared";
-import { getLocalDateTimeParams } from "../../utils/localDateTime";
+
 
 /**
  * Resumen agregado (ventas/compras de hoy, últimos movimientos, ranking de
@@ -9,7 +9,7 @@ import { getLocalDateTimeParams } from "../../utils/localDateTime";
  * completa que antes hacía falta para lo mismo.
  */
 export async function getDashboardTransactionsSummary(companyId) {
-  const { clientDate } = getLocalDateTimeParams();
+  const clientDate = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Lima"}).format(new Date());
   const { data, error } = await supabase.rpc("dashboard_transactions_summary", {
     p_company: companyId,
     p_client_date: clientDate,

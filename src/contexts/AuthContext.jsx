@@ -97,9 +97,10 @@ export function AuthProvider({ children }) {
     await supabase.auth.updateUser({ data }).catch(() => {});
   }
 
-  const loadProfile = useCallback(async function loadProfile(user, attempt = 0) {
+  const loadProfile = useCallback(async function loadProfile(user, isCurrent, attempt = 0) {
     try {
       let profile = await getUserProfile(user.uid);
+      if (!isCurrent()) return;
 
       if (!profile) {
         if (isGoogleUser(user) && attempt === 0) {
@@ -110,6 +111,7 @@ export function AuthProvider({ children }) {
             ownerName: user.displayName || "Propietario",
             ownerEmail: user.email,
           });
+          if (!isCurrent()) return;
           profile = await getUserProfile(user.uid);
         } else if (user.pendingCompanyName && attempt === 0) {
           // register() con confirmación de correo ACTIVADA: en el momento del
@@ -124,7 +126,9 @@ export function AuthProvider({ children }) {
             ownerEmail: user.email,
             country: user.pendingCountry || "PE",
           });
+          if (!isCurrent()) return;
           await clearPendingMetadata(["pendingCompanyName", "pendingCountry"]);
+          if (!isCurrent()) return;
           profile = await getUserProfile(user.uid);
         } else if (attempt < 4) {
           // Posible condición de carrera con register() todavía escribiendo
@@ -135,7 +139,8 @@ export function AuthProvider({ children }) {
           // feliz (intento 1: 500ms, intento 2: 1s, intento 3: 2s).
           const delay = Math.min(500 * Math.pow(2, attempt), 4000);
           await new Promise((r) => setTimeout(r, delay));
-          return loadProfile(user, attempt + 1);
+          if (isCurrent()) return loadProfile(user, isCurrent, attempt + 1);
+          return;
         } else {
           setAuthError("Esta cuenta no tiene una empresa asociada. Si eras empleado, pide al Dueño que te registre de nuevo.");
           await supabase.auth.signOut();
@@ -143,16 +148,19 @@ export function AuthProvider({ children }) {
         }
       }
 
-      if (profile && profile.active === false) {
+      if (!isCurrent()) return;
+      if (!profile || profile.id !== user.uid) throw new Error("Perfil de cuenta no disponible");
+      if (profile.active === false) {
         setAuthError("Tu cuenta fue desactivada. Contacta al dueño de la empresa.");
         await supabase.auth.signOut();
         return;
       }
 
       if (profile) {
+        const company = await getCompanyProfile(profile.companyId);
+        if (!isCurrent()) return;
         setUserProfile(profile);
         setCompanyId(profile.companyId);
-        const company = await getCompanyProfile(profile.companyId);
         setCompanyName(company?.name || "Mi Empresa");
         setCompanyCurrency(
           company?.paymentGateway
@@ -166,6 +174,7 @@ export function AuthProvider({ children }) {
         );
       }
     } catch (err) {
+      if (!isCurrent()) return;
       logError("Error cargando perfil:", err);
       // Postgrest/RLS deniega con un mensaje distinto al de Firestore, pero
       // el mismo espíritu aplica: si esto pasa con reglas bien configuradas,
@@ -174,48 +183,91 @@ export function AuthProvider({ children }) {
       setAuthError("Error al leer tu perfil: revisa que las políticas RLS publicadas coincidan con el esquema de la app.");
       await supabase.auth.signOut().catch(() => {});
     }
-  }, []); // sin dependencias: solo cierra sobre setters de estado (identidad
-  // estable) e imports del módulo, nunca sobre props/state — por eso es
-  // seguro fijar sus deps en [] y no rompe el patrón "correr una vez al
-  // montar" del useEffect que la usa más abajo.
+  }, []);
 
   useEffect(() => {
-    let mounted = true;
-
-    async function bootstrap() {
-      const { data: { session } } = await supabase.auth.getSession();
-      setTelemetryToken(session?.access_token);          // para asociar los errores al usuario (el servidor lo verifica)
-      const user = normalizeUser(session?.user);
-      setCurrentUser(user);
-      if (user && !user.mustChangePassword) await loadProfile(user);
-      if (mounted) setLoading(false);
-    }
-    bootstrap();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    let generation = 0, activeUid = null, mounted = true, timer;
+    function applySession(event, session) {
+      if (!mounted || (event === "INITIAL_SESSION" && generation)) return;
+      const request = ++generation;
+      const current = () => mounted && generation === request;
+      clearTimeout(timer);
       setTelemetryToken(session?.access_token);
-      // El enlace del correo "¿Olvidaste tu contraseña?" crea una sesión de recuperación: hay que pedir la
-      // contraseña nueva (antes la app NO tenía dónde hacerlo y la recuperación no recuperaba nada).
-      if (_event === "PASSWORD_RECOVERY") { setRecoveryMode(true); writeRecoveryFlag(true); }
+      if (event === "PASSWORD_RECOVERY") { setRecoveryMode(true); writeRecoveryFlag(true); }
       const user = normalizeUser(session?.user);
-      setCurrentUser(user);
-      if (user && !user.mustChangePassword) {
-        await loadProfile(user);
-      } else {
-        clearTemporaryDevices();
+      const nextUid = user?.uid ?? null;
+      const changed = activeUid !== nextUid;
+      if (changed || !user || user.mustChangePassword) {
+        if (activeUid || !user) clearTemporaryDevices();
         setUserProfile(null);
         setCompanyId(null);
         setCompanyName("");
         setCompanyCurrency(LEGACY_DEFAULT_CONFIG);
       }
+      activeUid = nextUid;
+      setCurrentUser(user);
+      if (!user || user.mustChangePassword) {
+        setLoading(false);
+        return;
+      }
+      if (changed) setLoading(true);
+      // Salir del callback de autenticación antes de consultar Supabase.
+      timer = setTimeout(async () => {
+        if (!current()) return;
+        await loadProfile(user, current);
+        if (current()) setLoading(false);
+      }, 0);
+    }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(applySession);
+    supabase.auth.getSession().then(({ data }) => {
+      if (!generation) applySession("INITIAL_SESSION", data.session);
+    }).catch(err => {
+      if (!mounted || generation) return;
+      logError("Error al iniciar sesión", err);
+      setAuthError("No se pudo recuperar la sesión. Vuelve a iniciar sesión.");
       setLoading(false);
     });
-
     return () => {
       mounted = false;
+      clearTimeout(timer);
       subscription.unsubscribe();
     };
   }, [loadProfile]);
+
+  useEffect(() => {
+    const uid = currentUser?.uid;
+    if (!uid || !companyId || userProfile?.role !== "empleado" || userProfile.id !== uid) return;
+    let stopped = false, checking = false;
+    async function refreshEmployee() {
+      if (checking || stopped || document.visibilityState === "hidden") return;
+      checking = true;
+      try {
+        const next = await getUserProfile(uid);
+        if (stopped) return;
+        if (!next || next.active !== true || next.companyId !== companyId || next.role !== "empleado") {
+          clearTemporaryDevices();
+          setUserProfile(null);
+          setCompanyId(null);
+          setCurrentUser(null);
+          setAuthError("Tu acceso cambió. Comunícate con el dueño de la empresa.");
+          await supabase.auth.signOut({ scope: "local" });
+        } else {
+          setUserProfile(old => old?.id === uid && JSON.stringify(old) !== JSON.stringify(next) ? next : old);
+        }
+      } catch (err) {
+        logError("No se pudo actualizar el acceso del equipo", err);
+      } finally { checking = false; }
+    }
+    const timer = setInterval(refreshEmployee, 30000);
+    window.addEventListener("focus", refreshEmployee);
+    document.addEventListener("visibilitychange", refreshEmployee);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", refreshEmployee);
+      document.removeEventListener("visibilitychange", refreshEmployee);
+    };
+  }, [currentUser?.uid, companyId, userProfile?.id, userProfile?.role]);
 
   async function login(email, password) {
     setAuthError("");

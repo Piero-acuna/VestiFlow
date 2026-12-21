@@ -8,7 +8,6 @@
 // currency_*) y toda la app la lee desde AuthContext (companyCurrency).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const COUNTRIES = [{ code: "PE", name: "Perú" }];
 
 export function getCountryConfig() {
   return { country: "PE", paymentGateway: "culqi", currencyCode: "PEN", currencySymbol: "S/" };

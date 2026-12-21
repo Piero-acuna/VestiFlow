@@ -9,7 +9,7 @@ import { isDni, isRuc, issueDates, issueError } from "../utils/sunatValidation";
 const inputCls = "w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/60";
 
 /** Opciones previas a cobrar. `value` = { on, tipoDoc, numDoc, name, address }. */
-export function SunatOptions({ value, onChange }) {
+export function SunatOptions({ value, onChange, retry = false }) {
   const {currentUser,userProfile}=useAuth();
   const companyId=userProfile?.companyId, actorId=currentUser?.uid;
   const [notice,setNotice]=useState("");
@@ -42,7 +42,7 @@ export function SunatOptions({ value, onChange }) {
   return (
     <div className="mb-4 p-3 bg-emerald-500/5 border border-emerald-500/30 rounded-xl space-y-2">
       <label className="flex items-center gap-2 text-xs font-semibold text-emerald-300 cursor-pointer">
-        <input type="checkbox" checked={value.on} onChange={(e) => set({ on: e.target.checked })} className="accent-emerald-500" />
+        <input type="checkbox" disabled={retry} checked={value.on} onChange={(e) => set({ on: e.target.checked })} className="accent-emerald-500" />
         <FileCheck2 size={13} />Emitir comprobante electrónico SUNAT
       </label>
       {value.on && (
@@ -81,11 +81,11 @@ export function SunatResult({ state, onRetry, onPdf, onClose }) {
   if (status === "emitting") {
     return <div className="py-2 px-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-xs text-emerald-300 flex items-center gap-2"><Loader2 size={13} className="animate-spin" />Emitiendo comprobante a SUNAT…</div>;
   }
-  const ok = result?.ok;
+  const ok = result?.ok && result.document?.status === "accepted" && !!result.document.number;
   const doc = result?.document;
-  if(result?.pending)return (
+  if(result?.pending || doc?.status === "pending" || (result?.ok && !ok))return (
     <div role="status" className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-      <b>{doc?.number} · Pendiente de confirmación</b>
+      <b>Venta guardada · {doc?.number} Pendiente de confirmación. No vuelvas a cobrar.</b>
       <p>{result.error}</p>
       <button className="underline" onClick={onClose}>Cerrar</button>
     </div>
@@ -95,7 +95,7 @@ export function SunatResult({ state, onRetry, onPdf, onClose }) {
       <div className="flex items-start gap-2">
         {ok ? <CheckCircle size={13} className="flex-shrink-0 mt-0.5" /> : <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />}
         <div>
-          {ok ? <b>{doc.number} aceptado por SUNAT</b> : <b>No se pudo emitir el comprobante{doc?.number ? ` (${doc.number})` : ""}</b>}
+          {ok ? <b>{doc.number} aceptado por SUNAT</b> : <b>Venta guardada. No vuelvas a cobrar. No se pudo emitir el comprobante{doc?.number ? ` (${doc.number})` : ""}</b>}
           {!ok && <div>{result?.error || "Error desconocido."}</div>}
           {!ok && !result?.locked && !result?.retryable && <div className="opacity-80">Corrige los datos del cliente y reintenta.</div>}
           {ok && doc?.message && <div className="opacity-80">{doc.message}</div>}

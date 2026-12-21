@@ -6,30 +6,31 @@ import BrandLogo from "./components/shared/BrandLogo";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import Login          from "./components/Login";
 import ChangePasswordScreen from "./components/ChangePasswordScreen";
-import InventoryApp   from "./InventorySystem";
+import { lazy, Suspense } from "react";
 import ErrorBoundary  from "./components/ErrorBoundary";
 import { getLegalElement } from "./components/legal";
 import LegalModalProvider from "./components/legal/LegalModal";
 
-function AppContent() {
-  const { currentUser, loading, recoveryMode } = useAuth();
+const InventoryApp = lazy(() => import("./InventorySystem"));
 
-  if (loading) {
-    return (
+function AppContent() {
+  const { currentUser, userProfile, loading, recoveryMode } = useAuth();
+
+  const progress = (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center">
         <div className="text-center">
           <BrandLogo className="w-12 h-12 mx-auto mb-4 animate-pulse" rounded="rounded-xl" />
           <p className="text-sm text-slate-500">Cargando Vestiflow…</p>
         </div>
       </div>
-    );
-  }
+  );
+  if (loading) return progress;
 
   // Contraseña temporal asignada por el Dueño, o sesión abierta desde el enlace de recuperación:
   // no se entra a la app hasta elegir una contraseña propia.
   if (currentUser && (recoveryMode || currentUser.mustChangePassword)) return <ChangePasswordScreen />;
 
-  return currentUser ? <InventoryApp /> : <Login />;
+  return currentUser ? <Suspense fallback={progress}><InventoryApp key={JSON.stringify([currentUser.uid, userProfile?.companyId, userProfile?.role, userProfile?.permissions])} /></Suspense> : <Login />;
 }
 
 export default function App() {

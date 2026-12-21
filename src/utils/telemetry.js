@@ -44,13 +44,15 @@ const EXPECTED_CONTEXTS = [/Error al leer el Excel/i];
 /** Quita de un texto lo que parece JWT, "Bearer …", correo o clave larga. */
 export function sanitize(text, max = 500) {
   return String(text ?? "")
+    .replace(/([?&#](?:access_token|refresh_token|token|token_hash|code|apikey|api_key|signature|password)=)[^&\s]+/gi, "$1[redacted]")
+    .replace(/\bsb_secret_[\w-]+/gi, "[key]")
+    .replace(/\b(?:\d[ -]?){12,18}\d\b/g, "[card]")
     .replace(/(?:\+?51[ .-]?)?\b9\d{2}[ .-]?\d{3}[ .-]?\d{3}\b/g, "[tel]")
     .replace(/\b(?:\d{8}|\d{11})\b/g, "[doc]")
     .replace(/eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, "[jwt]")
     .replace(/Bearer\s+[\w.~+/=-]+/gi, "Bearer [redacted]")
     .replace(/\b(?:sk|pk|tkn|APP_USR)[_-](?:live|test)?[_-]?[A-Za-z0-9-]{10,}/g, "[key]")
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[email]")
-    .replace(/([?&#](?:access_token|refresh_token|token|code)=)[^&\s]+/gi, "$1[redacted]")
     .slice(0, max);
 }
 

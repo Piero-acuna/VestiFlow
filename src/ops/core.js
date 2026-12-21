@@ -26,7 +26,7 @@ export async function ops(company, action, data = {}, request = null) {
   });
   if (error)
     throw new Error(
-      ["reserve","deposit","cancel"].includes(action) && error.message === "Acción no autorizada"
+      ["reserve","deposit","cancel","refund_excess"].includes(action) && error.message === "Acción no autorizada"
         ? "Revisa el permiso Registrar ventas en Panel → Equipo. Si eres dueño, revisa la conexión y la versión de vf_ops."
         : action === "reserve" && error.message?.includes("Operación no disponible")
         ? "El servidor de reservas está desactualizado. Revisa la versión de vf_ops."
@@ -47,7 +47,7 @@ export function useOperations(company) {
     const seq = ++sequence.current;
     try {
       const result = await ops(company, "read");
-      if (sequence.current === seq) set({ ...result, company });
+      if (sequence.current === seq) set({ ...result, company, revision: seq });
     } catch (e) {
       if (sequence.current === seq) set({ company, error: e.message });
     }
@@ -74,6 +74,7 @@ export function useOperations(company) {
       await reload();
       return true;
     } catch (e) {
+      if (["reserve","deposit","refund_excess"].includes(action)) await reload();
       msg(e.message);
       return false;
     } finally {

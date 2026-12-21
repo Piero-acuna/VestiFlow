@@ -23,7 +23,9 @@ export async function deleteEinvoiceSettings(companyId, provider, environment) {
 
 /** ¿Hay facturación electrónica activa para esta empresa? (cualquier usuario que pueda vender) */
 export async function getEinvoiceStatus(companyId) {
-  try { return (await post({ action: "status", companyId })).enabled === true; } catch { return false; }
+  const status = await post({ action: "status", companyId });
+  if (typeof status?.enabled !== "boolean") throw new Error("Estado de facturación desconocido");
+  return status;
 }
 
 export async function getEinvoiceSettings(companyId, profile) {
@@ -43,8 +45,8 @@ export async function saveEinvoiceSettings(companyId, settings) {
  * Emite el comprobante electrónico de una venta.
  * @returns {{ ok: boolean, retryable?: boolean, error?: string, document?: object, already?: boolean }}
  */
-export async function emitEinvoice(companyId, { transactionIds, saleId, source, tipoDoc, client }) {
-  return post({ action: "emit", companyId, transactionIds, saleId, source, tipoDoc, client });
+export async function emitEinvoice(companyId, { transactionIds, saleId, source, tipoDoc, client, fromCheckout }) {
+  return post({ action: "emit", companyId, transactionIds, saleId, source, tipoDoc, client, fromCheckout });
 }
 
 /** Abre el PDF del comprobante emitido en una pestaña nueva. */

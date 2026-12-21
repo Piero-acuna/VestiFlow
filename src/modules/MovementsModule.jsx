@@ -1,4 +1,5 @@
-import { issueError, issueDates } from "../utils/sunatValidation";
+import { sellableProducts, lineLimit } from "../utils/availability";
+import { issueError, issueDates, lineAmounts } from "../utils/sunatValidation";
 import { SunatOptions, SunatResult } from "../components/SunatEmitBox";
 import { emitEinvoice, openEinvoicePdf, getEinvoiceStatus } from "../services/sunat";
 import { assignReceiptNumber } from "../services/firestoreService";
@@ -13,7 +14,7 @@ import CajaTurno from "../components/CajaTurno";
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
 import { matchesGarmentSearch } from "../utils/apparel";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import {
   Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
   Minus, Trash2, Zap, Clock, BookOpen, Loader2, ScanBarcode,
@@ -24,7 +25,7 @@ import {Checkout} from "../ops/Pos";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
 import { useCollection } from "../hooks/useCollection";
 import { StatusBadge, Spinner } from "../components/shared/StatusUI";
-import TransactionHistory from "../components/TransactionHistory";
+
 import { BarcodeScanner } from "../components/BarcodeUI";
 import { PhotoThumb } from "../components/shared/PhotoViewer";
 import { useAuth } from "../contexts/AuthContext";
@@ -34,39 +35,10 @@ import { getSellablePresentations, findPresentationByCode } from "../utils/packa
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2 — MOVEMENTS
 // ══════════════════════════════════════════════════════════════════════════════
-const MovementsModule = ({ ctx, initialHoldId,
-  companyId, userName, billing, canPurchase, canSell, canViewFinance, canRefund = false,
-  products, loadingProducts: loadingP, warehouseMovements, supplierSales,
-}) => {
-  const { companyCurrency, userProfile } = useAuth();
-  const reader=useMemo(()=>userProfile?.companyId===companyId
-    ? loadDeviceSettings(companyId,userProfile?.id).scanner : null,[companyId,userProfile]);
-  const currencySymbol = companyCurrency.currencySymbol;
-  // "products", "warehouseMovements" y "supplierSales" YA NO se suscriben
-  // acá — llegan como prop desde InventorySystem.jsx (compartidas también
-  // con Dashboard/Inventario/Almacén/Proveedores), en vez de que este
-  // módulo abra 3 suscripciones independientes a exactamente los mismos
-  // datos.
-  // "transactions" sí se queda con su propia suscripción acá, aparte —
-  // limit=500 porque solo alimenta la lista/gráfico de "reciente" del
-  // Historial (TransactionHistory.jsx agrupa por período — últimos N días/
-  // semanas), nunca un total histórico completo, así que no hace falta
-  // descargar la tabla entera cada vez.
-  // OJO: DashboardModule.jsx SÍ necesita el histórico COMPLETO de
-  // "transactions" para su ranking de "más vendidos" (histórico, todas las
-  // ventas) — por eso su propio useCollection("transactions") se dejó
-  // deliberadamente SIN límite y por separado; no se puede compartir una
-  // sola copia entre los dos sin romper a uno de los dos.
-  const [transactions, loadingT] = useCollection(companyId, "transactions", "createdAt", 500);
+const TransactionHistory = lazy(() => import("../components/TransactionHistory"));
 
-  // BUG QUE ESTO CORRIGE: los ajustes MANUALES de stock (botón "+/-" en la
-  // ficha de un producto en Inventario — mercadería dañada/vencida/perdida,
-  // o una corrección de conteo) se guardan en `product_history`, no en
-  // `transactions` — así que nunca aparecían en "Historial general" ni se
-  // contaban en "Total Egresos" (ver TransactionHistory.jsx). `product_history`
-  // solo guarda `product_id` (no el nombre ni el costo del producto), así
-  // que acá se resuelve contra `products` (ya cargado arriba) antes de
-  // pasarlo al Historial.
+function HistoryView({ companyId, products, ...props }) {
+  const [transactions, loadingT] = useCollection(companyId, "transactions", "createdAt", 500);
   const [productHistory, loadingPH] = useCollection(companyId, "productHistory", "createdAt", 500);
   const productAdjustments = useMemo(() => {
     const byId = {};
@@ -87,6 +59,25 @@ const MovementsModule = ({ ctx, initialHoldId,
       });
   }, [productHistory, products]);
 
+  return <Suspense fallback={<p role="status">Cargando historial…</p>}>
+    <TransactionHistory {...props} companyId={companyId} transactions={transactions}
+      productAdjustments={productAdjustments} loading={loadingT || loadingPH} />
+  </Suspense>;
+}
+
+const MovementsModule = ({ ctx, initialHoldId,
+  companyId, userName, billing, canPurchase, canSell, canViewFinance, canRefund = false,
+  products: physicalProducts, loadingProducts: loadingP, warehouseMovements, supplierSales,
+}) => {
+  const [options,setOptions]=useState(() => initialHoldId ? {id:initialHoldId} : {});
+  const selectedHold = ctx.list("hold").find(r=>r.id===options.id && r.state==="active");
+  const linked = selectedHold?.data;
+  const products = useMemo(() => sellableProducts(physicalProducts, ctx.held, linked),
+    [physicalProducts, ctx.held, linked]);
+  const { companyCurrency, userProfile } = useAuth();
+  const reader=useMemo(()=>userProfile?.companyId===companyId
+    ? loadDeviceSettings(companyId,userProfile?.id).scanner : null,[companyId,userProfile]);
+  const currencySymbol = companyCurrency.currencySymbol;
   const innerTabs = [
     canSell     && { id: "sale",     label: "Registrar Venta", icon: <ShoppingCart size={15}/> },
     (canPurchase || canSell) && { id: "history", label: "Historial", icon: <BookOpen size={15}/> },
@@ -173,33 +164,57 @@ const MovementsModule = ({ ctx, initialHoldId,
   }
   const [paymentMethod, setPaymentMethod] = useState("Efectivo");
   const NO_SUNAT = { on: false, tipoDoc: "03", numDoc: "", name: "", address: "" };
-  const [sunatEnabled, setSunatEnabled] = useState(false);
+  const [sunatStatus, setSunatStatus] = useState(null);
+  const sunatEnabled = sunatStatus?.enabled === true;
+  const [checkAttempt, setCheckAttempt] = useState(0);
+  const emitting = useRef(false);
   const [sunatOpts,    setSunatOpts]    = useState(NO_SUNAT);
   const [sunatState,   setSunatState]   = useState(null); // { status, result, ids, busy }
   useEffect(() => {
     let alive = true;
-    const check = () => { if (canSell) getEinvoiceStatus(companyId).then(on => { if (alive) setSunatEnabled(on); }); };
+    let sequence = 0;
+    const check = async () => {
+      if (!canSell) return;
+      const request = ++sequence;
+      try {
+        const status = await getEinvoiceStatus(companyId);
+        if (alive && request === sequence) setSunatStatus(status);
+      } catch {
+        if (alive && request === sequence) setSunatStatus({ error: true });
+      }
+    };
     check();
     // Si el Dueño activa la facturación electrónica en el Panel, se refleja al volver a esta pestaña (sin recargar).
     const onVisible = () => { if (document.visibilityState === "visible") check(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", check);
     return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", check); };
-  }, [companyId, canSell]);
+  }, [companyId, canSell, checkAttempt]);
 
   const runSunat = async (ids, opts) => {
+    if (emitting.current) return;
+    const problem = issueError(opts);
+    if (problem) {
+      setSunatState({ status: "done", ids, opts, result: { ok: false, error: problem } });
+      return;
+    }
+    emitting.current = true;
     setSunatState({ status: "emitting", ids, result: null });
     let result;
     try {
       result = await emitEinvoice(companyId, {
-        transactionIds: ids, tipoDoc: opts.tipoDoc,
+        fromCheckout: true, transactionIds: ids, tipoDoc: opts.tipoDoc,
         client: { numDoc: opts.numDoc, name: opts.name, address: opts.address },
       });
     } catch (err) {
       result = { ok: false, retryable: true, error: logAndGetErrorMessage(err, "Error al emitir comprobante electrónico:", "No se pudo emitir el comprobante electrónico.") };
     }
+    emitting.current = false;
+    if (typeof result?.ok !== "boolean" || result.document?.status === "pending" ||
+        (result.ok && (!result.document?.number || result.document.status !== "accepted"))) {
+      result = { ok: false, pending: true, error: "Confirma el estado en Panel → Facturación antes de continuar." };
+    }
     setSunatState({ status: "done", ids, opts, result, busy: false });
-    if (result.ok) setSunatOpts(o => ({ ...NO_SUNAT, on: o.on, tipoDoc: o.tipoDoc }));
   };
   const retrySunat = () => sunatState?.ids && runSunat(sunatState.ids, sunatState.opts);
   const viewSunatPdf = async () => {
@@ -221,9 +236,10 @@ const MovementsModule = ({ ctx, initialHoldId,
   const sFiltered = sSearch ? products.filter(p =>
     (matchesGarmentSearch(p, sSearch) || p.barcode?.includes(sSearch)) && p.stock > 0
   ) : [];
-  const [options,setOptions]=useState(() => initialHoldId ? {id:initialHoldId} : {});
-  const price=useQuote(companyId,cart,options);
-  const selectedHold = ctx.list("hold").find(r=>r.id===options.id && r.state==="active");
+
+  const price=useQuote(companyId,cart,{...options,checkout:true,
+    revision:JSON.stringify([options.revision,ctx.revision,cart.map(i=>[i.price,i.stock,i.multiplier])])});
+
   const missingItem = selectedHold && !cart.some(i => i.id===selectedHold.data.product && Number(i.qty)*i.multiplier>=Number(selectedHold.data.qty));
   const unavailableHold = !!options.id && (!selectedHold || missingItem || (price.quote && Number(selectedHold.data.paid) > Number(price.quote.total)));
   const cartTotal=price.quote?.total ?? cart.reduce((s,i)=>s+i.price*i.qty,0);
@@ -242,9 +258,9 @@ const MovementsModule = ({ ctx, initialHoldId,
     setSSearch("");
     const multiplier = Number(presentation.multiplier) || 1;
     const unitType = product.unitType || "unidad";
-    const rawMaxQty = (product.stock || 0) / multiplier;
-    const maxQty = unitType === "peso" ? rawMaxQty : Math.floor(rawMaxQty);
     setCart(prev => {
+      const maxQty = lineLimit(prev, product.id, presentation.id, product.stock, multiplier, unitType);
+      if (maxQty <= 0) return prev;
       const ex = prev.find(i => i.id === product.id && i.presentationId === presentation.id);
       return ex
         ? prev.map(i => (i === ex ? { ...i, qty: Math.min(i.qty + 1, maxQty) } : i))
@@ -279,7 +295,8 @@ const MovementsModule = ({ ctx, initialHoldId,
   }, [products, cart, addToCart]);
 
   const handleSale = async () => {
-    if (unavailableHold || !turno || sSaving || sSuccess || cart.length === 0) return;
+    if (!price.quote || unavailableHold || !turno || sSaving || sSuccess || cart.length === 0) return;
+    if (emitting.current || (saleOptions.on && (!sunatEnabled || sunatStatus.igvIncluded === false))) return;
     const electronic=sunatEnabled && saleOptions.on;
     if(electronic && issueError(saleOptions))return setSaleError(issueError(saleOptions));
     setReceiptNotice("");
@@ -309,6 +326,7 @@ const MovementsModule = ({ ctx, initialHoldId,
       saleReq.reset();
       setSSuccess(true);
       const saleIds=result.ids;
+      setSunatOpts({ ...NO_SUNAT, on: saleOptions.on, tipoDoc: saleOptions.tipoDoc });
       if(electronic) {
         void runSunat(saleIds,saleOptions);
       } else if (billing?.razonSocial) {
@@ -342,6 +360,7 @@ const MovementsModule = ({ ctx, initialHoldId,
       // alcanza el stock o el producto ya no existe — se lo mostramos
       // directamente al cajero en vez de dejarlo solo en consola.
       if (err.message?.includes("Abre un turno")) setTurno(null);
+      ctx.reload();
       if (isRequestIdConflict(err)) saleReq.reset();   // esa clave ya se usó con OTROS datos: la próxima será nueva
       setSaleError(err.message || "Revisa la operación antes de reintentar.");
     }
@@ -412,7 +431,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                               <p className="text-sm font-medium text-slate-200 group-hover:text-amber-400 transition-colors">{p.name}</p>
                               <StatusBadge status={p.status} />
                             </div>
-                            <p className="text-xs text-slate-500 font-mono">{p.sku} · Stock: {p.stock}</p>
+                            <p className="text-xs text-slate-500 font-mono">{p.sku} · Disponible: {p.stock}</p>
                             {p.description && <p className="text-xs text-slate-500 truncate mt-0.5">{p.description}</p>}
                           </div>
                           {single && (
@@ -425,7 +444,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                         {!single && (
                           <div className="flex flex-wrap gap-1.5 mt-2.5">
                             {presentations.map(pres => {
-                              const maxQty = Math.floor((p.stock || 0) / (Number(pres.multiplier) || 1));
+                              const maxQty = lineLimit(cart, p.id, pres.id, p.stock, pres.multiplier, p.unitType);
                               return (
                                 <button key={pres.id} type="button" disabled={maxQty < 1} onClick={() => addToCart(p, pres)}
                                   className="px-2.5 py-1.5 bg-slate-800 hover:bg-amber-500/10 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-600 hover:border-amber-500/40 rounded-lg text-xs font-semibold text-slate-300 hover:text-amber-400 transition-colors flex items-center gap-1.5">
@@ -472,16 +491,16 @@ const MovementsModule = ({ ctx, initialHoldId,
                               <>
                                 <p className="text-xs font-bold font-mono text-amber-400 mt-1.5">{formatMoney(single.price, currencySymbol)}</p>
                                 <div className="flex items-center justify-between mt-1">
-                                  <span className={`text-xs font-mono ${stockColor}`}>Stock: {p.stock}</span>
+                                  <span className={`text-xs font-mono ${stockColor}`}>Disponible: {p.stock}</span>
                                   <Plus size={12} className="text-slate-500 group-hover:text-amber-400 transition-colors" />
                                 </div>
                               </>
                             ) : (
                               <>
-                                <span className={`text-[10px] font-mono block mt-1.5 ${stockColor}`}>Stock: {p.stock}</span>
+                                <span className={`text-[10px] font-mono block mt-1.5 ${stockColor}`}>Disponible: {p.stock}</span>
                                 <div className="flex flex-wrap gap-1 mt-1">
                                   {presentations.map(pres => {
-                                    const maxQty = Math.floor((p.stock || 0) / (Number(pres.multiplier) || 1));
+                                    const maxQty = lineLimit(cart, p.id, pres.id, p.stock, pres.multiplier, p.unitType);
                                     return (
                                       <button key={pres.id} type="button" disabled={maxQty < 1} onClick={() => addToCart(p, pres)}
                                         className="px-1.5 py-1 bg-slate-800 hover:bg-amber-500/10 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-600 hover:border-amber-500/40 rounded text-[10px] font-semibold text-slate-300 hover:text-amber-400 transition-colors">
@@ -516,9 +535,9 @@ const MovementsModule = ({ ctx, initialHoldId,
                 </div>
               )}
               {cart.map(item => {
-                const rawMaxQty = (item.stock || 0) / (Number(item.multiplier) || 1);
+
                 const isPeso = item.unitType === "peso";
-                const maxQty = isPeso ? rawMaxQty : Math.floor(rawMaxQty);
+                const maxQty = lineLimit(cart, item.id, item.presentationId, item.stock, item.multiplier, item.unitType);
                 // Cuánto queda de ESTA presentación después de lo que ya está
                 // en el carrito — para que el cajero vea el límite real antes
                 // de chocar contra el tope silencioso de los botones +/-.
@@ -584,9 +603,18 @@ const MovementsModule = ({ ctx, initialHoldId,
             <div className="mt-4 pt-4 border-t border-slate-700">
               {receiptNotice && <p role="alert" className="text-amber-300 text-sm">{receiptNotice}</p>}
               {sunatState && <div className="mb-3"><SunatResult state={sunatState} onRetry={retrySunat} onPdf={viewSunatPdf} onClose={()=>setSunatState(null)}/>
-                {sunatState.status==="done" && !sunatState.result?.ok && !sunatState.result?.pending && <SunatOptions value={{...sunatState.opts,on:true}} onChange={o=>setSunatState(st=>({...st,opts:o}))}/>}
+                {sunatState.status==="done" && !sunatState.result?.ok && !sunatState.result?.pending && !sunatState.result?.locked && <SunatOptions retry value={{...sunatState.opts,on:true}} onChange={o=>setSunatState(st=>({...st,opts:o}))}/>}
               </div>}
-              {sunatEnabled && !sSuccess && <SunatOptions value={saleOptions} onChange={setSunatOpts}/>}
+              {(sunatStatus?.error || (sunatOpts.on && !sunatEnabled)) && <div role="alert" className="mb-3 rounded-lg p-3 bg-amber-500/10 text-amber-200">
+                {sunatStatus?.error ? "No se pudo consultar la facturación electrónica." : "La emisión electrónica no está disponible."}
+                <button className="ml-2 underline" onClick={()=>setCheckAttempt(n=>n+1)}>Reintentar</button>
+                {sunatOpts.on && <button className="block underline" onClick={()=>setSunatOpts(NO_SUNAT)}>Continuar sin emisión electrónica</button>}
+              </div>}
+              {sunatEnabled && sunatOpts.on && sunatStatus.igvIncluded === false && price.quote && <p role="alert" className="text-amber-300">
+                La configuración suma IGV al precio de caja. El comprobante sería de {formatMoney(price.quote.lines.reduce((sum,line)=>sum+lineAmounts({qty:1,total:line.total,igvIncluded:false}).total,0),currencySymbol)}.
+                Revisa los precios y activa IGV incluido en Facturación antes de emitir desde caja.
+              </p>}
+              {sunatEnabled && !sSuccess && !sunatState && <SunatOptions value={saleOptions} onChange={setSunatOpts}/>}
               {!sSuccess && options.id && (
                 <div className="mb-3 text-sm">
                   {missingItem && <p role="alert" className="text-amber-300">Falta la prenda o la cantidad reservada.</p>}
@@ -611,9 +639,9 @@ const MovementsModule = ({ ctx, initialHoldId,
                       <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{saleError}
                     </div>
                   )}
-                  <button onClick={handleSale} disabled={sunatState?.status==="emitting" || !turno || !price.quote || unavailableHold || cart.length === 0 || sSaving}
+                  <button onClick={handleSale} disabled={!!sunatState || (sunatOpts.on && (!sunatEnabled || sunatStatus.igvIncluded === false)) || !turno || !price.quote || unavailableHold || cart.length === 0 || sSaving}
                     className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
-                    {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />{sunatEnabled && sunatOpts.on ? "Confirmar venta y emitir "+(sunatOpts.tipoDoc==="01"?"factura":"boleta") : "Confirmar Venta"}
+                    {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />{sunatState ? "Cierra el resultado de la venta anterior" : sunatEnabled && sunatOpts.on ? "Confirmar venta y emitir "+(sunatOpts.tipoDoc==="01"?"factura":"boleta") : "Confirmar Venta"}
                   </button>
                 </div>
               )}
@@ -629,7 +657,7 @@ const MovementsModule = ({ ctx, initialHoldId,
             <BookOpen size={16} className="text-amber-400" />Historial General
             <span className="ml-auto text-xs bg-slate-700 text-slate-400 px-2 py-0.5 rounded-full font-mono">Inventario · Almacén · Proveedores</span>
           </h3>
-          <TransactionHistory billing={billing} transactions={transactions} warehouseMovements={warehouseMovements} supplierSales={supplierSales} productAdjustments={productAdjustments} loading={loadingT || loadingPH} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
+          <HistoryView billing={billing} products={physicalProducts} warehouseMovements={warehouseMovements} supplierSales={supplierSales} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
         </div>
       )}
 
