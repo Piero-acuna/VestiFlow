@@ -34,7 +34,7 @@ import { getSellablePresentations, findPresentationByCode } from "../utils/packa
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 2 — MOVEMENTS
 // ══════════════════════════════════════════════════════════════════════════════
-const MovementsModule = ({ ctx,
+const MovementsModule = ({ ctx, initialHoldId,
   companyId, userName, billing, canPurchase, canSell, canViewFinance, canRefund = false,
   products, loadingProducts: loadingP, warehouseMovements, supplierSales,
 }) => {
@@ -97,7 +97,18 @@ const MovementsModule = ({ ctx,
   // ── SALE / POS ─────────────────────────────────────────────────────────────
   const [turno,setTurno] = useState(undefined);
   const [sSearch,      setSSearch]      = useState("");
-  const [cart,         setCart]         = useState([]);
+  const [cart, setCart] = useState(() => {
+    if (!initialHoldId) return [];
+    const hold = ctx.list("hold").find(r => r.id === initialHoldId && r.state === "active");
+    const item = products.find(p => p.id === hold?.data.product);
+    if (!item || !hold || item.stock < Number(hold.data.qty)) return [];
+    const unit = getSellablePresentations(item).find(p => Number(p.multiplier) === 1);
+    if (!unit) return [];
+    return [{ id: item.id, name: item.name, sku: item.sku, description: item.description,
+      photos: item.photos || [], stock: item.stock, unitType: item.unitType || "unidad",
+      presentationId: unit.id, presentationName: unit.name, multiplier: 1,
+      price: Number(unit.price), qty: Number(hold.data.qty) }];
+  });
   const [sSaving,      setSSaving]      = useState(false);
   const [sSuccess,     setSSuccess]     = useState(false);
 
@@ -210,10 +221,11 @@ const MovementsModule = ({ ctx,
   const sFiltered = sSearch ? products.filter(p =>
     (matchesGarmentSearch(p, sSearch) || p.barcode?.includes(sSearch)) && p.stock > 0
   ) : [];
-  const [options,setOptions]=useState({});
+  const [options,setOptions]=useState(() => initialHoldId ? {id:initialHoldId} : {});
   const price=useQuote(companyId,cart,options);
   const selectedHold = ctx.list("hold").find(r=>r.id===options.id && r.state==="active");
-  const unavailableHold = !!options.id && (!selectedHold || (price.quote && Number(selectedHold.data.paid) > Number(price.quote.total)));
+  const missingItem = selectedHold && !cart.some(i => i.id===selectedHold.data.product && Number(i.qty)*i.multiplier>=Number(selectedHold.data.qty));
+  const unavailableHold = !!options.id && (!selectedHold || missingItem || (price.quote && Number(selectedHold.data.paid) > Number(price.quote.total)));
   const cartTotal=price.quote?.total ?? cart.reduce((s,i)=>s+i.price*i.qty,0);
 
 
@@ -575,7 +587,15 @@ const MovementsModule = ({ ctx,
                 {sunatState.status==="done" && !sunatState.result?.ok && !sunatState.result?.pending && <SunatOptions value={{...sunatState.opts,on:true}} onChange={o=>setSunatState(st=>({...st,opts:o}))}/>}
               </div>}
               {sunatEnabled && !sSuccess && <SunatOptions value={saleOptions} onChange={setSunatOpts}/>}
-              {!sSuccess && <Checkout ctx={ctx} options={options} setOptions={setOptions} price={price} payment={paymentMethod} setPayment={setPaymentMethod} products={products}/>}
+              {!sSuccess && options.id && (
+                <div className="mb-3 text-sm">
+                  {missingItem && <p role="alert" className="text-amber-300">Falta la prenda o la cantidad reservada.</p>}
+                  <button type="button" disabled={sSaving} className="text-slate-300 underline" onClick={() => {
+                    setOptions({}); setCart([]); setPaymentMethod("Efectivo"); setSaleError(""); saleReq.reset();
+                  }}>Volver a venta normal</button>
+                </div>
+              )}
+              {!sSuccess && <Checkout ctx={ctx} options={options} setOptions={setOptions} price={price} payment={paymentMethod} setPayment={setPaymentMethod}/>}
               <div className="flex justify-between items-center mb-4">
                 <span className="text-slate-400 text-sm">Total</span>
                 <span className="text-2xl font-bold font-mono text-amber-400">{formatMoney(cartTotal, currencySymbol)}</span>

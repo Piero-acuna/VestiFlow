@@ -19,3 +19,12 @@ test("Al cobrar solo se resta el adelanto real de la reserva",()=>{
  assert.ok(screen.getByText("Por cobrar S/ 59.25"));
  assert.ok(!screen.queryByText(/Vale de cambio/i));
 });
+test("Venta normal sin selector de reservas ni cupón",()=>{
+ const hold={id:"h",state:"active",data:{product:"p",reference:"Ana",qty:1,paid:31}};
+ render(<Checkout ctx={{owner:true,list:()=>[hold]}} options={{}} price={{quote:{total:95}}} payment="Efectivo"/>);
+ assert.ok(!screen.queryByText(/Aplicar reserva del carrito|Cupón|Sin reserva/i));
+ assert.ok(screen.getByLabelText("Descuento manual %"));
+ assert.ok(screen.getByText("Actualizar promociones"));
+ assert.ok(screen.getByText("Por cobrar S/ 95.00"));
+ assert.equal(screen.getAllByRole("combobox").length,1);
+});

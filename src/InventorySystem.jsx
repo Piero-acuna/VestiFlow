@@ -110,7 +110,16 @@ export default function InventoryApp() {
     ["admin","Administración SaaS",<ShieldCheck size={16}/>,ctx.admin],
   ].filter(x=>x[3]).map(([id,label,icon])=>({id,label,icon}));
   visibleTabs.push(...extra);
-  const [requestedTab, setActiveTab] = useState(visibleTabs[0]?.id || "inventory");
+  const [requestedTab, setRequestedTab] = useState(visibleTabs[0]?.id || "inventory");
+  const [reservation, setReservation] = useState(null);
+  function setActiveTab(tab) {
+    setReservation(null);
+    setRequestedTab(tab);
+  }
+  function navigateFromBusiness(tab, holdId) {
+    setReservation(holdId ? { companyId, holdId } : null);
+    setRequestedTab(tab);
+  }
   // "app" = módulos (Inicio, Inventario…) · "panel" = página Panel (Mis Datos, Equipo…)
   const [view, setView] = useState("app");
   // Si cambian los permisos (o el usuario) y la pestaña activa ya no está
@@ -357,7 +366,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "movements" && (
-                  <MovementsModule key={companyId} billing={billing} ctx={ctx} companyId={companyId} userName={userName}
+                  <MovementsModule key={companyId} initialHoldId={reservation?.companyId === companyId ? reservation.holdId : null} billing={billing} ctx={ctx} companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros}
                     products={products} loadingProducts={loadingProducts}
@@ -381,7 +390,7 @@ export default function InventoryApp() {
                     warehouseProducts={warehouseProducts} warehouseStock={stock} warehouseLocations={locations}
                     products={products} assortedLots={assortedLots} />
                 )}
-                {extra.some(x=>x.id===activeTab)&&<Business key={companyId+activeTab} page={activeTab} ctx={ctx} products={products} go={setActiveTab}/>}
+                {extra.some(x=>x.id===activeTab)&&<Business key={companyId+activeTab} page={activeTab} ctx={ctx} products={products} go={navigateFromBusiness}/>}
               </Suspense>
             )}
             </main>

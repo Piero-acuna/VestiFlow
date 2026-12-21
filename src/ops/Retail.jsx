@@ -113,12 +113,6 @@ export function Promos({ ctx, products }) {
             placeholder="Sin límite"
           />
           <Field
-            name="code"
-            label="Cupón opcional"
-            optional
-            placeholder="Ej. MODA20"
-          />
-          <Field
             name="product"
             label="Variante"
             options={productOptions(products)}
@@ -283,8 +277,7 @@ export function Holds({ ctx, products, go }) {
       <div className="box">
         <h3>Reservas abiertas</h3>
         <p className="hint">
-          Para cobrar agrega la prenda al carrito y elige la
-          reserva. Las vencidas conservan el stock hasta liquidarlas o
+          Pulsa «Ir a venta» para cargar la prenda, la cantidad y el adelanto. Las vencidas conservan el stock hasta liquidarlas o
           cancelarlas. Los adelantos y su reembolso se registran en efectivo.
         </p>
         {ctx
@@ -318,7 +311,7 @@ export function Holds({ ctx, products, go }) {
                   />
                 </Form>}
                 <div className="row">
-                  <button onClick={() => go("movements")}>Ir a venta</button>
+                  <button disabled={!p || p.stock < Number(d.qty)} onClick={() => go("movements", id)}>Ir a venta</button>
                   <button
                     disabled={ctx.busy}
                     onClick={() =>

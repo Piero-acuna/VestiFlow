@@ -1,4 +1,6 @@
-# VestiFlow 2.12.1 · Reservas y promociones
+# VestiFlow 2.12.2 · Ventas y reservas
+
+Esta versión no requiere cambios en la base de datos. El carrito conserva el descuento manual y las promociones automáticas. Se retiraron el selector de reservas y el campo de cupón. Las nuevas promociones se crean sin código.
 
 ## Base de VestiFlow ya actualizada
 
@@ -16,7 +18,7 @@ El dueño tiene acceso. En una cuenta de empleado, el dueño debe otorgar Regist
 
 En Reservas, escribe el nombre y el teléfono (de 7 a 15 dígitos), elige una prenda, cantidad y vencimiento. Deja en blanco el adelanto si no recibiste dinero. Para registrar efectivo abre tu turno desde Reservas o desde Movimientos. El botón de apertura de Reservas conserva el formulario. La reserva y el ingreso se guardan juntos o se cancelan juntos si hay un error. Los usuarios autorizados a vender pueden ver el contacto.
 
-El total del formulario usa el precio actual antes de descuentos. Al cobrar en Movimientos, agrega la prenda y selecciona la reserva. Verifica el saldo después de aplicar las promociones. Si los adelantos superan el importe final, el sistema bloquea la venta. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
+El total del formulario usa el precio actual antes de descuentos. En Reservas pulsa «Ir a venta» para cargar la prenda, la cantidad y el adelanto de la reserva elegida. Verifica el saldo después de aplicar las promociones. Si los adelantos superan el importe final, el sistema bloquea la venta. Cancelar una reserva pagada requiere un turno abierto y registrar la devolución del efectivo.
 
 Consulta [la guía de configuración](docs/FACTURACION_2_10.md) antes de emitir.
 

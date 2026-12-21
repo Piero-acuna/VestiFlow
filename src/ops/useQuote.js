@@ -9,7 +9,6 @@ export function useQuote(company, cart, options) {
       presentationId,
     })),
     manual: options.manual || 0,
-    coupon: options.coupon || "",
     revision: options.revision || 0,
   });
   useEffect(() => {
