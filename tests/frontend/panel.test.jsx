@@ -23,7 +23,7 @@ test("Dueño: título, 5 pestañas y datos de Mis Datos", () => {
 
   assert.ok(screen.getByText("Dueño")); assert.ok(screen.getByText("Maya")); assert.ok(screen.getByText("Activo"));
   assert.ok(screen.getByText(/Pagado hasta el/));
-  assert.ok(screen.getByText(/S\/ 80\.00 \/ mes/));
+  assert.ok(screen.getByText(/S\/ 149 \/ mes/));
   assert.ok(screen.getByRole("button", { name: "Pagar por adelantado" }));
 });
 
@@ -109,3 +109,22 @@ test("Equipo consulta al abrir, permite reintentar y deja de escuchar al salir",
   fireEvent.click(screen.getByRole("tab",{name:"Mis Datos"}));
   assert.equal(stopped,2);
 });
+
+test("Start conserva los comprobantes internos y restringe equipo, impresora y SUNAT",async()=>{
+ globalThis.__auth={currentUser:{uid:owner.id}};
+ const {PlanContext}=await import("../../src/components/planContext.js");
+ const {quotePlan}=await import("../../src/config/pricing.js");
+ render(<PlanContext.Provider value={quotePlan("start")}><PanelPage {...base({billingReady:true,userProfile:{...owner,companyId:"c1"},subscription:{status:"active",paidUntil:future,periods:[{tier:"start",addon:false,at:"2020-01-01"}]}})}/></PlanContext.Provider>);
+ assert.match(screen.getByTestId("current-plan").textContent,/Start.*49/);
+ fireEvent.click(screen.getByRole("tab",{name:"Equipo"}));
+ fireEvent.click(screen.getByRole("button",{name:"Registrar Empleado"}));
+ assert.ok(screen.getByText(/Vendedor básico/));
+ assert.equal(screen.queryByText(/Plantillas rápidas/),null);
+ fireEvent.click(screen.getByRole("tab",{name:"Dispositivos"}));
+ assert.ok(screen.getByText(/La impresora directa/));
+ assert.equal(screen.queryByText("Olvidar impresora"),null);
+ fireEvent.click(screen.getByRole("tab",{name:"Facturación"}));
+ assert.ok(screen.getByText(/agrega SUNAT por/));
+ assert.ok(screen.getByRole("button",{name:/Guardar datos de facturación/i}));
+});
+afterEach(()=>{delete globalThis.__auth;});

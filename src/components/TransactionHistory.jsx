@@ -1,3 +1,4 @@
+import {requireAdvanced} from "../services/advanced";
 import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { printThermalReceipt } from "../utils/printThermalReceipt";
 // ─────────────────────────────────────────────────────────────────────────────
@@ -255,6 +256,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       return base;
     });
     try {
+      await requireAdvanced(companyId);
       await exportToExcel(rows, "Vestiflow_Historial_Movimientos", "Movimientos");
     } catch (err) {
       logError("Error al exportar el historial", err);

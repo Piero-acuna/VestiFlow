@@ -1,3 +1,4 @@
+import {requireAdvanced} from "../services/advanced";
 import ImportExcelModal from "./ImportExcelModal";
 import { apparelTemplate, parseApparelImportRows } from "../utils/importApparel";
 import { createGarment } from "../services/firestoreService";
@@ -22,5 +23,5 @@ export default function GarmentExcel({ destination, companyId, userName, product
     templateHeaders={headers} templateExample={examples}
     guidance={wh ? "Usa una ubicación existente para cada entrada. Repite la variante en otra fila para repartir su stock entre ubicaciones." : "Indica el precio de venta y la cantidad física. Marca Sí en compra solo para registrar un egreso."}
     parseRows={rows=>parseApparelImportRows(rows,{destination,products,warehouseProducts,locations,canPurchase})}
-    onImportRow={importRow} itemNoun="variantes" />;
+    beforeImport={()=>requireAdvanced(companyId)} onImportRow={importRow} itemNoun="variantes" />;
 }

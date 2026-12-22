@@ -130,7 +130,8 @@ test("failOpen (por defecto): si el contador cae NO se alerta en cada petición 
 });
 
 test("SUNAT bloquea la operación y diferencia error de entorno y contador ausente", async () => {
-  for (const [code, expected] of [["VF_URL",/SUPABASE_URL/],["VF_KEY",/SUPABASE_SERVICE_ROLE_KEY/],["PGRST202",/Reparar_Facturacion/],["42501",/Reparar_Facturacion/]]) {
+  for (const code of ["VF_URL","VF_KEY","PGRST202","42501"]) {
+    const expected=/No pudimos consultar el estado de la facturación electrónica en este momento. Intenta nuevamente./;
     const res = makeRes();
     const deps = {getAdmin:()=>{throw Object.assign(new Error("dato privado"),{code});},log:logs(),alert:async()=>{}};
     const blocked=await rateLimited(req({}),res,{keyPrefix:"sunat:ip",failOpen:false},deps);

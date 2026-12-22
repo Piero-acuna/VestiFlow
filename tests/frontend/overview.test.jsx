@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {warehouseSummary} from "../../src/utils/finance";
 import {filterHistory,negativeFlow} from "../../src/utils/historyFilter";
-import {PLAN_AMOUNT_CENTS,PLAN_AMOUNT_SOLES,PLAN_DAYS} from "../../src/config/pricing";
+import {quotePlan,PLAN_DAYS} from "../../src/config/pricing";
 
-test("Un solo precio mensual en soles y céntimos",()=>{
-  assert.deepEqual([PLAN_AMOUNT_SOLES,PLAN_AMOUNT_CENTS,PLAN_DAYS],[80,8000,30]);
+test("Planes mensuales con SUNAT opcional o incluida",()=>{
+  assert.deepEqual([quotePlan("start").amount,quotePlan("start",true).amount,quotePlan("pro").amount,quotePlan("pro",true).amount,quotePlan("max").amount,PLAN_DAYS],[49,74,99,124,149,30]);
 });
 test("Almacén distingue costo y referencia, y cuenta cada ubicación una vez",()=>{
   const summary=warehouseSummary([{id:"a",cost:12,unitPrice:20},{id:"b"},{id:"c"}],
@@ -35,4 +35,13 @@ test("Resumen de almacén según precios registrados",()=>{
  assert.equal(s.profit,75034.60);
  assert.equal(s.margin.toFixed(2),"64.48");
  assert.equal(warehouseSummary([],{},[]).margin,null);
+});
+
+test("Se conserva cada nivel y su adicional hasta el inicio del siguiente",async()=>{
+ const {planAt}=await import("../../src/config/pricing");
+ const sub={periods:[{tier:"start",at:"2027-01-01T00:00Z",addon:true},{tier:"pro",at:"2027-01-31T00:00Z",addon:false}]};
+ assert.equal(planAt(sub,Date.parse("2026-12-31")).pending.length,2);
+ assert.equal(planAt(sub,Date.parse("2027-01-30T23:59Z")).amount,74);
+ assert.equal(planAt(sub,Date.parse("2027-01-31")).sunat,false);
+ assert.equal(planAt(sub,Date.parse("2027-01-31")).users,5);
 });

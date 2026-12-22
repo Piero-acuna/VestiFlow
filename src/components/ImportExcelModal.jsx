@@ -33,7 +33,7 @@ import { logAndGetErrorMessage } from "../utils/errors";
  */
 export default function ImportExcelModal({
   open, onClose, onFinished, title, templateFilename, templateHeaders, templateExample,
-  guidance, parseRows, onImportRow, itemNoun = "filas",
+  guidance, parseRows, beforeImport, onImportRow, itemNoun = "filas",
 }) {
   const [stage,     setStage]     = useState("pick");    // pick | preview | importing | done
   const [fileName,  setFileName]  = useState("");
@@ -81,6 +81,12 @@ export default function ImportExcelModal({
   async function handleImport() {
     if (importing.current || !validRows.length) return;
     importing.current = true;
+    if(beforeImport && !(await beforeImport().catch(()=>false))){
+      importing.current=false;
+      setStage("pick");
+      setReadError("No pudimos validar el acceso a Excel. Verifica tu conexión y que tu plan sea Pro o Max.");
+      return;
+    }
     setStage("importing");
     setProgress(0);
     const out = [];

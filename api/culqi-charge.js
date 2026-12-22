@@ -33,7 +33,7 @@ import { rateLimited } from "./_rateLimit.js";
 import { applyPayment } from "./_billing.js";
 import { log as structuredLog, notifyCritical } from "./_log.js";
 import { countryEvidence, evaluateCountry, MAX_MISMATCHES_PER_DAY } from "./_countryCheck.js";
-import { PLAN_AMOUNT_CENTS, PLAN_DAYS } from "../src/config/pricing.js";
+import { quotePlan, PLAN_DAYS } from "../src/config/pricing.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CULQI_CHARGES_URL = "https://api.culqi.com/v2/charges";
@@ -134,7 +134,10 @@ export function createHandler(overrides = {}) {
 
     if (await d.limit(req, res, { maxHits: 5, windowMs: 60_000, keyPrefix: "culqi-charge:user", identity: caller.id, failOpen: false })) return;
 
-    const { token, companyId } = req.body || {};
+    const { token, companyId, tier, addon } = req.body || {};
+    const selected=quotePlan(tier,addon);
+    if (!selected) return res.status(400).json({ok:false,error:"Selecciona un plan vigente antes de pagar."});
+    const amountCents=selected.amount*100;
     if (typeof token !== "string" || !token.trim() || token.length > 200 || typeof companyId !== "string" || !UUID_RE.test(companyId)) {
       return res.status(400).json({ ok: false, error: "Faltan datos del pago." });
     }
@@ -190,7 +193,7 @@ export function createHandler(overrides = {}) {
         company_id: companyId,
         gateway: "culqi",
         token_id: token,
-        amount_cents: PLAN_AMOUNT_CENTS,
+        amount_cents: amountCents,
         currency_code: "PEN",
         status: "pending",
       })
@@ -210,12 +213,12 @@ export function createHandler(overrides = {}) {
     let culqi;
     try {
       culqi = await culqiPost(CULQI_CHARGES_URL, {
-        amount: PLAN_AMOUNT_CENTS,
+        amount: amountCents,
         currency_code: "PEN",
         email: caller.email || "sin-email@invenxio.app",
         source_id: token,
-        description: "Suscripción mensual Vestiflow",
-        metadata: { companyId, paymentId },
+        description: "VestiFlow "+selected.name+(selected.addon?" + SUNAT":"")+" · 30 días",
+        metadata: { companyId, paymentId, tier, sunat: String(selected.sunat) },
       });
     } catch (err) {
       // Timeout / red: Culqi pudo haber cobrado. No se activa ni se reembolsa a ciegas.
@@ -253,7 +256,7 @@ export function createHandler(overrides = {}) {
     // Un resultado ambiguo requiere conciliación, sin repetir el cobro ni devolver un monto supuesto.
     const amount = typeof charge.amount === "string" && /^\d+$/.test(charge.amount)
       ? Number(charge.amount) : charge.amount;
-    if (!chargeId || !Number.isSafeInteger(amount) || amount !== PLAN_AMOUNT_CENTS ||
+    if (!chargeId || !Number.isSafeInteger(amount) || amount !== amountCents ||
         charge.currency_code !== "PEN" || charge.paid === false || charge.captured === false) {
       const reason = "Confirmación de cargo incompleta o incompatible con el plan";
       await mark(admin, paymentId, { status: "unknown", error: reason, ...(chargeId ? { charge_id: chargeId } : {}) });
@@ -287,7 +290,7 @@ export function createHandler(overrides = {}) {
             companyId,
             gateway: "culqi",
             chargeId,
-            amountCents: PLAN_AMOUNT_CENTS,
+            amountCents: amountCents,
             currency: "PEN",
             days: PLAN_DAYS,
             paymentId,
@@ -315,7 +318,7 @@ export function createHandler(overrides = {}) {
     let refunded = false;
     try {
       const refund = await culqiPost(CULQI_REFUNDS_URL, {
-        amount: PLAN_AMOUNT_CENTS,
+        amount: amountCents,
         charge_id: chargeId,
         reason: "solicitud_comprador",
       });

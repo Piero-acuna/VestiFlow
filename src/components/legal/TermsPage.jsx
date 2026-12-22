@@ -1,7 +1,7 @@
 // /terminos — Términos y Condiciones del servicio
 import LegalLayout, { H2, P, UL, A, ProviderData } from "./LegalLayout";
 import { LEGAL } from "../../config/legal";
-import { PLAN_AMOUNT_SOLES, PLAN_DAYS } from "../../config/pricing";
+import { PLAN_DAYS } from "../../config/pricing";
 
 export default function TermsPage() {
   return (
@@ -34,7 +34,7 @@ export default function TermsPage() {
 
       <H2>4. Prueba gratuita</H2>
       <P>
-        Las cuentas nuevas reciben una prueba gratuita de 14 días con acceso al Servicio. No se solicita tarjeta para
+        Las cuentas nuevas reciben una prueba gratuita de 10 días con acceso al Servicio. No se solicita tarjeta para
         iniciarla ni se realiza ningún cobro automático al terminar. Al vencer, el acceso se bloquea hasta que el Dueño
         active el plan; tus datos se conservan.
       </P>
@@ -42,7 +42,7 @@ export default function TermsPage() {
       <H2>5. Plan, precios y pagos</H2>
       <UL>
         <li>El plan es mensual y cada pago otorga {PLAN_DAYS} días de acceso. Si pagas antes de que venza tu plan, los {PLAN_DAYS} días se suman a los que te queden.</li>
-        <li>Precio vigente: <strong>S/ {PLAN_AMOUNT_SOLES.toFixed(2)}</strong> al mes (pago con tarjeta o Yape mediante Culqi). El servicio está disponible para empresas registradas en Perú. El monto exacto se muestra en la pantalla de pago antes de confirmar.</li>
+        <li>Los precios mensuales son Start S/ 49, Pro S/ 99 y Max S/ 149. SUNAT cuesta S/ 25 adicionales en Start y Pro y está incluida en Max. El cambio comienza al finalizar el periodo vigente, sin prorrateo. Puedes pagar por tarjeta o Yape mediante Culqi. El servicio está disponible para empresas registradas en Perú. El monto exacto se muestra en la pantalla de pago antes de confirmar.</li>
         <li><strong>No hay cargos recurrentes automáticos:</strong> cada pago lo inicias tú. Si no pagas, el plan simplemente vence.</li>
         <li>Los datos de tu tarjeta los procesa directamente la pasarela de pago (Culqi). {LEGAL.brand} no almacena números de tarjeta ni códigos de seguridad.</li>
         <li>Podemos modificar los precios. El cambio aplica a los pagos posteriores a su publicación y nunca a un periodo ya pagado.</li>

@@ -16,7 +16,7 @@ for (const embedded of [true,false]) {
       open() { window.culqi(); window.culqi(); } };
     try {
       render(<PaywallScreen isOwner companyId="dummy" getIdToken={async () => "test"} embedded={embedded}/>);
-      const button = screen.getByRole("button");
+      const button = screen.getByRole("button",{name:/Pagar S/});
       fireEvent.click(button);
       await waitFor(() => assert.ok(screen.getByText(/abcd2345/)));
       assert.ok(button.disabled);
@@ -28,3 +28,16 @@ for (const embedded of [true,false]) {
     }
   });
 }
+
+test("Start y Pro con SUNAT opcional, Max incluye SUNAT",()=>{
+ try{
+ render(<PaywallScreen isOwner companyId="dummy" embedded/>);
+ const pay=amount=>assert.ok(screen.getByRole("button",{name:new RegExp("Pagar S/ "+amount+"[.]00")}));
+ pay(99);
+ fireEvent.click(screen.getByRole("checkbox")); pay(124);
+ fireEvent.click(screen.getByRole("button",{name:"Elegir Start"}));pay(49);
+ fireEvent.click(screen.getByRole("checkbox"));pay(74);
+ fireEvent.click(screen.getByRole("button",{name:"Elegir Max"}));pay(149);
+ assert.equal(screen.queryByRole("checkbox"),null);
+ }finally{cleanup();}
+});

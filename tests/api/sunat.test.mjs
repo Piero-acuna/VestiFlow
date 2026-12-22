@@ -5,10 +5,11 @@ import { createHandler } from "../../api/sunat.js";
 const companyId = "aaaaaaaa-0000-4000-8000-000000000001";
 const other = "bbbbbbbb-0000-4000-8000-000000000002";
 const profile = {provider:"apisperu", environment:"beta"};
-async function request(body,role="owner"){
+async function request(body,role="owner",sunat=true){
   const filters = {};
   const user = {id:companyId, company_id:companyId, active:true, role};
   const admin = {
+    rpc:async()=>({data:sunat}),
     from(table){
       return {
         select(){return this;}, delete(){this.data=[{company_id:companyId}];return this;},
@@ -36,4 +37,13 @@ test("Eliminar requiere proveedor y ambiente y solo afecta a la empresa activa",
   assert.deepEqual(res.filters,{company_id:companyId,...profile});
   assert.equal((await request({action:"settings_delete",environment:null})).code,400);
   assert.equal((await request({action:"settings_delete",provider:"facturalibre"})).code,400);
+});
+test("Sin SUNAT el estado queda apagado y se bloquea la emisión incluso al dueño",async()=>{
+ const status=await request({action:"status"},"owner",false);
+ assert.equal(status.body.enabled,false);
+ for(const action of ["settings_get","emit","note","void","settings_save"]){
+   const result=await request({action},"owner",false);
+   assert.equal(result.code,403);
+   assert.match(result.body.error,/SUNAT/);
+ }
 });

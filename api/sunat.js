@@ -1,3 +1,4 @@
+import {planAt} from "../src/config/pricing.js";
 import {bindingError,facturaLibre} from "./_facturalibre.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // api/sunat.js — Facturación electrónica SUNAT (boletas 03 / facturas 01)
@@ -173,7 +174,7 @@ export function createHandler(overrides = {}) {
       const t = b.apiToken.trim().replace(/^Bearer\s+/i,"").trim();
       if (t.length < 20 || t.length > 4000 || /\s/.test(t)) throw fail(400, "El token del proveedor no parece válido.");
       if (!encryptionConfigured()) {
-        throw fail(503, "El servidor aún no tiene la clave de cifrado (EINVOICE_ENCRYPTION_KEY). Configúrala en Vercel antes de guardar el token del proveedor.");
+        throw fail(503, "No pudimos guardar la configuración de facturación electrónica. Intenta nuevamente o contacta a soporte.");
       }
       token = encryptSecret(t, secretAad(companyId, "api_token"));   // M-03: el token ya no se guarda en texto plano
     }
@@ -192,7 +193,7 @@ export function createHandler(overrides = {}) {
     }
     const wantsSecrets = (typeof b.solPassword === "string" && b.solPassword) || (typeof b.certificate === "string" && b.certificate);
     if (wantsSecrets && !encryptionConfigured()) {
-      throw fail(503, "El servidor aún no tiene la clave de cifrado (EINVOICE_ENCRYPTION_KEY). Configúrala en Vercel antes de guardar credenciales.");
+      throw fail(503, "No pudimos guardar la configuración de facturación electrónica. Intenta nuevamente o contacta a soporte.");
     }
     if (typeof b.solPassword === "string" && b.solPassword) {
       if(row.environment==="produccion" && /^MODDATOS$/i.test(b.solPassword.trim())) throw fail(400,"MODDATOS solo sirve en pruebas.");
@@ -704,6 +705,20 @@ export function createHandler(overrides = {}) {
       const isOwner = profile.role === "owner";
       if (caller.user_metadata?.must_change_password === true) {
         return res.status(403).json({ ok: false, error: "Cambia tu contraseña temporal antes de acceder a facturación." });
+      }
+      const {data:allowed,error:planErr}=await admin.rpc("vf_has_sunat",{c:companyId});
+      if(planErr) throw planErr;
+      if(!allowed){
+        if(action==="status") return res.status(200).json({ok:true,enabled:false});
+        return res.status(403).json({ok:false,error:"Agrega SUNAT a tu plan o elige Max para usar la facturación electrónica."});
+      }
+      if (!isOwner) {
+        const seat=await admin.rpc("vf_has_seat",{c:companyId,who:caller.id});
+        if(seat.error) throw seat.error;
+        if(!seat.data) return res.status(403).json({ok:false,error:"Consulta al dueño por el límite de usuarios del plan."});
+        const {data:sub,error}=await admin.from("subscriptions").select("periods").eq("company_id",companyId).maybeSingle();
+        if(error || !sub) throw error || new Error("Suscripción no disponible");
+        if(!planAt(sub).advanced) profile.permissions={registrar_ventas:profile.permissions?.registrar_ventas===true};
       }
       const canSellStore = isOwner || profile.permissions?.registrar_ventas === true;
       const canSellSupplier = isOwner || profile.permissions?.gestionar_proveedores === true;

@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler } from "../../api/culqi-charge.js";
-import { PLAN_AMOUNT_CENTS } from "../../src/config/pricing.js";
+const PLAN_AMOUNT_CENTS=9900;
 import { CID, OTHER, makeRes, makeReq, makeDeps } from "./helpers.mjs";
 
 process.env.CULQI_SECRET_KEY = "sk_test_unit";
-const body = (extra = {}) => ({ token: "tkn_test_1", companyId: CID, ...extra });
+const body = (extra = {}) => ({ token: "tkn_test_1", companyId: CID, tier:"pro",addon:false, ...extra });
 async function run(o = {}, b = body()) {
   const ctx = makeDeps(o);
   const res = makeRes();
@@ -366,4 +366,17 @@ test("alertas: una alerta que LANZA no rompe la respuesta al cliente (sigue sien
     assert.ok(res.body.reference, "el cliente recibe su referencia aunque la alerta falle");
     assert.ok(ctx.logs.warn.some((a) => /no se pudo enviar la alerta/.test(a[0])));
   }
+});
+
+test("Culqi calcula las cinco combinaciones en el servidor e ignora precios del cliente",async()=>{
+ for(const [tier,addon,amount] of [["start",false,4900],["start",true,7400],["pro",false,9900],["pro",true,12400],["max",false,14900]]){
+   const {res,fetchFn}=await run({fetchOpts:{charge:{status:201,json:{id:"chr_test_1",amount,currency_code:"PEN"}}}},body({tier,addon,amount:1}));
+   assert.equal(res.statusCode,200,JSON.stringify(res.body));
+   assert.equal(fetchFn.calls[0].body.amount,amount);
+ }
+ for(const cfg of [{tier:"max",addon:true},{tier:"pro",addon:"false"},{tier:"otro"},{tier:undefined}]){
+   const {res,fetchFn}=await run({},body(cfg));
+   assert.equal(res.statusCode,400);
+   assert.equal(fetchFn.calls.length,0);
+ }
 });

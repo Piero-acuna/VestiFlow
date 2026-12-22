@@ -18,8 +18,9 @@ import {
   ScanBarcode, ArrowLeft, LifeBuoy, MessageCircle, Instagram, Copy, Check, ExternalLink,
 } from "lucide-react";
 import { PERMISSION_GROUPS, defaultPermissions, getEffectivePermissions } from "../config/permissions";
-import { PlanDetails, PlanLink } from "./PlanDetails";
-import { PLAN_AMOUNT_SOLES, PLAN_DAYS } from "../config/pricing";
+import {usePlan} from "./planContext";
+import {PlanDetails,PlanLink,Upgrade} from "./PlanDetails";
+import { planAt, quotePlan, PLAN_DAYS } from "../config/pricing";
 import { SUPPORT_CHANNELS } from "../config/support";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { validatePassword, generateTempPassword } from "../utils/passwordPolicy";
@@ -196,7 +197,7 @@ export default function PanelPage({
   ].filter(t => t.show);
 
   return (
-    <section aria-label="Panel" className="max-w-3xl mx-auto">
+    <section aria-label="Panel" className="max-w-5xl mx-auto">
       <h1 className="text-lg sm:text-xl font-bold text-white mb-4 flex items-center gap-2">
         <LayoutPanelLeft size={18} className="text-amber-400" /> Panel
       </h1>
@@ -378,6 +379,7 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
   const datePE = d => d.toLocaleDateString("es-PE", {timeZone:"America/Lima"});
   const paidUntilDate = subscription?.paidUntil ? new Date(subscription.paidUntil) : null;
   const now = new Date().getTime();
+  const current=planAt(subscription,now);
   const isPaidActive = subscription?.status === "active" && paidUntilDate && paidUntilDate.getTime() > now;
 
   let statusLabel, tone;
@@ -417,9 +419,10 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
         <span className="min-w-0 break-words">{statusLabel}</span>
       </div>
       <p className="text-[11px] text-slate-400 mb-2" data-testid="current-plan">
-        Plan <span className="font-semibold text-slate-200">VestiFlow</span>
-        {` · S/ ${PLAN_AMOUNT_SOLES.toFixed(2)} / mes`}
+        {subscription?.status==="trial" || (current.pending.length && trialEnd.getTime()>now) ? "Prueba gratis · Acceso completo" :
+          "Plan "+current.name+" · S/ "+current.amount+" / mes"+(current.sunat?" · SUNAT incluida":"")}
       </p>
+      {current.pending.map(p=><p key={p.at} className="text-xs text-emerald-300 mb-2">Desde el {datePE(new Date(p.at))} · {quotePlan(p.tier,p.addon).name}{p.addon?" + SUNAT":""} · S/ {quotePlan(p.tier,p.addon).amount}</p>)}
 
       {subscription?.status==="trial" && trialDaysLeft>0 && <div className="rounded-lg bg-emerald-500/10 text-emerald-200 p-3 my-3 text-xs">
         <strong>Paga hoy y conserva tu prueba gratis</strong>
@@ -427,8 +430,8 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
           ? `Tu prueba termina el ${datePE(trialEnd)}. Los ${PLAN_DAYS} días pagados se suman al final. Tendrás acceso hasta el ${datePE(new Date(trialEnd.getTime()+PLAN_DAYS*86400000))}.`
           : `Los ${PLAN_DAYS} días pagados se suman al final de tu prueba.`}</p>
       </div>}
-      <div className="rounded-xl border border-slate-700 bg-slate-800/40 p-3 my-3 space-y-3 text-xs text-slate-300">
-        <PlanDetails />
+      <div className="my-3 space-y-3 text-xs text-slate-300">
+        {!showPay && <PlanDetails />}
         <PlanLink />
       </div>
       {!showPay ? (
@@ -445,7 +448,7 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
       ) : (
         <div className="sm:p-3 bg-slate-800/50 border border-slate-700/60 rounded-lg">
           <PaywallScreen
-            embedded isOwner
+            embedded isOwner initial={subscription?.periods?.at(-1)}
             companyId={companyId}
             companyName={companyName}
             getIdToken={getIdToken}
@@ -466,6 +469,7 @@ const SUPPORT_STYLE = {
 };
 
 function SupportTab() {
+  const plan=usePlan();
   const [copied, setCopied] = useState(null);
 
   async function copy(ch) {
@@ -482,7 +486,9 @@ function SupportTab() {
         <p className="flex items-center gap-2 text-[15px] font-bold text-white">
           <LifeBuoy size={16} className="text-amber-400" /> ¿Necesitas ayuda?
         </p>
-        <p className="text-[13px] text-slate-500 mt-0.5">Escríbenos por el canal que prefieras.</p>
+        <p className="text-xs text-slate-400">Escríbenos por el canal que prefieras.</p>
+        {plan.advanced && <a className="inline-flex my-3 px-4 py-2 rounded-lg text-sm bg-emerald-500/10 text-emerald-300 border border-emerald-500/30" target="_blank" rel="noopener noreferrer" href={SUPPORT_CHANNELS.find(ch=>ch.id==="whatsapp").href+"?text="+encodeURIComponent(plan.tier==="max"?"Hola, tengo VestiFlow Max y quisiera coordinar la carga inicial asistida en Excel.":"Hola, solicito soporte prioritario de VestiFlow Pro.")}>{plan.tier==="max"?"Coordinar carga inicial en Excel":"Solicitar soporte prioritario"}</a>}
+        <p className="text-[13px] text-slate-300 mt-0.5">{plan.tier==="start"?"Soporte estándar":plan.tier==="pro"?"Soporte prioritario por WhatsApp":"Soporte prioritario directo por WhatsApp · Solicita tu carga inicial asistida en Excel."}</p>
       </div>
 
       <div className="space-y-2.5">
@@ -525,6 +531,7 @@ function EquipoTab({
   companyId, subscribeTeam, showForm, setShowForm,
   onRegisterEmployee, onChangePermissions, onToggleActive, currentUid,
 }) {
+  const plan=usePlan();
   const [team, setTeam] = useState(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -536,7 +543,9 @@ function EquipoTab({
 
   return (
     <div className="space-y-3">
-      {!showForm ? (
+      {!plan.advanced&&<p className="text-sm text-slate-300">Start · Dueño y un vendedor básico. Los permisos personalizados requieren Pro o Max.</p>}
+      {employees.filter(e=>e.active!==false && e.role!=="owner").length>=plan.users-1 ?
+        <Upgrade>Alcanzaste el límite de {plan.users} usuarios. Desactiva un acceso{plan.tier!=="max"?" o mejora tu plan":""}.</Upgrade> : !showForm ? (
         <button onClick={() => setShowForm(true)}
           className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold text-xs rounded-lg transition-colors">
           <UserPlus size={14} /> Registrar Empleado
@@ -582,6 +591,7 @@ function EquipoTab({
 }
 
 function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
+  const plan=usePlan();
   const isOwner  = emp.role === "owner";
   const isActive = emp.active !== false;
   const [editing, setEditing] = useState(false);
@@ -641,7 +651,7 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
         ) : (
           <>
             <button
-              disabled={isSelf || saving || togglingActive}
+              disabled={!plan.advanced || isSelf || saving || togglingActive}
               onClick={() => {
                 setError("");
                 setDraft(getEffectivePermissions(emp));
@@ -691,6 +701,7 @@ function EmployeeRow({ emp, isSelf, onChangePermissions, onToggleActive }) {
 
 // ── Mini formulario de alta de empleado ───────────────────────────────────────
 export function EmployeeForm({ onSubmit, onCancel }) {
+  const plan=usePlan();
   const [name,        setName]        = useState("");
   const [email,       setEmail]       = useState("");
   const [password,    setPassword]    = useState("");
@@ -755,7 +766,7 @@ export function EmployeeForm({ onSubmit, onCancel }) {
 
       <div>
         <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">Permisos de Acceso</p>
-        <PermissionsEditor value={permissions} onChange={setPermissions} showPresets />
+        {plan.advanced ? <PermissionsEditor value={permissions} onChange={setPermissions} showPresets /> : <p>Vendedor básico · Ver inventario y registrar ventas</p>}
       </div>
 
       <div className="flex gap-2 pt-1">

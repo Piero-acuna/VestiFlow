@@ -1,3 +1,5 @@
+import {usePlan} from "./planContext";
+import {Upgrade} from "./PlanDetails";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { newRequestId } from "../utils/requestId";
 import { supabase } from "../lib/supabaseClient";
@@ -80,6 +82,7 @@ function Resumen({ t }) {
 }
 
 export default function CajaTurno({ companyId, isOwner, turno, setTurno, reservas = false }) {
+  const plan=usePlan();
   const [mode, setMode] = useState(""),
     [amount, setAmount] = useState(""),
     [reason, setReason] = useState("");
@@ -218,12 +221,13 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno, reserva
             Abrir turno
           </button>
         )}
-        {isOwner && !reservas && (
+        {isOwner && !plan.advanced && <Upgrade>Las cajas de empleados y el historial de turnos requieren Pro o Max.</Upgrade>}
+        {isOwner && plan.advanced && !reservas && (
           <button className={button} onClick={() => list(0, "abiertos")}>
             Cajas de empleados
           </button>
         )}
-        {isOwner && !reservas && (
+        {isOwner && plan.advanced && !reservas && (
           <button className={button} onClick={() => list(0)}>
             Historial de turnos
           </button>

@@ -1,3 +1,4 @@
+import {requireAdvanced} from "./services/advanced";
 import GarmentExcel from "./components/GarmentExcel";
 import { catalogRows } from "./utils/importApparel";
 import { exportToExcel } from "./utils/exportExcel";
@@ -65,6 +66,7 @@ export default function WarehouseModule({
     setExportError(false);
     try {
       const data = catalogRows(warehouseProducts,{destination:"almacen",canViewFinance,stockByProduct,locations});
+      await requireAdvanced(companyId);
       await exportToExcel(data,"VestiFlow_Almacen","Almacén");
     } catch { setExportError(true); }
   }

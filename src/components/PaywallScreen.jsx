@@ -15,7 +15,8 @@ import { useState, useEffect, useRef } from "react";
 import { Lock, CreditCard, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { logAndGetErrorMessage, parseJsonResponse } from "../utils/errors";
 
-import { PLAN_AMOUNT_SOLES, PLAN_AMOUNT_CENTS } from "../config/pricing";
+import { PlanDetails,PlanLink } from "./PlanDetails";
+import { quotePlan } from "../config/pricing";
 
 const CULQI_SCRIPT_URL = "https://checkout.culqi.com/js/v4";
 
@@ -32,7 +33,10 @@ function loadCulqiScript() {
   });
 }
 
-export default function PaywallScreen({ isOwner, companyId, companyName, getIdToken, reason, embedded = false }) {
+export default function PaywallScreen({ isOwner, companyId, companyName, getIdToken, reason, embedded = false, initial }) {
+  const [tier,choose]=useState(initial?.tier || "pro");
+  const [addon,setAddon]=useState(initial?.addon || false);
+  const plan=quotePlan(tier,addon);
   const [status, setStatus] = useState("idle"); // idle | loading-widget | charging | review | error | success
   const [errorMsg, setErrorMsg] = useState("");
   const callbackRef = useRef(null);
@@ -68,7 +72,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
       window.Culqi.settings({
         title: companyName || "Vestiflow",
         currency: "PEN",
-        amount: PLAN_AMOUNT_CENTS,
+        amount: plan.amount*100,
       });
       window.Culqi.options({
         lang: "auto",
@@ -89,7 +93,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
           const res = await fetch("/api/culqi-charge", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({ token, companyId }),
+            body: JSON.stringify({ token, companyId,tier,addon }),
           });
           const data = await parseJsonResponse(res);
           if (res.status === 502 && data.reference) {
@@ -122,12 +126,19 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
   // estado). Reutiliza exactamente la misma lógica de arriba (handlePay y los mismos estados) — solo cambia el envoltorio
   // visual: sin el candado grande ni el mensaje de "tu prueba terminó", que
   // no tendrían sentido si la cuenta todavía tiene acceso.
+  const selector=!["success","charging"].includes(status)&&<fieldset disabled={status==="review"||status==="loading-widget"} className="min-w-0 w-full max-w-5xl mb-4 space-y-3 text-sm">
+    <legend className="font-semibold mb-3 text-white">Elige tu próximo periodo de 30 días</legend>
+    <PlanDetails selected={tier} onSelect={value=>{choose(value);setAddon(false);}}/>
+    {tier!=="max"&&<label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={addon} onChange={e=>setAddon(e.target.checked)}/>Agregar facturación electrónica SUNAT por S/ 25 al mes</label>}
+    <p className="text-slate-300">Plan {plan.name}{plan.sunat?" con SUNAT":""} · S/ {plan.amount} por 30 días. El cambio se activa al terminar los días vigentes, sin prorrateo.</p>
+    {tier!=="max"&&<p className="text-xs text-slate-400">Si hay más usuarios que cupos, conservan acceso el dueño y los empleados activos más antiguos. {tier==="start"&&"Antes del cambio, resuelve las reservas y los turnos pendientes. Si tienes 1,000 variantes o más, podrás vender las existentes, pero no agregar otras."}</p>}
+  </fieldset>;
   if (embedded) {
     if (!isOwner) {
       return <p className="text-[11px] text-slate-500">Solo el Dueño puede pagar la suscripción.</p>;
     }
     return (
-      <div className="w-full">
+      <div className="w-full">{selector}
         {status === "success" || status === "charging" ? (
           <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold py-1.5">
             {status === "charging" ? <Loader2 size={14} className="animate-spin flex-shrink-0" /> : <CheckCircle2 size={14} className="flex-shrink-0" />}
@@ -143,7 +154,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
               ? <Loader2 size={14} className="animate-spin flex-shrink-0" />
               : <CreditCard size={14} className="flex-shrink-0" />}
             <span className="truncate">
-              Pagar S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes
+              Pagar S/ {plan.amount.toFixed(2)} / mes
             </span>
           </button>
         )}
@@ -174,6 +185,8 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
           : "Pídele al Dueño de tu empresa que renueve la suscripción para poder seguir trabajando aquí."}
       </p>
 
+      {isOwner && <div className="mb-4 text-amber-300 text-sm"><PlanLink/></div>}
+      {isOwner && selector}
       {isOwner && (
         <>
           {status === "success" || status === "charging" ? (
@@ -190,7 +203,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
               {status === "loading-widget"
                 ? <Loader2 size={16} className="animate-spin" />
                 : <CreditCard size={16} />}
-              Pagar S/ {PLAN_AMOUNT_SOLES.toFixed(2)} / mes
+              Pagar S/ {plan.amount.toFixed(2)} / mes
             </button>
           )}
           {errorMsg && (

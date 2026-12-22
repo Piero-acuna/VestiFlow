@@ -1,8 +1,11 @@
+import {usePlan} from "./planContext";
+import {Upgrade} from "./PlanDetails";
 import { History, Download, RotateCcw, Search } from "lucide-react";
 import { actorOf, methodOf, blankFilters } from "../utils/historyFilter";
 import "./history.css";
 
 export default function HistoryFilters({rows, filters, onChange, labels, onExport, count}) {
+  const plan=usePlan();
   const set = (key,value) => onChange({...filters,[key]:value});
   const options = fn => [...new Set(rows.map(fn).filter(Boolean))].sort();
   const select = (key,title,items) => (
@@ -16,8 +19,8 @@ export default function HistoryFilters({rows, filters, onChange, labels, onExpor
   return <section className="hh">
     <header className="hh-row">
       <div className="flex gap-3 items-center"><span className="hh-icon"><History size={20}/></span>
-        <div><h2>Historial general</h2><p className="text-xs text-slate-400">Inventario · Almacén · Proveedores</p></div></div>
-      <button className="hh-primary" disabled={!count} onClick={onExport}><Download size={16}/>Descargar Excel</button>
+        <div><h2>Historial general</h2><p className="text-xs text-slate-400">{plan.advanced?"Inventario · Almacén · Proveedores":"Inventario"}</p></div></div>
+      {plan.advanced ? <button className="hh-primary" disabled={!count} onClick={onExport}><Download size={16}/>Descargar Excel</button> : <Upgrade>Exportar Excel requiere Pro o Max.</Upgrade>}
     </header>
     <div className="hh-panel hh-filters">
       <div className="hh-row">

@@ -1,3 +1,6 @@
+import {PlanContext} from "./components/planContext";
+import {Upgrade} from "./components/PlanDetails";
+import {planAt} from "./config/pricing";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/InventorySystem.jsx  –  Vestiflow v4.1
 //
@@ -62,8 +65,48 @@ function ModuleLoader() {
 }
 
 export default function InventoryApp() {
-  const { currentUser, userProfile, companyName, logout, registerEmployee, updatePhone } = useAuth();
-  const companyId = userProfile?.companyId;
+  const { currentUser, userProfile: rawProfile, companyName, logout, registerEmployee, updatePhone } = useAuth();
+  const companyId = rawProfile?.companyId;
+  const [subscription, setSubscription] = useState(undefined);
+  useEffect(() => {
+    if (!companyId) return;
+    return subscribeToSubscription(companyId, setSubscription);
+  }, [companyId]);
+
+  const subLoading = !!companyId && subscription === undefined;
+  // El linter del proyecto marca Date.now() como "función impura" en el
+  // cuerpo del componente (react-hooks/purity) — new Date().getTime() es
+  // equivalente y es el patrón que ya usa el resto de la app (ver
+  // DashboardModule.jsx), así que seguimos esa misma convención acá.
+  const now = new Date().getTime();
+  const trialEndsAt = subscription?.trialEndsAt ? new Date(subscription.trialEndsAt).getTime() : null;
+  const paidUntil   = subscription?.paidUntil   ? new Date(subscription.paidUntil).getTime()   : null;
+
+  const isBlocked = !subLoading && (
+    !subscription ||
+    (subscription.status === "trial"  && (!trialEndsAt || trialEndsAt <= now)) ||
+    (subscription.status === "active" && (!paidUntil   || paidUntil   <= now)) ||
+    (subscription.status !== "trial" && subscription.status !== "active")
+  );
+  const blockReason = subscription?.status === "active" ? "expired" : "trial";
+  const trialDaysLeft = (subscription?.status === "trial" && trialEndsAt && trialEndsAt > now)
+    ? Math.ceil((trialEndsAt - now) / 86400000)
+    : null;
+
+  const plan=planAt(subscription,now);
+  const [,refreshTime]=useState(0);
+  const boundary=plan.pending[0]?.at;
+  useEffect(()=>{
+    const next=Date.parse(boundary)|| (subscription?.status==="trial"?trialEndsAt:paidUntil);
+    if(!next || next<=now) return;
+    const tick=()=>refreshTime(t=>t+1);
+    const timer=setTimeout(tick,Math.min(next-now+100,86400000));
+    window.addEventListener("focus",tick);
+    return ()=>{ clearTimeout(timer);window.removeEventListener("focus",tick); };
+  },[boundary,paidUntil,trialEndsAt,subscription,now]);
+  const userProfile=plan.advanced || rawProfile?.role==="owner"?rawProfile:{...rawProfile,permissions:{
+    ver_inventario:rawProfile?.permissions?.ver_inventario===true,registrar_ventas:rawProfile?.permissions?.registrar_ventas===true}};
+
   const userName  = userProfile?.name || currentUser?.email || "Usuario";
   const isOwner   = userProfile?.role === "owner";
   const canManage = isOwner; // solo el Dueño registra/gestiona empleados
@@ -88,6 +131,7 @@ export default function InventoryApp() {
   };
 
 
+  if(!plan.advanced) Object.assign(perms,{verAlmacen:false,gestionarAlmacen:false,verProveedores:false,gestionarProveedores:false});
   const ctx=useOperations(companyId);
   const extra=[
     ["promo","Promociones",<Tags size={16}/>,isOwner],
@@ -116,7 +160,7 @@ export default function InventoryApp() {
     if (!["holds","inventory","movements"].includes(activeTab)) return;
     const timer = setTimeout(refreshOperations, 0);
     return () => clearTimeout(timer);
-  }, [activeTab, refreshOperations]);
+  }, [activeTab, refreshOperations, plan.tier]);
 
   async function handleRegisterEmployee({ name, email, password, permissions }) {
     try {
@@ -154,32 +198,6 @@ export default function InventoryApp() {
   },[companyId]);
   const billingReady=!!companyId && billingState?.id===companyId;
   const billing=billingReady?billingState.billing:null;
-  const [subscription, setSubscription] = useState(undefined);
-  useEffect(() => {
-    if (!companyId) return;
-    return subscribeToSubscription(companyId, setSubscription);
-  }, [companyId]);
-
-  const subLoading = !!companyId && subscription === undefined;
-  // El linter del proyecto marca Date.now() como "función impura" en el
-  // cuerpo del componente (react-hooks/purity) — new Date().getTime() es
-  // equivalente y es el patrón que ya usa el resto de la app (ver
-  // DashboardModule.jsx), así que seguimos esa misma convención acá.
-  const now = new Date().getTime();
-  const trialEndsAt = subscription?.trialEndsAt ? new Date(subscription.trialEndsAt).getTime() : null;
-  const paidUntil   = subscription?.paidUntil   ? new Date(subscription.paidUntil).getTime()   : null;
-
-  const isBlocked = !subLoading && (
-    !subscription ||
-    (subscription.status === "trial"  && (!trialEndsAt || trialEndsAt <= now)) ||
-    (subscription.status === "active" && (!paidUntil   || paidUntil   <= now)) ||
-    (subscription.status !== "trial" && subscription.status !== "active")
-  );
-  const blockReason = subscription?.status === "active" ? "expired" : "trial";
-  const trialDaysLeft = (subscription?.status === "trial" && trialEndsAt && trialEndsAt > now)
-    ? Math.ceil((trialEndsAt - now) / 86400000)
-    : null;
-
   // "products" y "suppliers" se cargan UNA sola vez acá (InventorySystem
   // ya los necesitaba para el indicador de stock bajo del header) y se
   // pasan como prop a Dashboard e Inventario en vez de que cada uno abra su
@@ -207,7 +225,7 @@ export default function InventoryApp() {
   const smartAlerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots });
 
   return (
-    <div className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
+    <PlanContext.Provider value={plan}><div key={companyId+plan.tier+plan.sunat} className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6">
           <div className="flex items-center justify-between h-[52px] sm:h-14 gap-2">
@@ -270,7 +288,7 @@ export default function InventoryApp() {
             companyId={companyId}
             companyName={companyName}
             getIdToken={() => currentUser.getIdToken()}
-            reason={blockReason}
+            reason={blockReason} initial={subscription?.periods?.at(-1)}
           />
         ) : view === "panel" ? (
           <PanelPage billing={billing} billingReady={billingReady} onSaveBilling={data=>updateCompanyBilling(companyId,data)}
@@ -316,6 +334,8 @@ export default function InventoryApp() {
             {!companyId ? (
               <div className="flex items-center justify-center py-20"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
             ) : (
+              !plan.advanced && ["warehouse","suppliers","promo","holds"].includes(activeTab) ?
+              <Upgrade>{visibleTabs.find(t=>t.id===activeTab)?.label} está disponible en Pro y Max. El dueño puede cambiar el plan en Panel → Mis Datos.</Upgrade> :
               <Suspense fallback={<ModuleLoader />}>
                 {activeTab === "dashboard" && (
                   <DashboardModule companyId={companyId} userName={userName} companyName={companyName}
@@ -368,6 +388,6 @@ export default function InventoryApp() {
         )}
       </div>
       <LegalFooter className="py-5 px-4 border-t border-slate-800/60" />
-    </div>
+    </div></PlanContext.Provider>
   );
 }

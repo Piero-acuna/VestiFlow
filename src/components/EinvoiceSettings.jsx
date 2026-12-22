@@ -43,7 +43,7 @@ export default function EinvoiceSettings({ companyId, companyName }) {
     let alive = true;
     getEinvoiceSettings(companyId,profile)
       .then((s) => { if (alive) setForm({ ...EMPTY, ...s, apiToken: "" }); })
-      .catch((e) => { if (alive) {setLoadFailed(true); setError(logAndGetErrorMessage(e, "Error al leer la facturación electrónica:", "No se pudo cargar la configuración.")); } })
+      .catch((e) => { if (alive) {setLoadFailed(true); logAndGetErrorMessage(e, "Error al leer la facturación electrónica:", "No pudimos consultar el estado de la facturación electrónica en este momento. Intenta nuevamente."); setError("No pudimos consultar el estado de la facturación electrónica en este momento. Intenta nuevamente."); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [companyId, retry, profile]);
@@ -248,7 +248,7 @@ export default function EinvoiceSettings({ companyId, companyName }) {
         </button>
       ) : (
         <div role="alertdialog" aria-label="Confirmar borrado" className="p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg space-y-2">
-          <p className="text-[11px] text-red-300 leading-snug">¿Borrar solo la configuración de <strong>{label}</strong>? {libre && "El vínculo del distribuidor en Vercel seguirá intacto."} Se conservarán las demás configuraciones, los comprobantes y la numeración.</p>
+          <p className="text-[11px] text-red-300 leading-snug">¿Borrar solo la configuración de <strong>{label}</strong>? {libre && "El vínculo del distribuidor seguirá intacto."} Se conservarán las demás configuraciones, los comprobantes y la numeración.</p>
           <div className="flex gap-2">
             <button type="button" onClick={handleDelete} disabled={saving} className="flex-1 py-2 bg-red-500 hover:bg-red-400 disabled:bg-slate-700 text-white text-xs font-semibold rounded-lg">Sí, borrar</button>
             <button type="button" onClick={() => setConfirmDel(false)} className="px-3 py-2 text-xs text-slate-400 hover:text-slate-200">Cancelar</button>

@@ -1,3 +1,6 @@
+import {requireAdvanced} from "../services/advanced";
+import {usePlan} from "../components/planContext";
+import {Upgrade} from "../components/PlanDetails";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/modules/InventoryModule.jsx
 // Módulo 1 — Inventario: catálogo de productos, alta/edición/baja, ajustes de
@@ -63,6 +66,7 @@ const InventoryModule = ({ held = {},
   companyId, userName, canPurchase, canCreate, canEdit, canDelete, canViewFinance, canManageWarehouse,
   products, loadingProducts: loadingP, locations = [], warehouseProducts = [],
 }) => {
+  const plan=usePlan();
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   // "products" y "suppliers" YA NO se suscriben acá — llegan como prop
@@ -170,6 +174,7 @@ const InventoryModule = ({ held = {},
   const handleExportInventory = async () => {
     const rows = restocking ? replenishmentRows(filtered) : catalogRows(products,{destination:"piso",held,canViewFinance});
     try {
+      await requireAdvanced(companyId);
       await exportToExcel(rows, restocking ? "Vestiflow_Reposicion" : "Vestiflow_Inventario", restocking ? "Reposición" : "Inventario");
     } catch (err) {
       logError("Error al exportar inventario:", err);
@@ -482,11 +487,11 @@ const InventoryModule = ({ held = {},
             <h2 className="text-lg font-bold tracking-tight">Inventario</h2>
             <p className="text-xs text-slate-400">Piso de venta · Elige un estado para filtrar</p>
           </div>
-          <button type="button" aria-pressed={restocking}
+          {plan.advanced ? <button type="button" aria-pressed={restocking}
             onClick={() => { setRestocking(!restocking); setStatusFilter("Todos"); resetPage(); }}
             className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border ${restocking ? "bg-amber-400 border-amber-400 text-slate-950" : "bg-amber-400/10 text-amber-300 border-amber-400/30 hover:bg-amber-400/20"}`}>
             <ListPlus size={17} /> {restocking ? "Salir de reposición" : "Plan de reposición"}
-          </button>
+          </button> : <Upgrade>Excel y el plan de reposición requieren Pro o Max.</Upgrade>}
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
           {stats.map(({label, icon, color}, i) => {
@@ -530,7 +535,7 @@ const InventoryModule = ({ held = {},
             <ClipboardCheck size={14} /> <span className="hidden sm:inline">Conteo</span>
           </button>
         )}
-        {products.length > 0 && (
+        {plan.advanced && products.length > 0 && (
           <button type="button" disabled={restocking && !filtered.length} onClick={handleExportInventory} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
             <FileSpreadsheet size={14} /> <span className="inline">{restocking ? "Exportar reposición" : "Exportar inventario"}</span>
           </button>
@@ -541,10 +546,10 @@ const InventoryModule = ({ held = {},
         </button>}
         {canCreate && (
           <>
-            <button onClick={() => setShowImport(true)}
+            {plan.advanced && <button onClick={() => setShowImport(true)}
               className="flex items-center gap-2 px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-sm rounded-lg transition-colors">
               <FileSpreadsheet size={15} /> <span className="inline">Importar</span><span className="hidden sm:inline">Excel</span>
-            </button>
+            </button>}
             <button onClick={() => setShowNewProd(true)}
               className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-sm rounded-lg transition-colors">
               <Plus size={15} /> Prenda
@@ -1099,7 +1104,7 @@ const InventoryModule = ({ held = {},
         </div>
       )}
 
-      {showImport && canCreate && <GarmentExcel destination="piso" companyId={companyId} userName={userName}
+      {plan.advanced && showImport && canCreate && <GarmentExcel destination="piso" companyId={companyId} userName={userName}
         products={products} warehouseProducts={warehouseProducts} locations={locations} canPurchase={canPurchase}
         onClose={()=>setShowImport(false)} />}
 

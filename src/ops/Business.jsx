@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Holds, Promos } from "./Retail";
 import { day, money, sum, ops } from "./core";
 import { Table, Field, Stats, Form } from "./Widgets";
-import { PLAN_AMOUNT_SOLES } from "../config/pricing";
+import { planAt } from "../config/pricing";
 function Admin({ ctx }) {
   const [data, set] = useState({});
   useEffect(() => {
@@ -40,7 +40,7 @@ function Admin({ ctx }) {
       />
       <p className="hint">
         Referencia mensual a tarifa completa para las cuentas activas{" "}
-        {money(active * PLAN_AMOUNT_SOLES)}. Puede incluir cortesías y no
+        {money(sum(companies.filter(x=>x.status==="active" && new Date(x.paid_until)>now),x=>planAt(x).amount))}. Puede incluir cortesías y no
         representa cobros confirmados.
       </p>
       <Table

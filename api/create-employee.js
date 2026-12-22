@@ -1,3 +1,4 @@
+import {planAt} from "../src/config/pricing.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // api/create-employee.js  —  NUEVO endpoint, no existía en la versión Firebase
 // POST /api/create-employee
@@ -81,7 +82,7 @@ export default async function handler(req, res) {
     // final de este control.
     const { data: subscription, error: subErr } = await admin
       .from("subscriptions")
-      .select("status, trial_ends_at, paid_until")
+      .select("status, trial_ends_at, paid_until, periods")
       .eq("company_id", companyId)
       .maybeSingle();
     if (subErr) throw subErr;
@@ -93,6 +94,12 @@ export default async function handler(req, res) {
       return res.status(403).json({ ok: false, error: "No puedes registrar empleados hasta renovar tu suscripción." });
     }
 
+    const plan=planAt(subscription);
+    if(!plan.advanced && Object.entries(permissions).some(([key,on])=>on && !["ver_inventario","registrar_ventas"].includes(key)))
+      return res.status(403).json({ok:false,error:"El plan Start permite un vendedor básico. Mejora a Pro para usar permisos avanzados."});
+    const seats=await admin.from("users").select("id",{count:"exact",head:true}).eq("company_id",companyId).eq("active",true);
+    if(seats.error) throw seats.error;
+    if(seats.count>=plan.users) return res.status(409).json({ok:false,error:"Alcanzaste el límite de usuarios. Desactiva una cuenta o mejora tu plan."});
     // 1. Cuenta de Auth del empleado.
     const { data: created, error: createErr } = await admin.auth.admin.createUser({
       email,

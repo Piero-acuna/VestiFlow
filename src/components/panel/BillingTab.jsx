@@ -1,3 +1,5 @@
+import {usePlan} from "../planContext";
+import {Upgrade} from "../PlanDetails";
 import {useDocumentFill} from "../../hooks/useDocumentFill";
 // L-07: pestaña "Facturación" del Panel (datos del Dueño para emitir comprobantes), extraída de RolePanel.jsx sin cambios de comportamiento.
 import { useState } from "react";
@@ -18,6 +20,7 @@ const billingToForm = (billing) => ({
 });
 
 export default function BillingTab({ billing, onSave, companyId, companyName }) {
+  const plan=usePlan();
   const [form, setForm] = useState(() => billingToForm(billing));
   const [saving,  setSaving]  = useState(false);
   const lookup=useDocumentFill({companyId,mode:"billing",setForm,disabled:saving});
@@ -165,8 +168,9 @@ export default function BillingTab({ billing, onSave, companyId, companyName }) 
       )}
 
       </fieldset>
-      {companyId && <EinvoiceSettings key={companyId} companyName={companyName} companyId={companyId} />}
-      {companyId && <EinvoiceDocuments owner companyId={companyId} />}
+      {!plan.sunat && <Upgrade>Para emitir comprobantes electrónicos, agrega SUNAT por S/ 25 al mes o elige Max. Los comprobantes internos siguen disponibles.</Upgrade>}
+      {companyId && plan.sunat && <EinvoiceSettings key={companyId} companyName={companyName} companyId={companyId} />}
+      {companyId && plan.sunat && <EinvoiceDocuments owner companyId={companyId} />}
     </div>
   );
 }

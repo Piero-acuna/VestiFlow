@@ -1,3 +1,4 @@
+import {usePlan} from "../planContext";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/inventory/NewGarmentModal.jsx
 // Formulario "Nueva Prenda": identificación, precios, variantes (tallas × colores),
@@ -29,6 +30,7 @@ export default function NewGarmentModal({
   // que ya tiene fotos las reutiliza (un color nuevo sube las suyas).
   base = null,
 }) {
+  const plan=usePlan();
   const { companyCurrency } = useAuth();
   const sym = companyCurrency.currencySymbol;
 
@@ -134,6 +136,7 @@ export default function NewGarmentModal({
   const handleSave = async () => {
     setError("");
     const name = form.name.trim();
+    if(destination==="piso" && products.length+matrix.length>plan.variants) return setError("Start admite hasta 1,000 variantes. Mejora a Pro para agregar más.");
     if (!name) return setError("Escribe el nombre de la prenda.");
     if (!form.sku.trim()) return setError("El SKU no puede estar vacío.");
     if (!fullMatrix.length) return setError("Elige al menos una talla y un color para armar las variantes.");

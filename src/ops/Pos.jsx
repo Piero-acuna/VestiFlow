@@ -1,3 +1,4 @@
+import {usePlan} from "../components/planContext";
 import { money, methods, sum } from "./core";
 export function Checkout({
   ctx,
@@ -7,6 +8,7 @@ export function Checkout({
   payment,
   setPayment,
 }) {
+  const plan=usePlan();
   const set = (key, value) => setOptions((prev) => ({ ...prev, [key]: value }));
   const holds = ctx
     .list("hold")
@@ -34,12 +36,12 @@ export function Checkout({
             />
           </label>
         )}
-        <button
+        {plan.advanced&&<button
           type="button"
           onClick={() => set("revision", (o.revision || 0) + 1)}
         >
           Actualizar promociones
-        </button>
+        </button>}
       </div>
       {price.error && <p role="alert">{price.error}</p>}
       {price.quote?.discount > 0 && (

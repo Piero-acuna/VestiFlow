@@ -1,3 +1,5 @@
+import {usePlan} from "./planContext";
+import {Upgrade} from "./PlanDetails";
 import { printTestTicket } from "../utils/printTestTicket";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/DeviceSettingsView.jsx
@@ -583,12 +585,13 @@ function PrinterSection({ value, onChange, capabilities }) {
 
 // ── Vista principal (pestaña del Panel) ──────────────────────────────────────
 export default function DeviceSettingsView({ companyId, userId }) {
-  const [shared, setShared] = useState(() => isTemporary(companyId, userId));
+  const plan=usePlan();
+  const [shared, setShared] = useState(() => plan.advanced && isTemporary(companyId, userId));
   const [legacy, setLegacy] = useState(hasLegacy);
   const [revision, setRevision] = useState({ scanner: 0, printer: 0 });
   const [notice, setNotice] = useState("");
   const [settings, setSettings] = useState(() =>
-    loadDeviceSettings(companyId, userId),
+    plan.advanced ? loadDeviceSettings(companyId, userId) : {...loadDeviceSettings(companyId,userId),printer:{...DEFAULT_SETTINGS.printer}},
   );
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -709,7 +712,7 @@ export default function DeviceSettingsView({ companyId, userId }) {
         Olvidar lector
       </button>
       <div className="border-t border-slate-800" />
-      <PrinterSection
+      {plan.advanced ? <><PrinterSection
         key={"p" + revision.printer}
         value={settings.printer}
         onChange={(printer) => {
@@ -726,9 +729,9 @@ export default function DeviceSettingsView({ companyId, userId }) {
         onClick={() => forget("printer")}
       >
         Olvidar impresora
-      </button>
+      </button></> : <Upgrade>La impresora directa y el modo Equipo compartido requieren Pro o Max.</Upgrade>}
       <div className="pt-4 border-t border-slate-700">
-        <label className="mb-4 flex items-center gap-2 text-xs text-slate-300">
+        {plan.advanced && <label className="mb-4 flex items-center gap-2 text-xs text-slate-300">
           <input
             className="accent-amber-500 size-4"
             type="checkbox"
@@ -740,7 +743,7 @@ export default function DeviceSettingsView({ companyId, userId }) {
             }}
           />
           Equipo compartido · Usar preferencias temporales
-        </label>
+        </label>}
         {shared && (
           <p className="mb-3 text-xs text-amber-200">
             Al guardar se quitan las preferencias permanentes de tu cuenta en

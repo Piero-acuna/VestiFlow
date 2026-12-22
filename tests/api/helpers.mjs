@@ -1,4 +1,4 @@
-import { PLAN_AMOUNT_CENTS } from "../../src/config/pricing.js";
+const PLAN_AMOUNT_CENTS=9900;
 // Dobles de prueba para los endpoints /api (sin red, sin Supabase real).
 import { randomUUID } from "node:crypto";
 
