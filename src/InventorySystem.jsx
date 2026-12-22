@@ -327,7 +327,7 @@ export default function InventoryApp() {
                     loadingWarehouse={loadingWarehouse} assortedLots={assortedLots} />
                 )}
                 {activeTab === "inventory" && (
-                  <InventoryModule held={ctx.held} companyId={companyId} userName={userName}
+                  <InventoryModule canPurchase={perms.registrarCompras} held={ctx.held} companyId={companyId} userName={userName}
                     canCreate={perms.crearProductos} canEdit={perms.editarProductos}
                     canDelete={perms.eliminarRegistros} canViewFinance={perms.verMetricas}
                     canManageWarehouse={perms.gestionarAlmacen}

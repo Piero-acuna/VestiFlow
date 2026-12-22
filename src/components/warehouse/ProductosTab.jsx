@@ -1,3 +1,5 @@
+import { BarcodeScanner } from "../BarcodeUI";
+import { ScanBarcode } from "lucide-react";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/warehouse/ProductosTab.jsx
 // Pestaña "📦 Mis Productos" (catálogo propio del almacén). Aquí se EDITA lo
@@ -31,6 +33,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
   const [form,     setForm]     = useState(EMPTY_FORM);
   const [saving,   setSaving]   = useState(false);
   const [error,    setError]    = useState("");
+  const [scanning,setScanning] = useState(false);
   const [search,   setSearch]   = useState("");
   const [stockFor, setStockFor] = useState(null); // producto para el que se abrió "Agregar Stock"
   // Cambiar de ubicación (dentro del panel de Editar) — mueve TODO el stock
@@ -163,7 +166,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
   }
 
   const filtered = warehouseProducts.filter(p =>
-    p.name?.toLowerCase().includes(search.toLowerCase()) || p.sku?.toLowerCase().includes(search.toLowerCase())
+    p.barcode?.toLowerCase().includes(search.toLowerCase()) || p.name?.toLowerCase().includes(search.toLowerCase()) || p.sku?.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -171,7 +174,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
       <div className="flex items-start gap-2 p-3 bg-sky-500/10 border border-sky-500/30 rounded-xl text-xs text-sky-300">
         <Info size={14} className="flex-shrink-0 mt-0.5" />
         <span>
-          Las prendas nuevas se crean desde <strong>Inventario → + Prenda → destino "Almacén"</strong>, eligiendo su ubicación. Acá puedes editar los que ya existen, agregarles más stock, o revisar dónde está guardado cada uno.
+          Puedes importar desde Excel o crear prendas desde <strong>Inventario → + Prenda → destino "Almacén"</strong>, eligiendo su ubicación. Acá puedes editar los que ya existen, agregarles más stock, o revisar dónde está guardado cada uno.
         </span>
       </div>
 
@@ -181,6 +184,8 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar…"
             className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
         </div>
+        <button type="button" className="flex items-center gap-2 rounded-lg border border-slate-700 p-2 text-amber-300 text-sm" onClick={()=>setScanning(true)}><ScanBarcode size={16}/>Escanear</button>
+        {scanning && <BarcodeScanner onDetected={value=>{setSearch(value);setScanning(false);}} onClose={()=>setScanning(false)}/>}
         {filtered.length > 0 && (() => {
           const allOpen = filtered.every(p => expanded.has(p.id));
           return (

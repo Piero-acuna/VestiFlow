@@ -14,19 +14,19 @@ import {
 } from "./apparel";
 
 export const APPAREL_IMPORT_HEADERS = [
-  "Nombre", "Categoría", "Marca", "Descripción", "SKU base",
+  "SKU", "Código de barras", "Fotos (URL)", "Nombre", "Categoría", "Marca", "Descripción", "SKU base",
   "Talla", "Color", "Precio de Venta", "Costo", "Stock Inicial", "Stock Mínimo",
   "Destino (Piso/Almacén)", "Ubicación (solo Almacén)", "Registrar como compra (Sí/No)",
 ];
 
 export const APPAREL_IMPORT_EXAMPLE = [
-  { "Nombre": "Polo Oversize Algodón", "Categoría": "Polos", "Marca": "Basics Co.", "Descripción": "Algodón pima 180g", "SKU base": "",
+  { "SKU": "", "Código de barras": "", "Fotos (URL)": "", "Nombre": "Polo Oversize Algodón", "Categoría": "Polos", "Marca": "Basics Co.", "Descripción": "Algodón pima 180g", "SKU base": "",
     "Talla": "M", "Color": "Negro", "Precio de Venta": 59.9, "Costo": 28, "Stock Inicial": 6, "Stock Mínimo": 2,
     "Destino (Piso/Almacén)": "Piso", "Ubicación (solo Almacén)": "", "Registrar como compra (Sí/No)": "No" },
-  { "Nombre": "Polo Oversize Algodón", "Categoría": "Polos", "Marca": "Basics Co.", "Descripción": "", "SKU base": "",
+  { "SKU": "", "Código de barras": "", "Fotos (URL)": "", "Nombre": "Polo Oversize Algodón", "Categoría": "Polos", "Marca": "Basics Co.", "Descripción": "", "SKU base": "",
     "Talla": "L", "Color": "Negro", "Precio de Venta": 59.9, "Costo": 28, "Stock Inicial": 4, "Stock Mínimo": 2,
     "Destino (Piso/Almacén)": "Piso", "Ubicación (solo Almacén)": "", "Registrar como compra (Sí/No)": "No" },
-  { "Nombre": "Jean Slim", "Categoría": "Jeans", "Marca": "", "Descripción": "", "SKU base": "",
+  { "SKU": "", "Código de barras": "", "Fotos (URL)": "", "Nombre": "Jean Slim", "Categoría": "Jeans", "Marca": "", "Descripción": "", "SKU base": "",
     "Talla": "32", "Color": "Azul", "Precio de Venta": 99, "Costo": 45, "Stock Inicial": 12, "Stock Mínimo": 3,
     "Destino (Piso/Almacén)": "Almacén", "Ubicación (solo Almacén)": "Estante A", "Registrar como compra (Sí/No)": "No" },
 ];
@@ -54,16 +54,20 @@ const baseOfSku = (sku) => String(sku || "").split("-")[0];
 export function parseApparelImportRows(rawRows, ctx) {
   const { products = [], warehouseProducts = [], locations = [] } = ctx;
   const catalogs = { piso: products, almacen: warehouseProducts };
-  const usedSkus = new Set([...products, ...warehouseProducts].map(p => p.sku).filter(Boolean));
+  const index = rows => ({
+    skus: new Set(rows.map(p => fold(p.sku)).filter(Boolean)),
+    codes: new Set(rows.flatMap(p => [p.barcode,...(p.presentations || []).map(x => x.barcode)]).map(fold).filter(Boolean)),
+  });
+  const identity = { piso: index(products), almacen: index(warehouseProducts) };
 
   // Índice del catálogo: por (destino, nombre base) → { styleId, baseSku, variants:Set }
   const existing = { piso: new Map(), almacen: new Map() };
   for (const dest of ["piso", "almacen"]) {
     for (const p of catalogs[dest]) {
-      if (!p.styleId) continue;
+
       const k = fold(p.baseName || p.name);
       if (!existing[dest].has(k)) existing[dest].set(k, { styleId: p.styleId, baseSku: baseOfSku(p.sku), variants: new Set() });
-      existing[dest].get(k).variants.add(variantKey(p.size || "", p.color || ""));
+      existing[dest].get(k).variants.add(variantKey(normalizeSize(p.size || NO_SIZE), normalizeColor(p.color || NO_COLOR)));
     }
   }
 
@@ -71,7 +75,8 @@ export function parseApparelImportRows(rawRows, ctx) {
   let skuCounter = parseInt(nextStyleSku(products, warehouseProducts), 10);
   const out = [];
 
-  rawRows.forEach((raw, i) => {
+  rawRows.forEach((input, i) => {
+    const raw = normalizeColumns(input);
     const label = `Fila ${i + 2}: ${squeeze(raw["Nombre"]) || "(sin nombre)"}${raw["Talla"] || raw["Color"] ? ` · ${squeeze(raw["Talla"])} ${squeeze(raw["Color"])}`.trimEnd() : ""}`;
     const fail = (error) => out.push({ ok: false, label, error });
 
@@ -80,15 +85,19 @@ export function parseApparelImportRows(rawRows, ctx) {
 
     // Destino
     const destRaw = fold(raw["Destino (Piso/Almacén)"]);
-    let destination = "piso";
+    let destination = ctx.destination || "piso";
     if (destRaw) {
       if (["piso", "piso de venta", "tienda"].includes(destRaw)) destination = "piso";
       else if (["almacen", "bodega"].includes(destRaw)) destination = "almacen";
       else return fail('"Destino" debe ser "Piso" o "Almacén".');
     }
+    if (ctx.destination && destination !== ctx.destination) return fail("El destino de la fila no coincide con este módulo.");
+    if (destination === "piso" && !isBlank(raw["Ubicación (solo Almacén)"])) return fail("Esta fila tiene ubicación. Usa Importar en Almacén.");
     let locationId = null; let locationName = "";
-    if (destination === "almacen") {
-      const loc = locations.find(l => fold(l.name) === fold(raw["Ubicación (solo Almacén)"]));
+    if (destination === "almacen" && (!isBlank(raw["Ubicación (solo Almacén)"]) || num(raw["Stock Inicial"]) > 0)) {
+      const matching = locations.filter(l => fold(l.name) === fold(raw["Ubicación (solo Almacén)"]));
+      if (matching.length > 1) return fail("Hay varias ubicaciones con el mismo nombre. Diferéncialas antes de importar.");
+      const loc = matching[0];
       if (isBlank(raw["Ubicación (solo Almacén)"])) return fail('Para el Almacén indica la "Ubicación".');
       if (!loc) return fail(`La ubicación "${squeeze(raw["Ubicación (solo Almacén)"])}" no existe en Almacén (créala primero).`);
       locationId = loc.id; locationName = loc.name;
@@ -99,6 +108,8 @@ export function parseApparelImportRows(rawRows, ctx) {
     const cost = num(raw["Costo"]);
     const stock = num(raw["Stock Inicial"]);
     const minStock = num(raw["Stock Mínimo"]);
+    if ([price,cost].some(x => x !== null && (!Number.isFinite(x) || x > 999999999 || Math.abs(x*100-Math.round(x*100))>0.00002))) return fail("Revisa precio y costo. Se aceptan hasta dos decimales.");
+    if ([stock,minStock].some(x => x > 2147483647)) return fail("El stock excede el máximo.");
     if (Number.isNaN(price) || (price !== null && price < 0)) return fail('"Precio de Venta" no es válido.');
     if (destination === "piso" && !(price > 0)) return fail('Indica el "Precio de Venta" (mayor que 0).');
     if (Number.isNaN(cost) || (cost !== null && cost < 0)) return fail('"Costo" no es válido.');
@@ -109,6 +120,18 @@ export function parseApparelImportRows(rawRows, ctx) {
     const color = isBlank(raw["Color"]) ? NO_COLOR : normalizeColor(raw["Color"]);
     const vkey = variantKey(size, color);
 
+    const sku = squeeze(raw.SKU);
+    const barcode = String(raw["Código de barras"] ?? "").trim();
+    if (barcode && !/^[ -~]{1,80}$/.test(barcode)) return fail("Código de barras inválido.");
+    const photos = String(raw["Fotos (URL)"] || "").split(/[|\n]/).map(x=>x.trim()).filter(Boolean);
+    if (photos.length > 6 || photos.some(url => {
+      try { return new URL(url).protocol !== "https:"; } catch { return true; }
+    })) return fail("Usa hasta seis enlaces HTTPS de fotos separados por |.");
+    const purchase = raw["Registrar como compra (Sí/No)"];
+    if (!isBlank(purchase) && !yes(purchase) && !["no","n","false","0"].includes(fold(purchase))) return fail("Registrar como compra admite Sí o No.");
+    if (yes(purchase) && destination === "almacen") return fail("Las entradas al almacén se registran como stock inicial. Usa No.");
+    if (yes(purchase) && ctx.canPurchase === false) return fail("No tienes permiso para registrar compras.");
+    if (yes(purchase) && stock > 0 && !cost) return fail("Indica el costo de compra.");
     // Prenda (grupo)
     const gkey = `${destination}|${fold(name)}`;
     let g = groups.get(gkey);
@@ -119,13 +142,28 @@ export function parseApparelImportRows(rawRows, ctx) {
         styleId: ex?.styleId || newStyleId(),
         baseSku: ex?.baseSku || givenBase || String(skuCounter++).padStart(3, "0"),
         existingVariants: ex?.variants || new Set(),
-        seen: new Set(), rows: [],
+        seen: new Map(), rows: [],
       };
       groups.set(gkey, g);
     }
+    if (squeeze(raw["SKU base"]) && fold(g.baseSku) !== fold(raw["SKU base"])) return fail("El SKU base no coincide con el de esta prenda.");
     if (g.existingVariants.has(vkey)) return fail(`Ya existe "${name}" en ${size} / ${color}.`);
-    if (g.seen.has(vkey)) return fail(`"${name}" ${size} / ${color} está repetida en el archivo.`);
-    g.seen.add(vkey);
+    const previous = g.seen.get(vkey);
+    const signature = JSON.stringify([sku,barcode,price,cost,minStock,photos,raw["Marca"],raw["Categoría"],raw["Descripción"]]);
+    if (previous) {
+      if (destination !== "almacen" || !locationId || previous.values.locations.some(l=>!l.locationId || l.locationId===locationId))
+        return fail(`"${name}" ${size} / ${color} está repetida en el archivo.`);
+      if (signature !== previous.signature) return fail("La misma variante tiene datos diferentes entre ubicaciones.");
+      previous.values.locations.push({locationId,locationName,qty:stock ?? 0});
+      previous.values.stock += stock ?? 0;
+      previous.label += " + fila " + (i+2) + " · " + locationName;
+      return;
+    }
+    const {skus,codes} = identity[destination];
+    if (sku && skus.has(fold(sku))) return fail("SKU repetido en este catálogo o archivo.");
+    if (barcode && codes.has(fold(barcode))) return fail("Código de barras repetido en este catálogo o archivo.");
+    if (sku) skus.add(fold(sku));
+    if (barcode) codes.add(fold(barcode));
 
     const entry = {
       ok: true, label,
@@ -136,9 +174,10 @@ export function parseApparelImportRows(rawRows, ctx) {
         price: price ?? 0, cost: cost ?? 0, stock: stock ?? 0, minStock: minStock ?? 2,
         destination, locationId, locationName,
         registerAsPurchase: yes(raw["Registrar como compra (Sí/No)"]) && (cost ?? 0) > 0 && (stock ?? 0) > 0,
-        sku: "",
+        sku, barcode, photos, locations: [{locationId,locationName,qty:stock ?? 0}],
       },
     };
+    g.seen.set(vkey,{values:entry.values,signature});
     g.rows.push(entry);
     out.push(entry);
   });
@@ -147,11 +186,58 @@ export function parseApparelImportRows(rawRows, ctx) {
   for (const g of groups.values()) {
     const skus = buildVariantSkus(g.baseSku, g.rows.map(r => ({ key: r.values.vkey, size: r.values.size, color: r.values.color })));
     for (const r of g.rows) {
+      if (r.values.sku) continue;
+      const usedSkus = identity[r.values.destination].skus;
       let sku = skus[r.values.vkey]; let n = 2;
-      while (usedSkus.has(sku)) sku = `${skus[r.values.vkey]}-${n++}`;
-      usedSkus.add(sku);
+      while (usedSkus.has(fold(sku))) sku = `${skus[r.values.vkey]}-${n++}`;
+      usedSkus.add(fold(sku));
       r.values.sku = sku;
     }
   }
   return out;
+}
+
+const columns = new Map(APPAREL_IMPORT_HEADERS.map(h => [fold(h),h]));
+function normalizeColumns(input) {
+  const row = Object.create(null);
+  for (const [key,value] of Object.entries(input)) {
+    const name = fold(key).replace(/ \(s\/\)$/,"");
+    const aliases = { stock:"Stock Inicial", destino:"Destino (Piso/Almacén)", ubicacion:"Ubicación (solo Almacén)", barcode:"Código de barras", "sku variante":"SKU" };
+    row[columns.get(name) || aliases[name] || key] = value;
+  }
+  return row;
+}
+
+export function apparelTemplate(destination, locations = []) {
+  const wh = destination === "almacen";
+  const headers = APPAREL_IMPORT_HEADERS.filter(h => wh ? !h.startsWith("Registrar") : !h.startsWith("Ubicación"));
+  const examples = APPAREL_IMPORT_EXAMPLE.slice(0,2).map((item,i) => {
+    const row = {...item, SKU: i ? "POL-L-NEG" : "POL-M-NEG", "SKU base":"POL",
+      "Código de barras": i ? "00012346" : "00012345",
+      "Destino (Piso/Almacén)": wh ? "Almacén" : "Piso",
+      "Ubicación (solo Almacén)":locations[0]?.name || "Estante A"};
+    return Object.fromEntries(headers.map(h=>[h,row[h]]));
+  });
+  return {headers, examples};
+}
+
+export function catalogRows(items,{destination,canViewFinance,held={},stockByProduct={},locations=[]}) {
+  const wh = destination === "almacen";
+  const names = new Map(locations.map(l=>[l.id,l.name]));
+  return items.flatMap(p=>{
+    const stock = stockByProduct[p.id] || [];
+    const positions = wh && stock.length ? stock : [{qty:wh ? 0 : p.stock}];
+    return positions.map(s=>({
+      "Nombre":p.baseName || p.name, "Categoría":p.category || "", "Marca":p.brand || "",
+      "Descripción":p.description || "", "SKU base":baseOfSku(p.sku), "SKU":String(p.sku || ""),
+      "Código de barras":String(p.barcode || ""), "Talla":p.size || "", "Color":p.color || "",
+      "Precio de Venta":Number(wh?p.unitPrice:p.price)||0,
+      ...(canViewFinance ? {"Costo":Number(p.cost)||0} : {}),
+      "Stock":Number(s.qty)||0, "Stock Mínimo":p.minStock ?? 0,
+      "Destino (Piso/Almacén)":wh?"Almacén":"Piso",
+      ...(wh ? {"Ubicación (solo Almacén)":names.get(s.locationId)||s.locationName||""} :
+        {"Registrar como compra (Sí/No)":"No","Reservado":held[p.id]||0,"Disponible":Math.max(0,(s.qty||0)-(held[p.id]||0))}),
+      "Fotos (URL)":(p.photos || []).join(" | "),
+    }));
+  });
 }

@@ -1,3 +1,6 @@
+import GarmentExcel from "./components/GarmentExcel";
+import { catalogRows } from "./utils/importApparel";
+import { exportToExcel } from "./utils/exportExcel";
 import WarehouseValues from "./components/WarehouseValues";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/WarehouseModule.jsx
@@ -10,7 +13,7 @@ import WarehouseValues from "./components/WarehouseValues";
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useMemo } from "react";
 import { warehouseSummary } from "./utils/finance";
-import { Map, ArrowLeftRight, History, RefreshCw, Warehouse, Boxes, MapPin, PackageX } from "lucide-react";
+import { FileSpreadsheet, Download, Map, ArrowLeftRight, History, RefreshCw, Warehouse, Boxes, MapPin, PackageX } from "lucide-react";
 import MapaTab       from "./components/warehouse/MapaTab";
 import ProductosTab  from "./components/warehouse/ProductosTab";
 import MovimientoTab from "./components/warehouse/MovimientoTab";
@@ -34,6 +37,8 @@ export default function WarehouseModule({
 }) {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
+  const [showImport,setShowImport] = useState(false);
+  const [exportError,setExportError] = useState(false);
   const [wTab, setWTab] = useState("mapa"); // "mapa" | "productos" | "movimiento" | "historial"
 
   // Stock agrupado por ubicación
@@ -56,6 +61,13 @@ export default function WarehouseModule({
     return map;
   }, [stock]);
 
+  async function exportWarehouse() {
+    setExportError(false);
+    try {
+      const data = catalogRows(warehouseProducts,{destination:"almacen",canViewFinance,stockByProduct,locations});
+      await exportToExcel(data,"VestiFlow_Almacen","Almacén");
+    } catch { setExportError(true); }
+  }
   const summary = useMemo(() => warehouseSummary(warehouseProducts, stockByProduct, locations),
     [warehouseProducts, stockByProduct, locations]);
   const INNER_TABS = [
@@ -75,6 +87,13 @@ export default function WarehouseModule({
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {canManage && <button type="button" onClick={()=>setShowImport(true)} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-sm"><FileSpreadsheet size={16}/>Importar Excel</button>}
+        <button type="button" onClick={exportWarehouse} disabled={!warehouseProducts.length} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-sm disabled:opacity-50"><Download size={16}/>Exportar almacén</button>
+      </div>
+      {exportError && <p role="alert" className="text-amber-300">No se pudo exportar el almacén. Intenta de nuevo.</p>}
+      {showImport && canManage && <GarmentExcel destination="almacen" companyId={companyId} userName={userName}
+        products={storeProducts} warehouseProducts={warehouseProducts} locations={locations} onClose={()=>setShowImport(false)} />}
       {/* Resumen — visible en cualquier pestaña de Almacén */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">

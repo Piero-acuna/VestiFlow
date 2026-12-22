@@ -91,11 +91,11 @@ export async function createGarment(companyId, g) {
   let rows;
   if (destination === "piso") {
     const payload = variants.map(v => {
-      const barcode = generateBarcode();
+      const barcode = v.barcode || generateBarcode();
       return {
         ...common, photos: photos.byColor[v.color] || [],
         name: variantName(baseName, v.size, v.color), sku: v.sku, size: v.size, color: v.color,
-        price: Number(price) || 0, cost: 0, stock: 0, min_stock: Number(minStock) || 0,
+        price: Number(price) || 0, cost: registerAsPurchase ? 0 : Number(cost) || 0, stock: 0, min_stock: Number(minStock) || 0,
         status: "Agotado", barcode, unit_type: "unidad",
         // La venta lee `presentations`: cada variante se vende como "Unidad ×1".
         presentations: [{ id: makePresentationId(), name: "Unidad", multiplier: 1, price: Number(price) || 0, barcode }],
@@ -108,6 +108,7 @@ export async function createGarment(companyId, g) {
     const payload = variants.map(v => ({
       ...common, photos: photos.byColor[v.color] || [],
       name: variantName(baseName, v.size, v.color), sku: v.sku, size: v.size, color: v.color,
+      barcode: v.barcode || generateBarcode(), min_stock: Number(minStock) || 0,
       pack_name: "Prenda", pack_qty: 1, packs_per_case: 1, units_per_pack: 1,
       unit_price: Number(price) || null, cost: Number(cost) || null, unit_type: "unidad",
     }));
@@ -136,11 +137,19 @@ export async function createGarment(companyId, g) {
           await adjustProductStock(companyId, row.id, { type: "add", qty, user: userName });
         }
       } else {
-        await addWarehouseMovement(companyId, {
-          type: "entrada", productId: row.id, productName: row.name, sku: row.sku, qty,
-          toLocationId: locationId, toLocationName: locationName,
-          reason: "Stock inicial", userName, packName: "Prenda", packQty: 1,
-        });
+        for (const pos of v.locations || [{locationId,locationName,qty}]) {
+          if (!pos.qty) continue;
+          try {
+            await addWarehouseMovement(companyId, {
+              type:"entrada", productId:row.id, productName:row.name, sku:row.sku, qty:pos.qty,
+              toLocationId:pos.locationId, toLocationName:pos.locationName,
+              reason:"Stock inicial", userName, packName:"Prenda", packQty:1,
+            });
+          } catch (err) {
+            logError("[apparel] stock por ubicación",err);
+            stockErrors.push(row.name + " · " + pos.locationName);
+          }
+        }
       }
     } catch (err) {
       logError("[apparel] stock inicial:", err);
@@ -246,16 +255,16 @@ export async function ensureVariantInCatalog(companyId, entry, destination) {
   };
   if (destination === "piso") {
     const price = Number(entry.floor?.price ?? entry.wh?.unitPrice) || 0;
-    const barcode = generateBarcode();
+    const barcode = src.barcode || generateBarcode();
     const { data, error } = await supabase.from("products").insert({
-      ...common, price, cost: 0, stock: 0, min_stock: 2, status: "Agotado", barcode, unit_type: "unidad",
+      ...common, price, cost: 0, stock: 0, min_stock: src.minStock ?? 2, status: "Agotado", barcode, unit_type: "unidad",
       presentations: [{ id: makePresentationId(), name: "Unidad", multiplier: 1, price, barcode }],
     }).select("id").single();
     assertNoError(error, "ensureVariantInCatalog(products)");
     return { row: data, needsPrice: price <= 0 };
   }
   const { data, error } = await supabase.from("warehouse_products").insert({
-    ...common, pack_name: "Prenda", pack_qty: 1, packs_per_case: 1, units_per_pack: 1,
+    ...common, barcode: src.barcode || generateBarcode(), min_stock: src.minStock ?? 2, pack_name: "Prenda", pack_qty: 1, packs_per_case: 1, units_per_pack: 1,
     unit_price: Number(entry.floor?.price) || null, cost: Number(entry.floor?.cost) || null, unit_type: "unidad",
   }).select("id").single();
   assertNoError(error, "ensureVariantInCatalog(warehouse_products)");

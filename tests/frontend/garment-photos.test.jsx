@@ -96,3 +96,20 @@ test("formulario: quitar un color descarta sus fotos", () => {
   assert.equal(screen.queryByRole("button", { name: "Subir foto de Negro" }), null);
   void within;
 });
+
+test("Alta desde Excel conserva el código y costo en inventario sin registrar una compra",async()=>{
+  await createGarment("c1",{...base,cost:25,variants:[{...V("S","Negro"),barcode:"001200"}]});
+  assert.equal(inserted[0].cost,25);
+  assert.equal(inserted[0].barcode,"001200");
+  assert.equal(inserted[0].presentations[0].barcode,"001200");
+});
+
+test("El alta de almacén inserta una variante y distribuye cada entrada a su ubicación",async()=>{
+  const calls=[];
+  globalThis.__fakeSupabase.rpc=async (fn,args)=>{calls.push([fn,args.p_qty,args.p_to_location_id]);return {data:"ok"};};
+  const result=await createGarment("c1",{...base,destination:"almacen",variants:[{...V("M","Gris"),qty:5,barcode:"0021",
+    locations:[{locationId:"A",locationName:"Uno",qty:2},{locationId:"B",locationName:"Dos",qty:3}]}]});
+  assert.equal(inserted[0].barcode,"0021");
+  assert.equal(result.stockErrors.length,0);
+  assert.deepEqual(calls,[["add_warehouse_movement",2,"A"],["add_warehouse_movement",3,"B"]]);
+});

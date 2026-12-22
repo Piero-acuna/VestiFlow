@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import {
   updateProduct, deleteProduct, adjustProductStock,
-  subscribeToProductHistory, createGarment,
+  subscribeToProductHistory,
   saveVariantIdentity, setStylePhotos, uploadGarmentPhotos,
 } from "../services/firestoreService";
 import { logAndGetErrorMessage } from "../utils/errors";
@@ -24,7 +24,7 @@ import { BarcodeDisplay, BarcodeScanner } from "../components/BarcodeUI";
 import { generateBarcode } from "../lib/barcode";
 import { useAuth } from "../contexts/AuthContext";
 import { formatMoney } from "../utils/currency";
-import ImportExcelModal from "../components/ImportExcelModal";
+import GarmentExcel from "../components/GarmentExcel";
 
 import { calcProfit, calcMarginPercent } from "../utils/finance";
 import {
@@ -39,7 +39,7 @@ import { exportToExcel } from "../utils/exportExcel";
 import { unitsToRestock, replenishmentList, replenishmentRows } from "../utils/replenishment";
 import { ClipboardCheck, ListPlus, RotateCcw } from "lucide-react";
 import { printGarmentLabels } from "../utils/printGarmentLabels";
-import { parseApparelImportRows, APPAREL_IMPORT_HEADERS, APPAREL_IMPORT_EXAMPLE } from "../utils/importApparel";
+import { catalogRows } from "../utils/importApparel";
 
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 1 — INVENTORY
@@ -60,7 +60,7 @@ function Availability({ stock, reserved }) {
 }
 
 const InventoryModule = ({ held = {},
-  companyId, userName, canCreate, canEdit, canDelete, canViewFinance, canManageWarehouse,
+  companyId, userName, canPurchase, canCreate, canEdit, canDelete, canViewFinance, canManageWarehouse,
   products, loadingProducts: loadingP, locations = [], warehouseProducts = [],
 }) => {
   const { companyCurrency } = useAuth();
@@ -154,18 +154,6 @@ const InventoryModule = ({ held = {},
 
   // ── Importar Excel (una fila = una variante; ver utils/importApparel.js) ──
   const [showImport, setShowImport] = useState(false);
-  const parseApparelRows = (rawRows) => parseApparelImportRows(rawRows, { products, warehouseProducts, locations });
-  const importApparelRow = async (v) => {
-    const result = await createGarment(companyId, {
-      styleId: v.styleId, baseName: v.baseName, description: v.description,
-      category: v.category, brand: v.brand, price: v.price, cost: v.cost, minStock: v.minStock,
-      variants: [{ key: v.vkey, size: v.size, color: v.color, sku: v.sku, qty: v.stock }],
-      destination: v.destination, locationId: v.locationId, locationName: v.locationName,
-      registerAsPurchase: v.registerAsPurchase, photoFiles: [], userName,
-    });
-    if (result.stockErrors.length) throw new Error("La prenda se creó pero no se pudo cargar su stock inicial; ajústalo desde su ficha.");
-  };
-
   const categories = useMemo(() => [...new Set(products.map(p => p.category).filter(Boolean))]
     .sort((a,b) => a.localeCompare(b, "es")), [products]);
   const matches = useMemo(() => products.filter(p =>
@@ -180,16 +168,7 @@ const InventoryModule = ({ held = {},
   const isGrouped = grouped && !restocking;
 
   const handleExportInventory = async () => {
-    const rows = restocking ? replenishmentRows(filtered) : filtered.map(p => {
-      const row = {
-        "Nombre": p.baseName || p.name, "Categoría": p.category || "", "Marca": p.brand || "",
-        "Talla": p.size || "", "Color": p.color || "", "SKU": p.sku || "",
-        "Stock": p.stock ?? 0, "Reservado": held[p.id] || 0, "Disponible": Math.max(0,(p.stock || 0)-(held[p.id] || 0)), "Stock Mínimo": p.minStock ?? 0,
-        [`Precio de Venta (${currencySymbol})`]: Number(p.price) || 0,
-      };
-      if (canViewFinance) row[`Costo (${currencySymbol})`] = Number(p.cost) || 0;
-      return row;
-    });
+    const rows = restocking ? replenishmentRows(filtered) : catalogRows(products,{destination:"piso",held,canViewFinance});
     try {
       await exportToExcel(rows, restocking ? "Vestiflow_Reposicion" : "Vestiflow_Inventario", restocking ? "Reposición" : "Inventario");
     } catch (err) {
@@ -273,6 +252,7 @@ const InventoryModule = ({ held = {},
   //                                       correspondiente (Unidad, Pack,
   //                                       Caja... cada una tiene el suyo).
   const handleBarcodeScan = (code) => {
+    if (scannerTarget === "search") { resetFilters(); setSearch(code); resetPage(); }
     if (scannerTarget && typeof scannerTarget === "object") {
       const { form, index } = scannerTarget;
       if (form === "edit") {
@@ -529,6 +509,7 @@ const InventoryModule = ({ held = {},
               placeholder="Nombre, talla, color, SKU o código…"
               className="w-full pl-9 pr-3 py-2.5 bg-slate-950/40 border border-slate-700 rounded-lg text-sm text-slate-100 placeholder-slate-400" />
           </div>
+          <button type="button" className="flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-amber-300 text-sm" onClick={()=>setScannerTarget("search")}><ScanBarcode size={16}/>Escanear</button>
           <select aria-label="Categoría" value={category} onChange={e => { setCategory(e.target.value); resetPage(); }}
             className="max-w-full bg-slate-900 text-slate-200 border border-slate-700 rounded-lg text-sm py-2.5 px-3">
             <option value="">Todas las categorías</option>
@@ -550,8 +531,8 @@ const InventoryModule = ({ held = {},
           </button>
         )}
         {products.length > 0 && (
-          <button type="button" disabled={!filtered.length} aria-label="Exportar resultados a Excel" onClick={handleExportInventory} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
-            <FileSpreadsheet size={14} /> <span className="inline">{restocking ? "Exportar reposición" : "Exportar"}</span>
+          <button type="button" disabled={restocking && !filtered.length} onClick={handleExportInventory} className="flex items-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-semibold border bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200 transition-colors">
+            <FileSpreadsheet size={14} /> <span className="inline">{restocking ? "Exportar reposición" : "Exportar inventario"}</span>
           </button>
         )}
         {!restocking && <button type="button" onClick={() => { setGrouped(g => !g); resetPage(); }} aria-pressed={grouped}
@@ -1118,17 +1099,9 @@ const InventoryModule = ({ held = {},
         </div>
       )}
 
-      <ImportExcelModal
-        open={showImport}
-        onClose={() => setShowImport(false)}
-        title="Importar prendas desde Excel"
-        templateFilename="Vestiflow_Plantilla_Prendas"
-        templateHeaders={APPAREL_IMPORT_HEADERS}
-        templateExample={APPAREL_IMPORT_EXAMPLE}
-        parseRows={parseApparelRows}
-        onImportRow={importApparelRow}
-        itemNoun="variantes"
-      />
+      {showImport && canCreate && <GarmentExcel destination="piso" companyId={companyId} userName={userName}
+        products={products} warehouseProducts={warehouseProducts} locations={locations} canPurchase={canPurchase}
+        onClose={()=>setShowImport(false)} />}
 
       {scannerTarget && (
         <BarcodeScanner onDetected={handleBarcodeScan} onClose={() => setScannerTarget(null)} />

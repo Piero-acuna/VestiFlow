@@ -1,4 +1,14 @@
-# VestiFlow 2.18.0 · Etapa 8
+# VestiFlow 2.19.0 · Excel y lector de códigos
+
+Al actualizar desde 2.18.0, aplica una sola vez la migración `supabase/migrations/0060_excel_almacen.sql` si aún está pendiente. El instalador completo se reserva para proyectos vacíos.
+
+- En Inventario o Almacén abre Importar Excel y descarga la plantilla del módulo. Sustituye los ejemplos por tus prendas. Guarda SKU y códigos como texto para preservar ceros iniciales. Puedes indicar hasta seis fotos por variante con enlaces HTTPS separados por `|`.
+- Usa una fila por talla y color. En Almacén puedes repetir la variante con sus mismos datos en ubicaciones distintas. Revisa la vista previa antes de confirmar. La importación crea variantes nuevas y evita sobrescribir las existentes.
+- El costo puede guardarse sin registrar una compra. Solo en Inventario puedes indicar que deseas registrar la compra.
+- Cada módulo exporta su propio Excel. El almacén detalla las existencias por ubicación.
+- El escáner permite ingresar el código manualmente o usar la cámara con permiso del navegador. El zoom y el enfoque dependen del equipo. Escanear un código desconocido no crea productos.
+
+## Versión anterior 2.18.0 · Etapa 8
 
 Consulta [el informe de producción](docs/PRODUCCION_2_18.md) antes de publicar. Para actualizar desde 2.17.0 conserva la base y las variables. No hay nuevas migraciones. Los registros de errores filtran más datos privados en navegador y servidor.
 
@@ -54,7 +64,7 @@ Las actualizaciones 0052 a 0059 ya están aplicadas en el proyecto conectado. La
 - El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo con la promoción vigente. Pulsa Actualizar si cambia una campaña.
 - El formulario bloquea el registro si el servidor no comunica la compatibilidad con reservas. En tal caso comprueba que Vercel apunta al proyecto correcto.
 - La transición queda documentada en [el registro técnico](docs/Transicion_0052.md). Los documentos de versiones anteriores son históricos.
-- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_16.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
+- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_19.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
 
 ## Reservas con datos de contacto y adelanto
 

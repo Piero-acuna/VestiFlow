@@ -33,7 +33,7 @@ import { logAndGetErrorMessage } from "../utils/errors";
  */
 export default function ImportExcelModal({
   open, onClose, onFinished, title, templateFilename, templateHeaders, templateExample,
-  parseRows, onImportRow, itemNoun = "filas",
+  guidance, parseRows, onImportRow, itemNoun = "filas",
 }) {
   const [stage,     setStage]     = useState("pick");    // pick | preview | importing | done
   const [fileName,  setFileName]  = useState("");
@@ -42,6 +42,7 @@ export default function ImportExcelModal({
   const [progress,  setProgress]  = useState(0);
   const [results,   setResults]   = useState([]);        // { ...row, importOk, importError } tras importar
   const inputRef = useRef(null);
+  const importing = useRef(false);
 
   if (!open) return null;
 
@@ -78,6 +79,8 @@ export default function ImportExcelModal({
   }
 
   async function handleImport() {
+    if (importing.current || !validRows.length) return;
+    importing.current = true;
     setStage("importing");
     setProgress(0);
     const out = [];
@@ -92,13 +95,14 @@ export default function ImportExcelModal({
             await onImportRow(row.values);
             return { ...row, importOk: true, importError: null };
           } catch (err) {
-            return { ...row, importOk: false, importError: logAndGetErrorMessage(err, `Error al importar "${row.label}":`) };
+            return { ...row, importOk: false, importError: err.partial ? err.message : logAndGetErrorMessage(err, `Error al importar "${row.label}":`) };
           }
         })
       );
       out.push(...batchResults.map(r => r.value));
       setProgress(Math.min(i + BATCH_SIZE, validRows.length));
     }
+    importing.current = false;
     setResults(out);
     setStage("done");
   }
@@ -115,7 +119,7 @@ export default function ImportExcelModal({
             <FileSpreadsheet size={16} className="text-emerald-400 flex-shrink-0" />
             <span className="truncate">{title}</span>
           </h3>
-          <button onClick={handleClose} aria-label="Cerrar" className="p-1 text-slate-500 hover:text-slate-300 flex-shrink-0"><X size={16} /></button>
+          <button disabled={stage === "importing"} onClick={handleClose} aria-label="Cerrar" className="p-1 text-slate-500 hover:text-slate-300 flex-shrink-0"><X size={16} /></button>
         </div>
 
         {/* Body — scrollea internamente si la planilla trae muchas filas */}
@@ -130,7 +134,9 @@ export default function ImportExcelModal({
                 <Download size={15} /> Descargar plantilla de ejemplo
               </button>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Descarga la plantilla, complétala con tus datos respetando los encabezados de las columnas, y súbela de vuelta acá. Puedes tener cientos de filas — se revisan todas antes de importar nada.
+                Reemplaza las filas de ejemplo. Cada fila corresponde a una talla y color. {guidance}
+                <br/>SKU y código de barras son opcionales. Si los dejas vacíos se generan al importar. Usa formato Texto para conservar los ceros iniciales.
+                <br/>Fotos opcionales. Separa hasta seis enlaces HTTPS con |. Solo se crean variantes nuevas tras tu confirmación.
               </p>
               <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-700 hover:border-amber-500/50 rounded-xl py-8 px-4 cursor-pointer transition-colors">
                 <Upload size={22} className="text-slate-500" />
@@ -170,7 +176,9 @@ export default function ImportExcelModal({
                         ? <CheckCircle2 size={13} className="text-emerald-400 flex-shrink-0 mt-0.5" />
                         : <AlertCircle size={13} className="text-red-400 flex-shrink-0 mt-0.5" />}
                       <div className="min-w-0">
-                        <p className={`font-medium truncate ${r.ok ? "text-slate-300" : "text-red-300"}`}>Fila {i + 2}: {r.label}</p>
+                        <p className={`font-medium truncate ${r.ok ? "text-slate-300" : "text-red-300"}`}>{r.label}</p>
+                        {r.ok && <p className="text-slate-300 break-words">{r.values.sku} · {r.values.barcode || "Código nuevo"} · {r.values.stock} uds. {r.values.registerAsPurchase ? "· Compra en efectivo" : ""}
+                          {r.values.destination === "almacen" && r.values.locations.map(pos=>pos.locationName ? " · " + pos.locationName + " × " + pos.qty : "").join("")}</p>}
                         {!r.ok && <p className="text-red-400/80 break-words">{r.error}</p>}
                       </div>
                     </div>
@@ -185,7 +193,7 @@ export default function ImportExcelModal({
                 </button>
                 <button onClick={handleImport} disabled={validRows.length === 0}
                   className="flex-1 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-900 font-bold text-sm rounded-lg transition-colors">
-                  Importar {validRows.length} {itemNoun}
+                  Importar {validRows.length} {itemNoun}{invalidCount ? " válidas" : ""}
                 </button>
               </div>
             </>

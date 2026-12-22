@@ -31,6 +31,21 @@ export async function readExcelRows(file) {
   const firstSheetName = wb.SheetNames[0];
   if (!firstSheetName) return [];
   const ws = wb.Sheets[firstSheetName];
+  // En celdas de identificación respetar la máscara de ceros de Excel.
+  const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+  if (range.e.r - range.s.r > MAX_IMPORT_ROWS || range.e.c - range.s.c > 100)
+    throw new Error("Revisa el rango de la hoja. Máximo 2000 filas de datos y 101 columnas.");
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const title = ws[XLSX.utils.encode_cell({c,r:range.s.r})]?.v;
+    if (!/^(sku( base| variante)?|c[oó]digo de barras|barcode|talla)$/i.test(String(title).trim())) continue;
+    for (let r = range.s.r+1; r<=range.e.r; r++) {
+      const cell = ws[XLSX.utils.encode_cell({c,r})];
+      if (cell?.t !== "n") continue;
+      if (Math.abs(cell.v) >= 1e15) throw new Error("Usa formato Texto para los códigos largos y vuelve a escribirlos.");
+      cell.v = /^0[0-9]+$/.test(cell.w) ? cell.w : String(cell.v);
+      cell.t = "s";
+    }
+  }
   const rows = XLSX.utils.sheet_to_json(ws, { defval: "" });
   if (rows.length > MAX_IMPORT_ROWS) {
     throw new Error(`El archivo tiene ${rows.length} filas; el máximo es ${MAX_IMPORT_ROWS} por importación. Divídelo en varios archivos.`);
@@ -45,6 +60,14 @@ export async function downloadExcelTemplate(headers, exampleRows, filename) {
   const XLSX = await import("xlsx");
   const ws = XLSX.utils.json_to_sheet(exampleRows, { header: headers });
   ws["!cols"] = headers.map(h => ({ wch: Math.max(String(h).length + 2, 14) }));
+  ws["!autofilter"] = {ref:ws["!ref"]};
+  for (const [index,header] of headers.entries()) {
+    if (!["SKU","SKU base","Código de barras","Talla"].includes(header)) continue;
+    for (let row=1;row<=exampleRows.length;row++) {
+      const cell=ws[XLSX.utils.encode_cell({c:index,r:row})];
+      if (cell) cell.z="@";
+    }
+  }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Plantilla");
   XLSX.writeFile(wb, `${filename}.xlsx`);
