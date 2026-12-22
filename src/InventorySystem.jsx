@@ -236,7 +236,7 @@ export default function InventoryApp() {
                 <div className="hidden xs:block sm:block">
                   <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
                   <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
-                  <span className="text-xs text-slate-400 ml-1 font-mono">v2.10</span>
+                  <span className="text-xs text-slate-400 ml-1 font-mono">v{import.meta.env.VITE_APP_VERSION}</span>
                 </div>
               </div>
               <RoleBadge role={userProfile?.role} />

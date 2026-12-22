@@ -23,13 +23,23 @@ export async function deleteEinvoiceSettings(companyId, provider, environment) {
 
 /** ¿Hay facturación electrónica activa para esta empresa? (cualquier usuario que pueda vender) */
 export async function getEinvoiceStatus(companyId) {
+  // Si no hay emisor habilitado no se necesita la API privada. Si lo hay,
+  // el servidor aún valida el certificado o el vínculo con el proveedor.
+  const state = await supabase.rpc("vf_billing_read", {p_company:companyId,p_mode:"status"});
+  if (state.error) throw state.error;
+  if (state.data?.enabled === false) return {enabled:false};
   const status = await post({ action: "status", companyId });
   if (typeof status?.enabled !== "boolean") throw new Error("Estado de facturación desconocido");
   return status;
 }
 
 export async function getEinvoiceSettings(companyId, profile) {
-  const response = await post({ action: "settings_get", companyId, provider:profile?.provider, environment:profile?.environment });
+  const {data:response,error}=await supabase.rpc("vf_billing_read", {
+    p_company:companyId, p_mode:"settings", p_provider:profile?.provider ?? null,
+    p_environment:profile?.environment ?? null,
+  });
+  if(error) throw error;
+  if(!response?.settings) throw new Error("No se recibió la configuración de facturación.");
   const { data } = await supabase.auth.getSession();
   if (!data.session || response.actorId !== data.session.user.id || response.companyId !== companyId) {
     throw new Error("La sesión o empresa cambió. Recarga el panel.");

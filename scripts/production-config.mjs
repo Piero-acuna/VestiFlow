@@ -15,7 +15,7 @@ export function checkProduction(env) {
   }
   if (!origin(publicUrl) || origin(publicUrl) !== origin(serverUrl))
     errors.push("Revisa que las dos URL de Supabase correspondan al mismo proyecto HTTPS.");
-  const client = get("VITE_SUPABASE_ANON_KEY"), server = get("SUPABASE_SERVICE_ROLE_KEY");
+  const client = get("VITE_SUPABASE_ANON_KEY"), server = get("SUPABASE_SERVICE_ROLE_KEY") || get("SUPABASE_SECRET_KEY");
   if (!client || !server || client === server) errors.push("Faltan las claves diferenciadas de Supabase.");
   function role(key) {
     try { return JSON.parse(Buffer.from(key.split(".")[1],"base64url")).role; }
