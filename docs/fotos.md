@@ -21,3 +21,24 @@ Esta versión reserva las fotos de prendas para imágenes comerciales cuya publi
 ## Comprobación en un entorno de prueba
 
 Crear una prenda sin imágenes y otra con una foto comercial sintética. Comprobar que seleccionar un archivo adicional vuelve a exigir confirmación, que el color conserva sus fotos y que el enlace de catálogo se visualiza sin sesión. Repetir la edición y las dos rutas de Excel. Verificar que no se crean registros si se cancela la confirmación. La versión conserva las URL anteriores y no cambia los permisos de almacenamiento.
+
+## Copias locales de fotografías desde 2.24.0
+
+El administrador del proyecto debe ejecutar estos comandos en una máquina privada con Node 24 y dependencias instaladas. El alcance es el contenedor product-photos completo, incluidas las empresas que comparten el proyecto y las fotos sin enlace actual. Mantener la copia cifrada en almacenamiento privado, sin subirla al sitio, al repositorio ni al equipo compartido de caja. El programa escribe archivos locales sin cifrarlos. Los enlaces externos importados por Excel quedan fuera de esta copia.
+
+Para crear una copia, inyectar SUPABASE_URL y SUPABASE_SECRET_KEY o SUPABASE_SERVICE_ROLE_KEY exclusivamente en el proceso administrativo desde el gestor de secretos. El destino debe ser una carpeta nueva fuera del proyecto. La carpeta superior debe existir. Usar una fecha diferente en cada ejecución. Por ejemplo, desde la raíz del proyecto en Linux
+
+```bash
+npm run photos:backup -- /respaldo/vestiflow/fotos-20261227
+```
+
+La herramienta descarga por páginas, revisa que el inventario de objetos no cambie durante la copia y compara los archivos con un manifiesto de tamaños y sumas SHA-256. Rechaza contenedores vacíos, rutas no admitidas o lecturas incompletas. Conservar el manifiesto junto con los archivos numerados. Si falla la operación, preservar la última copia válida y repetir en otro directorio. Proteger el manifiesto contra ediciones.
+
+Para comprobar y recuperar en otra carpeta local no se necesitan credenciales. Ejecutar en un directorio privado de trabajo, con la ruta de la copia original y un destino que no exista.
+
+```bash
+npm run photos:verify -- /respaldo/vestiflow/fotos-20261227
+npm run photos:restore-local -- /respaldo/vestiflow/fotos-20261227 /respaldo/vestiflow/ensayo-20261227
+```
+
+Comparar la cantidad informada y abrir una muestra. El ensayo recupera las rutas y los bytes en disco, sin escribir en Supabase. Registrar fecha, responsable, cantidad y resultado. Una copia de fotografías no demuestra que se hayan respaldado las tablas de la aplicación. Revisar por separado la fecha y retención del último respaldo de base de datos en el panel del proyecto. La programación recurrente requiere un entorno privado con almacenamiento persistente.

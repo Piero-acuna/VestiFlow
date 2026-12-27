@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.23.0",
+  "version": "2.24.0",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -9,7 +9,7 @@
     },
     "test:api": {
       "passed": true,
-      "count": 139
+      "count": 141
     },
     "test:ui": {
       "passed": true,
@@ -28,6 +28,6 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "55d4e74695bcb5ba13e7d2eac3efae640f37bae096ba3cbfbf68a6777b600fed",
-  "finished": "2026-12-27T20:52:08.644Z"
+  "sha256": "c4af26ec9afbea65b2e84a6d17909add0a5b3e683d28bec0bfcbb3301ebd3076",
+  "finished": "2026-12-27T21:02:20.775Z"
 }

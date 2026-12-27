@@ -1,4 +1,10 @@
-# VestiFlow 2.23.0 · Verificación antes de publicar
+# VestiFlow 2.24.0 · Recuperación de fotos y comprobación del despliegue
+
+Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.24.0 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Esta versión no requiere otra migración.
+
+Se incluye una herramienta administrativa para respaldar todas las fotografías de product-photos. Consultar [la guía de copias](docs/fotos.md) antes de usarla. El ZIP no incluye fotos reales. El respaldo no se ejecuta automáticamente al compilar o iniciar sesión.
+
+## Verificación antes de publicar
 
 El paquete incluye el resultado técnico en `release/verification.json`. Conservar el directorio release en el repositorio junto con el código, las pruebas, los scripts y los archivos SQL. Publicar desde la carpeta que contiene package.json. No subir archivos .env con credenciales. Esta versión no introduce migraciones. El cierre 0065 de una instalación anterior sigue el procedimiento de actualización más abajo.
 
@@ -36,7 +42,7 @@ Consultar [la política de catálogo](docs/fotos.md). La carga y la importación
 ## Actualización desde 2.20.1
 
 1. En el proyecto conectado ya se aplicaron 0063 y 0064. En otra instalación equivalente, aplicar una sola vez las migraciones 0063 y 0064 de `supabase/migrations`. Mantener privado el esquema vf_costos_internos.
-2. Publicar juntos la web y la API. Verificar la versión 2.23.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
+2. Publicar juntos la web y la API. Verificar la versión 2.24.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
 3. Aplicar una sola vez `supabase/migrations/0065_cierre_costos.sql` en ese mismo proyecto. Hasta ese momento siguen vigentes los permisos de lectura anteriores. El script comprueba los privilegios antes de confirmar la transacción. Tras el cierre, mantener una versión compatible con las vistas vf_read_*.
 4. Verificar con dos perfiles de prueba que el dueño ve el costo, que el vendedor sin permiso puede vender sin ver costos y que el cambio de permisos se refleja al actualizar inventario. Comprobar una consulta autorizada y otra denegada en un entorno de pruebas. No usar documentos reales en pruebas automatizadas.
 

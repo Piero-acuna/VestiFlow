@@ -316,7 +316,7 @@ export default function Login() {
         </div>
 
         <p className="text-center text-xs text-slate-700 mt-6">
-          Cada empresa tiene su propio espacio aislado de datos
+          Cada empresa tiene su propio espacio aislado de datos<br /><span className="font-mono text-slate-400">VestiFlow v{import.meta.env.VITE_APP_VERSION}</span>
         </p>
         <LegalFooter className="mt-4" />
       </div>
