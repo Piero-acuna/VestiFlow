@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "version": "2.23.0",
+  "production": "pending",
+  "status": "passed",
+  "results": {
+    "lint": {
+      "passed": true
+    },
+    "test:api": {
+      "passed": true,
+      "count": 139
+    },
+    "test:ui": {
+      "passed": true,
+      "count": 182
+    },
+    "test:startup": {
+      "passed": true
+    },
+    "test:browser": {
+      "passed": true,
+      "count": 79
+    },
+    "test:db": {
+      "passed": true,
+      "count": 41
+    }
+  },
+  "node": "v24.24.0",
+  "sha256": "55d4e74695bcb5ba13e7d2eac3efae640f37bae096ba3cbfbf68a6777b600fed",
+  "finished": "2026-12-27T20:52:08.644Z"
+}

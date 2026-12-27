@@ -1,3 +1,4 @@
+import { temporarySession } from "../lib/cashSession";
 import {usePlan} from "./planContext";
 import {Upgrade} from "./PlanDetails";
 import { printTestTicket } from "../utils/printTestTicket";
@@ -586,7 +587,7 @@ function PrinterSection({ value, onChange, capabilities }) {
 // ── Vista principal (pestaña del Panel) ──────────────────────────────────────
 export default function DeviceSettingsView({ companyId, userId }) {
   const plan=usePlan();
-  const [shared, setShared] = useState(() => plan.advanced && isTemporary(companyId, userId));
+  const [shared, setShared] = useState(() => temporarySession || (plan.advanced && isTemporary(companyId, userId)));
   const [legacy, setLegacy] = useState(hasLegacy);
   const [revision, setRevision] = useState({ scanner: 0, printer: 0 });
   const [notice, setNotice] = useState("");
@@ -731,7 +732,7 @@ export default function DeviceSettingsView({ companyId, userId }) {
         Olvidar impresora
       </button></> : <Upgrade>La impresora directa y el modo Equipo compartido requieren Pro o Max.</Upgrade>}
       <div className="pt-4 border-t border-slate-700">
-        {plan.advanced && <label className="mb-4 flex items-center gap-2 text-xs text-slate-300">
+        {plan.advanced && !temporarySession && <label className="mb-4 flex items-center gap-2 text-xs text-slate-300">
           <input
             className="accent-amber-500 size-4"
             type="checkbox"
@@ -742,13 +743,13 @@ export default function DeviceSettingsView({ companyId, userId }) {
               setNotice("");
             }}
           />
-          Equipo compartido · Usar preferencias temporales
+          Guardar lector e impresora solo hasta recargar o salir
         </label>}
-        {shared && (
+        {temporarySession ? <p className="text-xs text-amber-200 mb-3">Sesión temporal de caja. El lector y la impresora se configuran solo para esta sesión.</p> : shared && (
           <p className="mb-3 text-xs text-amber-200">
             Al guardar se quitan las preferencias permanentes de tu cuenta en
             este navegador. Las temporales se borran al recargar o cerrar
-            sesión.
+            sesión. Este ajuste no cambia la duración de tu acceso.
           </p>
         )}
         {saveError && (
@@ -770,7 +771,7 @@ export default function DeviceSettingsView({ companyId, userId }) {
         )}
         <p className="text-xs text-slate-300 text-center mt-2">
           {shared
-            ? "Equipo compartido · Preferencias temporales de esta sesión."
+            ? "Preferencias temporales de dispositivos."
             : "Estas preferencias son solo para tu usuario y empresa en este navegador."}
         </p>
       </div>

@@ -26,17 +26,20 @@ export async function deleteProduct(companyId, productId) {
  * history/ de Firestore, ahora filtrada por product_id).
  */
 export function subscribeToProductHistory(companyId, productId, onData, maxEntries = 50) {
-  let cancelled = false;
+  let cancelled = false, revision = 0;
 
   async function fetchAll() {
+    const request = ++revision;
     const { data, error } = await supabase
-      .from("product_history")
+      .from("vf_read_product_history")
       .select("*")
       .eq("company_id", companyId)
       .eq("product_id", productId)
       .order("created_at", { ascending: false })
       .limit(maxEntries);
+    if (cancelled || request !== revision) return;
     if (error) {
+      onData([]);
       logError("[supabase] subscribeToProductHistory:", error);
       return;
     }

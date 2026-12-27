@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const f = (n) => new File([n], `${n}.jpg`, { type: "image/jpeg" });
-const base = { styleId: "st1", baseName: "Polo", price: 59.9, cost: 0, minStock: 2, destination: "piso", registerAsPurchase: false, userName: "Ana" };
+const base = { photosApproved:true, styleId: "st1", baseName: "Polo", price: 59.9, cost: 0, minStock: 2, destination: "piso", registerAsPurchase: false, userName: "Ana" };
 const V = (size, color) => ({ key: `${size}|${color}`, size, color, sku: `POL-${size}-${color.slice(0, 3).toUpperCase()}`, qty: 0 });
 
 test("servicio: cada color recibe SUS fotos (no se repite la misma foto)", async () => {
@@ -72,12 +72,17 @@ test("formulario: una zona de fotos por cada color y se envían por color", asyn
   fireEvent.click(screen.getByRole("button", { name: "Subir foto de Negro" }));
   const fileInput = container.querySelector('input[type="file"]:not([capture])');
   fireEvent.change(fileInput, { target: { files: [f("negro")] } });
+  assert.equal(screen.getByRole("button", {name:/Crear|Guardar/}).disabled, true);
+  fireEvent.click(screen.getByRole("checkbox", {name:/Confirmo que puedo publicar/}));
   fireEvent.click(screen.getByRole("button", { name: "Subir foto de Blanco" }));
   fireEvent.change(fileInput, { target: { files: [f("blanco1"), f("blanco2")] } });
   assert.ok(screen.getByAltText("Negro — foto 1")); assert.ok(screen.getByAltText("Blanco — foto 2"));
+  assert.equal(screen.getByRole("button", {name:/Crear|Guardar/}).disabled, true);
+  fireEvent.click(screen.getByRole("checkbox", {name:/Confirmo que puedo publicar/}));
   fireEvent.click(screen.getByRole("button", { name: /Crear|Guardar/ }));
   await new Promise(r => setTimeout(r, 30));
   assert.ok(sent, "se llamó a createGarment");
+  assert.equal(sent.photosApproved, true);
   assert.equal(sent.photoFilesByColor.Negro.length, 1);
   assert.equal(sent.photoFilesByColor.Blanco.length, 2);
   assert.notEqual(sent.photoFilesByColor.Negro[0], sent.photoFilesByColor.Blanco[0]);
@@ -112,4 +117,25 @@ test("El alta de almacén inserta una variante y distribuye cada entrada a su ub
   assert.equal(inserted[0].barcode,"0021");
   assert.equal(result.stockErrors.length,0);
   assert.deepEqual(calls,[["add_warehouse_movement",2,"A"],["add_warehouse_movement",3,"B"]]);
+});
+
+test("la nueva prenda oculta costos y márgenes según el permiso financiero", () => {
+  const props = {companyId:"c1", userName:"Ana", products:[], warehouseProducts:[], locations:[], onClose:()=>{}, onCreated:()=>{}};
+  const {rerender} = render(<NewGarmentModal {...props} />);
+  assert.equal(screen.queryByText(/^Costo \(/),null);
+  rerender(<NewGarmentModal {...props} canPurchase />);
+  const cost = screen.getByText(/^Costo \(/).parentElement.querySelector("input");
+  const price = screen.getByText(/^Precio de venta/).parentElement.querySelector("input");
+  fireEvent.change(cost, {target:{value:"51"}});
+  fireEvent.change(price, {target:{value:"100"}});
+  assert.equal(screen.queryByText(/Ganancia por prenda/),null);
+  assert.ok(screen.getByText(/se registrará como compra/));
+  rerender(<NewGarmentModal {...props} canPurchase canViewFinance />);
+  assert.ok(screen.getByText(/Ganancia por prenda/));
+});
+
+test("Sin confirmación no se envían imágenes ni se registra la prenda", async () => {
+  await assert.rejects(createGarment("c1", { ...base, photosApproved:undefined, variants:[V("S","Rojo")], photoFiles:[f("interna")] }), /uso público/);
+  assert.equal(uploads.length,0);
+  assert.equal(inserted,null);
 });

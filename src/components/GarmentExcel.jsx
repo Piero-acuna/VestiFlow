@@ -3,9 +3,9 @@ import ImportExcelModal from "./ImportExcelModal";
 import { apparelTemplate, parseApparelImportRows } from "../utils/importApparel";
 import { createGarment } from "../services/firestoreService";
 
-export default function GarmentExcel({ destination, companyId, userName, products, warehouseProducts, locations, canPurchase, onClose }) {
+export default function GarmentExcel({ destination, companyId, userName, products, warehouseProducts, locations, canPurchase = false, canViewFinance = false, onClose }) {
   const wh = destination === "almacen";
-  const { headers, examples } = apparelTemplate(destination, locations);
+  const { headers, examples } = apparelTemplate(destination, locations, { canViewFinance, canPurchase });
   async function importRow(v) {
     const result = await createGarment(companyId, {
       ...v, userName, existingPhotosByColor: { [v.color]: v.photos },
@@ -21,7 +21,7 @@ export default function GarmentExcel({ destination, companyId, userName, product
     title={wh ? "Importar prendas a Almacén" : "Importar prendas a Inventario"}
     templateFilename={wh ? "VestiFlow_Plantilla_Almacen" : "VestiFlow_Plantilla_Inventario"}
     templateHeaders={headers} templateExample={examples}
-    guidance={wh ? "Usa una ubicación existente para cada entrada. Repite la variante en otra fila para repartir su stock entre ubicaciones." : "Indica el precio de venta y la cantidad física. Marca Sí en compra solo para registrar un egreso."}
-    parseRows={rows=>parseApparelImportRows(rows,{destination,products,warehouseProducts,locations,canPurchase})}
+    guidance={wh ? "Usa una ubicación existente para cada entrada. Repite la variante en otra fila para repartir su stock entre ubicaciones." : !canPurchase ? "Indica el precio de venta y la cantidad física." : canViewFinance ? "Marca Sí en compra solo para registrar un egreso." : "Si ingresas un costo, indica el stock y marca Sí en compra para registrar un egreso."}
+    parseRows={rows=>parseApparelImportRows(rows,{destination,products,warehouseProducts,locations,canPurchase,canViewFinance})}
     beforeImport={()=>requireAdvanced(companyId)} onImportRow={importRow} itemNoun="variantes" />;
 }

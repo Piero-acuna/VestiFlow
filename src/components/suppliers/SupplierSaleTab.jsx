@@ -221,7 +221,7 @@ export default function SupplierSaleTab({
                   {canViewFinance && <span className="font-bold font-mono text-emerald-400">+ {formatMoney(sale.total, currencySymbol)}</span>}
                 </div>
                 {sale.description && <p className="text-xs text-slate-500 mt-1">{sale.description}</p>}
-                {sale.note && <p className="text-xs text-slate-500 mt-1 italic">{sale.note}</p>}
+                {canViewFinance && sale.note && <p className="text-xs text-slate-500 mt-1 italic">{sale.note}</p>}
               </div>
             ))}
           </div>

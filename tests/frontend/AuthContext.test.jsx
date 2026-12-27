@@ -13,6 +13,8 @@ function setup({ session = null, updateUser, signUp } = {}) {
   const fake = {
     calls: { updateUser: [], signOut: 0, signUp: [] },
     emit: null,
+    channel: () => ({on(_type, _filter, fn){fake.refresh=fn;return this;},subscribe(){return this;}}),
+    removeChannel:()=>{fake.refresh=null;},
     auth: {
       getSession: async () => ({ data: { session } }),
       onAuthStateChange: (cb) => { fake.emit = cb; return { data: { subscription: { unsubscribe() {} } } }; },
@@ -175,4 +177,16 @@ test("Cambiar de cuenta limpia la empresa anterior antes de recibir el nuevo per
   await act(async () => resume({id:"u2",role:"empleado",companyId:"c2",active:true}));
   assert.equal(globalThis.__ctx.companyId,"c2");
   assert.equal(globalThis.__ctx.loading,false);
+});
+
+test("El evento de equipo vuelve a leer el permiso financiero de la sesión",async()=>{
+ const fake=setup({session:sessionFor()});
+ const original=globalThis.__svc.getUserProfile;
+ let financial=true;
+ globalThis.__svc.getUserProfile=async()=>({...await original(),permissions:{ver_metricas_financieras:financial}});
+ await mount();
+ assert.equal(globalThis.__ctx.userProfile.permissions.ver_metricas_financieras,true);
+ financial=false;
+ await act(async()=>fake.refresh({new:{permissions:{ver_metricas_financieras:true}}}));
+ assert.equal(globalThis.__ctx.userProfile.permissions.ver_metricas_financieras,false);
 });

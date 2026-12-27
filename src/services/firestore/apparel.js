@@ -24,7 +24,8 @@ const MAX_PHOTOS = 6;
  * devuelve sus URLs públicas EN EL MISMO ORDEN (la primera es la portada).
  * Las que fallen se omiten y se avisan en `failed`.
  */
-export async function uploadGarmentPhotos(companyId, styleId, files) {
+export async function uploadGarmentPhotos(companyId, styleId, files, photosApproved = false) {
+  if (files?.length && photosApproved !== true) throw new Error("Confirma el uso público de las fotos.");
   const urls = []; const paths = []; let failed = 0;
   for (const file of (files || []).slice(0, MAX_PHOTOS)) {
     try {
@@ -80,7 +81,7 @@ export async function createGarment(companyId, g) {
     if (reuse?.length) { photos.byColor[color] = reuse; continue; }          // ya tenía fotos: no se suben de nuevo
     const files = photoFilesByColor ? (photoFilesByColor[color] || []) : (photoFiles || []);
     if (!files.length) continue;
-    const up = await uploadGarmentPhotos(companyId, styleId, files);
+    const up = await uploadGarmentPhotos(companyId, styleId, files, g.photosApproved);
     photos.byColor[color] = up.urls; photos.paths.push(...up.paths); photos.failed += up.failed;
   }
   const common = {

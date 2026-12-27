@@ -131,8 +131,8 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         type: t.type,
         date: t.date, time: t.time || "",
         product: t.product, sku: t.sku, description: t.description || "", qty: t.qty, unit: t.packName || "", presCount,
-        amount: t.total == null ? null : Number(t.total), status: t.status,
-        extraCost: t.type === "compra" ? (Number(t.extraCost) || 0) : 0,   // viáticos/envío incluido en amount
+        amount: (!canViewFinance && t.type !== "venta") || t.total == null ? null : Number(t.total), status: t.status,
+        extraCost: canViewFinance && t.type === "compra" ? (Number(t.extraCost) || 0) : 0,   // viáticos/envío incluido en amount
         extraCostType: t.extraCostType || null,
         party: t.supplier || t.client || "—",
         note: t.note || "",
@@ -150,7 +150,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
           type: "venta_proveedor",
           date: s.date, time: s.time || "",
           product: s.product, sku: s.sku, description: s.description || "", qty: s.qty, unit: s.packName || "",
-          amount: s.total == null ? null : Number(s.total),
+          amount: !canViewFinance || s.total == null ? null : Number(s.total),
           party: s.supplier || "—",
           note: s.status === "Cancelado" ? `Cancelada${s.note ? " · " + s.note : ""}` : (s.note || ""),
           status: s.status,
@@ -200,7 +200,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         // Solo la MERMA (Ajuste -) se cuenta como egreso real de dinero —
         // encontrar stock de más (Ajuste +) es una corrección de conteo,
         // no un ingreso, así que no se le pone monto.
-        amount: isLoss ? h.amount : null,
+        amount: canViewFinance && isLoss ? h.amount : null,
         party: h.userName || "—",
         note: h.note || "",
         raw: h,
@@ -252,7 +252,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         base[`Total (${currencySymbol})`] = Number(Number(t.amount).toFixed(2));
       }
       base["Proveedor / Cliente / Detalle"] = t.party || "—";
-      base["Nota"] = t.note || "";
+      if (canViewFinance) base["Nota"] = t.note || "";
       return base;
     });
     try {

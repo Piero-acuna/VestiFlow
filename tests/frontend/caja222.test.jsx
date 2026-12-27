@@ -1,0 +1,36 @@
+import "./setup.mjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+window.history.replaceState({}, "", "/?caja=1");
+const {temporarySession, watchOperator, idleMs} = await import("../../src/lib/cashSession");
+const {saveDeviceSettings, loadDeviceSettings, clearTemporaryDevices} = await import("../../src/lib/deviceSettings");
+test("caja ignora ajustes personales y limpia lector e impresora sin modificar el perfil permanente", () => {
+  assert.equal(temporarySession,true);
+  const c="aaaaaaaa-0000-0000-0000-000000000001", u="bbbbbbbb-0000-0000-0000-000000000002";
+  const k="vestiflow_device_v2:"+c+":"+u;
+  const settings={scanner:{enabled:true,connection:"usb",label:"Lector"},printer:{enabled:true,connection:"usb",label:"Ticket"}};
+  localStorage.setItem(k,JSON.stringify(settings));
+  assert.equal(loadDeviceSettings(c,u).scanner.enabled,false);
+  assert.ok(saveDeviceSettings(settings,c,u));
+  assert.ok(loadDeviceSettings(c,u).scanner.enabled);
+  assert.ok(loadDeviceSettings(c,u).printer.enabled);
+  assert.equal(loadDeviceSettings(c,c).printer.enabled,false);
+  clearTemporaryDevices();
+  assert.equal(loadDeviceSettings(c,u).scanner.enabled,false);
+  assert.equal(loadDeviceSettings(c,u).printer.enabled,false);
+  assert.equal(localStorage.getItem(k),JSON.stringify(settings));
+});
+test("un evento al reanudar la caja vencida no reactiva la sesión", () => {
+  let t=0, expired=0;
+  const stop=watchOperator(()=>expired++,window,()=>t);
+  t=idleMs-1;
+  window.dispatchEvent(new Event("focus"));
+  assert.equal(expired,0);
+  t=idleMs;
+  const key = new Event("keydown",{cancelable:true});
+  window.dispatchEvent(key);
+  assert.ok(key.defaultPrevented);
+  window.dispatchEvent(new Event("focus"));
+  assert.equal(expired,1);
+  stop();
+});

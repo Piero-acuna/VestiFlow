@@ -13,17 +13,17 @@ const KNOWN = { supplier: "Textiles Gamarra", product, dest: "piso", qty: "3", u
 const LOT   = { supplier: "", what: "", qty: "", unitCost: "", payment: "Efectivo", note: "", extraType: "viaticos", extraAmount: "" };
 const purchase = (over = {}) => ({ id: "t1", type: "compra", product: "Polo · M · Negro", qty: 3, total: 75, date: "2026-12-07", time: "10:00", supplier: "Textiles Gamarra", target: "piso", paymentMethod: "Efectivo", ...over });
 
-function Harness({ purchases = [], onSubmitKnown = () => {}, initial = KNOWN }) {
+function Harness({ canViewFinance = true, canPurchase = true, lots = [], purchases = [], onSubmitKnown = () => {}, initial = KNOWN }) {
   const [kForm, setKForm] = useState(initial);
   const [lForm, setLForm] = useState(LOT);
   return (
     <SupplierPurchaseTab
       suppliers={[{ id: "s1", name: "Textiles Gamarra" }]} warehouseLocations={[]} variantIndex={[product]}
-      purchases={purchases} lots={[]} mode="known" setMode={() => {}}
+      purchases={purchases} lots={lots} mode="known" setMode={() => {}}
       kForm={kForm} setKForm={setKForm} lForm={lForm} setLForm={setLForm}
       saving={false} success={false} error="" msg=""
       onSubmitKnown={() => onSubmitKnown(kForm)} onSubmitLot={() => {}} onClassify={() => {}} onCancelLot={() => {}}
-      canDelete canManageSuppliers canViewFinance />
+      canDelete canManageSuppliers canViewFinance={canViewFinance} canPurchase={canPurchase} />
   );
 }
 const toggle = () => screen.getByRole("button", { name: /Agregar viáticos o costo de envío/ });
@@ -87,4 +87,21 @@ test("Últimas compras: total ya incluye el extra y se ve la etiqueta", () => {
 test("Últimas compras: sin extra no muestra etiqueta", () => {
   render(<Harness purchases={[purchase({ total: 60, extraCost: 0, extraCostType: null })]} />);
   assert.equal(screen.queryByText(/Incluye/), null);
+});
+
+test("un comprador sin permiso financiero ingresa costos nuevos sin ver los históricos, incluso al anular lotes", () => {
+  const lots = [{ id:"lot1", description:"Lote de prueba", qtyTotal:4, qtyClassified:0, status:"pendiente", unitCost:99, total:396 }];
+  const {container} = render(<Harness canViewFinance={false} lots={lots}
+    purchases={[purchase({total: 72, extraCost: 12, extraCostType:"envio", note:"Egreso 72"})]} />);
+  assert.ok(screen.getByText("S/ 60.00")); // solo el cálculo de la nueva compra
+  assert.ok(screen.getByRole("button", { name:"Registrar Compra" }));
+  fireEvent.click(screen.getByText("Lote de prueba"));
+  fireEvent.click(screen.getByRole("button", {name:"Anular este lote"}));
+  assert.ok(screen.getByText(/Se borrará el gasto/));
+  assert.doesNotMatch(container.textContent, /Costo actual|Egreso 72|S\/ (?:72|12|99|396)\.00/);
+});
+
+test("gestionar proveedores por sí solo no habilita registrar compras", () => {
+  render(<Harness canPurchase={false}/>);
+  assert.equal(screen.queryByRole("button", {name:"Registrar Compra"}), null);
 });

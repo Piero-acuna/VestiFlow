@@ -1,3 +1,4 @@
+import { temporarySession } from "./lib/cashSession";
 import {PlanContext} from "./components/planContext";
 import {Upgrade} from "./components/PlanDetails";
 import {planAt} from "./config/pricing";
@@ -204,28 +205,29 @@ export default function InventoryApp() {
   // propia suscripción — antes "products" se descargaba y suscribía 4
   // veces por separado (acá, en Dashboard, en Inventario y en Movimientos)
   // para exactamente los mismos datos.
-  const [products, loadingProducts]   = useCollection(companyId, "products",  "name");
-  const [suppliers, loadingSuppliers] = useCollection(companyId, "suppliers", "name");
+  const accessScope = plan.tier + ":" + perms.verMetricas;
+  const [products, loadingProducts]   = useCollection(companyId, "products", "name", null, accessScope);
+  const [suppliers, loadingSuppliers] = useCollection(companyId, "suppliers", "name", null, accessScope);
   // "supplierSales" compartido entre MovementsModule (Historial) y
   // SuppliersModule (Ventas a Proveedores) — misma tabla, mismo orden, sin
   // límite en ambos casos, así que una sola copia sirve para los dos.
-  const [supplierSales, loadingSupplierSales] = useCollection(companyId, "supplierSales", "createdAt");
+  const [supplierSales, loadingSupplierSales] = useCollection(companyId, "supplierSales", "createdAt", null, accessScope);
   // Los 4 datos de Almacén (locations, stock, movements, warehouseProducts)
   // se cargan UNA sola vez acá y se comparten entre WarehouseModule,
   // SuppliersModule (necesita los 3 primeros) y MovementsModule (solo
   // necesita `movements`, para su Historial) — antes cada uno abría sus
   // propias suscripciones independientes a las mismas 4 tablas.
-  const { locations, stock, movements, warehouseProducts, loading: loadingWarehouse } = useWarehouseData(companyId);
+  const { locations, stock, movements, warehouseProducts, loading: loadingWarehouse } = useWarehouseData(companyId, accessScope);
   // Lotes surtidos (compras a granel por clasificar). Una sola suscripción,
   // compartida por Proveedores (clasificar) y Inicio (alerta). Sin permiso,
   // RLS devuelve vacío.
-  const [assortedLots] = useCollection(companyId, "assortedLots", "createdAt");
+  const [assortedLots] = useCollection(companyId, "assortedLots", "createdAt", null, accessScope);
   // Alertas inteligentes (stock del piso, almacén, lotes por clasificar, ventas a proveedor
   // pendientes): misma fuente que la tarjeta "Alertas" del Inicio.
   const smartAlerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots });
 
   return (
-    <PlanContext.Provider value={plan}><div key={companyId+plan.tier+plan.sunat} className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
+    <PlanContext.Provider value={plan}><div key={companyId+accessScope+plan.sunat} className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6">
           <div className="flex items-center justify-between h-[52px] sm:h-14 gap-2">
@@ -266,9 +268,9 @@ export default function InventoryApp() {
                 </div>
                 <span className="text-xs text-slate-400 hidden sm:block truncate max-w-24">{userName}</span>
               </div>
-              <button onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión"
+              <button onClick={logout} title={temporarySession ? "Cambiar operador" : "Cerrar sesión"} aria-label={temporarySession ? "Cambiar operador" : "Cerrar sesión"}
                 className="p-1.5 sm:p-2 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0">
-                <LogOut size={14} />
+                {temporarySession && <span className="text-xs text-amber-400">Cambiar operador</span>}<LogOut size={14} className="inline ml-1" />
               </button>
             </div>
           </div>
@@ -372,7 +374,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "suppliers" && (
-                  <SuppliersModule billing={billing} companyId={companyId} userName={userName}
+                  <SuppliersModule canPurchase={perms.registrarCompras} billing={billing} companyId={companyId} userName={userName}
                     canManageSuppliers={perms.gestionarProveedores} canDelete={perms.eliminarRegistros}
                     canViewFinance={perms.verMetricas}
                     suppliers={suppliers} loadingSuppliers={loadingSuppliers}

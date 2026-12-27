@@ -1,3 +1,4 @@
+import { temporarySession } from "./cashSession";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/lib/supabaseClient.js
 // Reemplaza a src/firebase/config.js.
@@ -24,9 +25,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    persistSession: true,
+    persistSession: !temporarySession,
     autoRefreshToken: true,
-    detectSessionInUrl: true,
+    detectSessionInUrl: !temporarySession,
   },
 });
 

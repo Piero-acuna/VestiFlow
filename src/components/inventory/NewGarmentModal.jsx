@@ -1,3 +1,4 @@
+import CatalogPhotoNotice from "../shared/CatalogPhotoNotice";
 import {usePlan} from "../planContext";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/inventory/NewGarmentModal.jsx
@@ -23,7 +24,7 @@ const MAX_PHOTOS = 6;
 
 export default function NewGarmentModal({
   companyId, userName, products, warehouseProducts, locations,
-  canManageWarehouse, onClose, onCreated,
+  canManageWarehouse, canViewFinance = false, canPurchase = false, onClose, onCreated,
   // Modo "Agregar variantes": { styleId, baseName, category, brand, description, price,
   // minStock, sku (base), photosByColor:{ Color: urls[] }, existingKeys:Set<variantKey> }. El nombre y
   // SKU base son los de la prenda; las tallas/colores que ya existen no se vuelven a crear, y un color
@@ -50,6 +51,7 @@ export default function NewGarmentModal({
   const [dragColor, setDragColor] = useState(null);
   const fileRef = useRef(null);
   const camRef = useRef(null);
+  const [photosApproved, setPhotosApproved] = useState(false);
   const pickColorRef = useRef("");       // color al que se asignan las fotos elegidas con el selector/cámara
   const photosRef = useRef(photosByColor);
   useEffect(() => { photosRef.current = photosByColor; }, [photosByColor]);
@@ -60,6 +62,7 @@ export default function NewGarmentModal({
   const [extraSizes, setExtraSizes] = useState([]);   // tallas propias agregadas
   const [sizeDraft, setSizeDraft] = useState("");
   const [colors, setColors] = useState([]);
+  const hasNewPhotos = colors.some(c => photosByColor[c]?.length);
   const [colorOpen, setColorOpen] = useState(false);
   const [colorDraft, setColorDraft] = useState("");
   const [qtyByKey, setQtyByKey] = useState({});
@@ -75,9 +78,12 @@ export default function NewGarmentModal({
   const addFiles = (color, fileList) => {
     const imgs = Array.from(fileList || []).filter(f => f.type.startsWith("image/"));
     if (!imgs.length || !color) return;
+    setPhotosApproved(false);
+    const selected = imgs.slice(0, MAX_PHOTOS - (photosByColor[color]?.length || 0))
+      .map(file => ({ file, preview: URL.createObjectURL(file) }));
     setPhotosByColor(prev => ({
       ...prev,
-      [color]: [...(prev[color] || []), ...imgs.map(file => ({ file, preview: URL.createObjectURL(file) }))].slice(0, MAX_PHOTOS),
+      [color]: [...(prev[color] || []), ...selected],
     }));
   };
   const removePhoto = (color, i) => setPhotosByColor(prev => {
@@ -124,17 +130,19 @@ export default function NewGarmentModal({
   const skuByKey = useMemo(() => buildVariantSkus(form.sku, matrix), [form.sku, matrix]);
   const qtyOf = (key) => Math.max(0, Math.floor(Number(qtyByKey[key]) || 0));
   const totalQty = matrix.reduce((s, v) => s + qtyOf(v.key), 0);
-  const cost = Number(form.cost) || 0;
+  const canEnterCost = canViewFinance || (canPurchase && destination === "piso");
+  const cost = canEnterCost ? Number(form.cost) : 0;
   const applyAll = () => {
     const n = Math.max(0, Math.floor(Number(allQty) || 0));
     setQtyByKey(Object.fromEntries(matrix.map(v => [v.key, String(n)])));
   };
 
   const hasLocations = locations.length > 0;
-  const showPurchaseToggle = destination === "piso" && cost > 0 && totalQty > 0;
+  const canRecordPurchase = canPurchase && destination === "piso" && cost > 0 && totalQty > 0;
 
   const handleSave = async () => {
     setError("");
+    if (hasNewPhotos && !photosApproved) return setError("Confirma el uso público de las fotos.");
     const name = form.name.trim();
     if(destination==="piso" && products.length+matrix.length>plan.variants) return setError("Start admite hasta 1,000 variantes. Mejora a Pro para agregar más.");
     if (!name) return setError("Escribe el nombre de la prenda.");
@@ -151,7 +159,8 @@ export default function NewGarmentModal({
     const taken = new Set((destination === "piso" ? products : warehouseProducts).map(p => (p.sku || "").toLowerCase()));
     const clashes = matrix.map(v => skuByKey[v.key]).filter(sku => taken.has(sku.toLowerCase()));
     if (clashes.length) return setError(`Estos SKU ya existen: ${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? "…" : ""}. Cambia el SKU base.`);
-    if (form.cost !== "" && Number(form.cost) < 0) return setError("El costo no puede ser negativo.");
+    if (!Number.isFinite(cost) || cost < 0) return setError("El costo debe ser un número positivo o cero.");
+    if (!canViewFinance && cost > 0 && !canRecordPurchase) return setError("Indica la cantidad de prendas compradas o deja vacío el costo.");
     if (Number(form.price) < 0) return setError("El precio no puede ser negativo.");
 
     setSaving(true);
@@ -161,10 +170,11 @@ export default function NewGarmentModal({
         styleId: base?.styleId || newStyleId(),
         baseName: name, description: form.description.trim(),
         category: form.category.trim(), brand: form.brand.trim(),
-        price: form.price, cost: form.cost, minStock: form.minStock,
+        price: form.price, cost, minStock: form.minStock,
         variants: matrix.map(v => ({ ...v, sku: skuByKey[v.key], qty: qtyOf(v.key) })),
         destination, locationId, locationName: loc?.name || "",
-        registerAsPurchase: showPurchaseToggle && registerAsPurchase,
+        registerAsPurchase: canRecordPurchase && (!canViewFinance || registerAsPurchase),
+        photosApproved,
         photoFilesByColor: Object.fromEntries(colors.map(c => [c, (photosByColor[c] || []).map(p => p.file)])),
         existingPhotosByColor: base?.photosByColor,
         userName,
@@ -226,12 +236,13 @@ export default function NewGarmentModal({
                 <label className="text-xs text-emerald-400 font-semibold mb-1 block">Precio de venta ({sym}){destination === "piso" ? " *" : ""}</label>
                 <input type="number" min="0" step="0.01" value={form.price} onChange={e => set("price", e.target.value)} placeholder="0.00" className={INPUT} />
               </div>
-              <div>
+              {canEnterCost && <div>
                 <label className="text-xs text-sky-400 font-semibold mb-1 block">Costo ({sym})</label>
                 <input type="number" min="0" step="0.01" value={form.cost} onChange={e => set("cost", e.target.value)} placeholder="0.00" className={INPUT} />
-              </div>
+                {!canViewFinance && <p className="mt-1 text-xs text-slate-400">Si ingresas un costo, el stock inicial se registrará como compra.</p>}
+              </div>}
             </div>
-            {Number(form.price) > 0 && cost > 0 && (
+            {canViewFinance && Number(form.price) > 0 && cost > 0 && (
               <p className="text-[11px] text-slate-400 mt-2">
                 Ganancia por prenda: <span className="font-mono text-emerald-400">{formatMoney(Number(form.price) - cost, sym)}</span>
                 {" "}({Math.round(((Number(form.price) - cost) / Number(form.price)) * 100)}% del precio)
@@ -291,6 +302,7 @@ export default function NewGarmentModal({
             {colors.length > 0 && (
               <div className="mb-3">
                 <p className={SECTION}>Fotos por color <span className="normal-case tracking-normal text-slate-600">(opcional · cada color con su foto · la primera es la portada)</span></p>
+                <CatalogPhotoNotice pending={hasNewPhotos} checked={photosApproved} onChange={setPhotosApproved} />
                 <div className="space-y-2">
                   {colors.map(c => {
                     const list = photosByColor[c] || [];
@@ -378,7 +390,7 @@ export default function NewGarmentModal({
                 ))}
                 <p className="text-[11px] text-slate-400">
                   Total: <span className="font-mono text-slate-200">{totalQty}</span> prenda{totalQty === 1 ? "" : "s"}
-                  {cost > 0 && totalQty > 0 && <> · costo <span className="font-mono text-slate-200">{formatMoney(totalQty * cost, sym)}</span></>}
+                  {canViewFinance && cost > 0 && totalQty > 0 && <> · costo <span className="font-mono text-slate-200">{formatMoney(totalQty * cost, sym)}</span></>}
                 </p>
               </div>
             )}
@@ -413,7 +425,7 @@ export default function NewGarmentModal({
                 ? "El stock que cargaste arriba queda disponible para vender de inmediato."
                 : "El stock queda guardado en esa ubicación; pásalo al piso de venta cuando lo necesites."}
             </p>
-            {showPurchaseToggle && (
+            {canViewFinance && canRecordPurchase && (
               <label className="flex items-start gap-2 mt-3 text-[11px] text-slate-400 cursor-pointer">
                 <input type="checkbox" checked={registerAsPurchase} onChange={e => setRegisterAsPurchase(e.target.checked)} className="mt-0.5 accent-amber-500" />
                 <span>Registrar este stock inicial como compra (cuenta como egreso de {formatMoney(totalQty * cost, sym)}). Desmárcalo si es mercadería que ya tenías antes de usar el sistema.</span>
@@ -430,7 +442,7 @@ export default function NewGarmentModal({
 
         <div className="flex gap-3 p-5 border-t border-slate-700">
           <button onClick={onClose} disabled={saving} className="flex-1 py-2.5 border border-slate-600 text-slate-300 hover:bg-slate-800 rounded-xl text-sm font-semibold disabled:opacity-40">Cancelar</button>
-          <button onClick={handleSave} disabled={saving}
+          <button onClick={handleSave} disabled={saving || (hasNewPhotos && !photosApproved)}
             className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
             {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}Guardar Prenda
           </button>

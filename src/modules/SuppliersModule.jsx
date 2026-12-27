@@ -9,6 +9,7 @@
 // de presentación bajo src/components/suppliers/ que solo reciben props.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useMemo } from "react";
+import { requireAdvanced } from "../services/advanced";
 import { Plus } from "lucide-react";
 import {
   addSupplier, updateSupplier, deleteSupplier,
@@ -36,7 +37,7 @@ import { sumTotals } from "../utils/finance";
 // MODULE 3 — SUPPLIERS
 // ══════════════════════════════════════════════════════════════════════════════
 const SuppliersModule = ({
-  companyId, userName, canManageSuppliers, canDelete, canViewFinance, billing,
+  companyId, userName, canManageSuppliers, canDelete, canViewFinance, canPurchase = false, billing,
   suppliers, loadingSuppliers: loadingSup,
   supplierSales, loadingSupplierSales: loadingSS,
   warehouseProducts, warehouseStock, warehouseLocations,
@@ -398,6 +399,11 @@ const SuppliersModule = ({
     setInvoiceMsgSupplier("");
     try {
       await updateSupplierSaleStatus(companyId, sale.id, "Entregado");
+      if (!canViewFinance || sale.unitPrice == null || sale.total == null) {
+        setInvoiceMsgSupplier("Entrega registrada. Una persona con permiso financiero puede generar el comprobante desde Historial.");
+        setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+        return;
+      }
       await emitInvoice({
         partyName: sale.supplier,
         items: [{ name: sale.packName ? `${sale.product} — ${sale.packName}` : sale.product, description: sale.description || "", qty: sale.qty, unitPrice: sale.unitPrice, total: sale.total }],
@@ -425,7 +431,7 @@ const SuppliersModule = ({
     }
   }
 
-  function handleExportSupplierSales() {
+  async function handleExportSupplierSales() {
     const rows = supplierSales.map(sale => {
       const base = {
         "Proveedor": sale.supplier || "—",
@@ -440,7 +446,13 @@ const SuppliersModule = ({
       }
       return base;
     });
-    exportToExcel(rows, "Vestiflow_Devoluciones_Proveedor", "Devoluciones");
+    try {
+      await requireAdvanced(companyId);
+      await exportToExcel(rows, "Vestiflow_Devoluciones_Proveedor", "Devoluciones");
+    } catch {
+      setInvoiceMsgSupplier("No se pudo exportar el archivo. Revisa tu plan y conexión.");
+      setTimeout(() => setInvoiceMsgSupplier(""), 4500);
+    }
   }
 
   // Emparejar por supplierId cuando la fila ya lo tiene (compras/ventas
@@ -524,7 +536,7 @@ const SuppliersModule = ({
           mode={pMode} setMode={setPMode}
           kForm={kForm} setKForm={setKForm} lForm={lForm} setLForm={setLForm}
           saving={pSaving} success={pSuccess} error={pError} msg={pMsg}
-          onSubmitKnown={handleKnownPurchase} onSubmitLot={handleAssortedPurchase} onClassify={handleClassifyLot} onCancelLot={handleCancelLot} canDelete={canDelete}
+          canPurchase={canPurchase} onSubmitKnown={handleKnownPurchase} onSubmitLot={handleAssortedPurchase} onClassify={handleClassifyLot} onCancelLot={handleCancelLot} canDelete={canDelete}
           canManageSuppliers={canManageSuppliers} canViewFinance={canViewFinance}
         />
       )}
@@ -533,7 +545,7 @@ const SuppliersModule = ({
         supplier={selSupplier} onClose={closeSupplierDetail}
         detailTab={detailTab} setDetailTab={setDetailTab}
         supplierOrders={supplierOrders} supplierSalesHistory={supplierSalesHistory} totalVendido={totalVendido}
-        canViewFinance={canViewFinance} canManageSuppliers={canManageSuppliers}
+        canViewFinance={canViewFinance} canManageSuppliers={canManageSuppliers} canPurchase={canPurchase}
         invoiceMsgSupplier={invoiceMsgSupplier}
         onMarkDelivered={handleMarkDelivered} onCancelSale={handleCancelSale}
         onGoToPurchaseTab={() => goToPurchaseTabFor(selSupplier?.name)}

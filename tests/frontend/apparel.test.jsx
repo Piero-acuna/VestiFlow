@@ -84,6 +84,7 @@ test("índice de variantes: empareja piso y almacén por (styleId, talla, color)
 });
 
 const ctx = {
+  canViewFinance: true, canPurchase: true,
   products: [{ sku: "001-S-NEG", styleId: "S1", baseName: "Camisa Lino", size: "S", color: "Negro", name: "x" }],
   warehouseProducts: [], locations: [{ id: "L1", name: "Estante A" }],
 };

@@ -54,10 +54,10 @@ function HistoryView({ companyId, products, ...props }) {
           // Costo ACTUAL del producto × cantidad — es una aproximación (no
           // se guarda el costo histórico exacto de cada ajuste), pero es lo
           // más cercano disponible para reflejar el valor de la merma.
-          amount: h.action === "Ajuste -" ? Number(h.qty || 0) * Number(prod?.cost || 0) : null,
+          amount: props.canViewFinance && h.action === "Ajuste -" ? Number(h.qty || 0) * Number(prod?.cost || 0) : null,
         };
       });
-  }, [productHistory, products]);
+  }, [productHistory, products, props.canViewFinance]);
 
   return <Suspense fallback={<p role="status">Cargando historial…</p>}>
     <TransactionHistory {...props} companyId={companyId} transactions={transactions}

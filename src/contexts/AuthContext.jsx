@@ -1,3 +1,4 @@
+import { temporarySession, watchOperator } from "../lib/cashSession";
 import {clearTemporaryDevices} from "../lib/deviceSettings";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/contexts/AuthContext.jsx — versión Supabase
@@ -38,10 +39,29 @@ import { setTelemetryToken } from "../utils/telemetry";
 // refresco de la página mientras el usuario aún no eligió su nueva contraseña (solo es una bandera de
 // interfaz, no un secreto). try/catch: sessionStorage puede no estar disponible (modo privado, etc.).
 const RECOVERY_KEY = "invenxio.recovery";
-const readRecoveryFlag  = () => { try { return sessionStorage.getItem(RECOVERY_KEY) === "1"; } catch { return false; } };
-const writeRecoveryFlag = (on) => { try { on ? sessionStorage.setItem(RECOVERY_KEY, "1") : sessionStorage.removeItem(RECOVERY_KEY); } catch { /* sin storage */ } };
+const readRecoveryFlag  = () => { if (temporarySession) return false; try { return sessionStorage.getItem(RECOVERY_KEY) === "1"; } catch { return false; } };
+const writeRecoveryFlag = (on) => { if (temporarySession) return; try { on ? sessionStorage.setItem(RECOVERY_KEY, "1") : sessionStorage.removeItem(RECOVERY_KEY); } catch { /* sin storage */ } };
 
 const AuthContext = createContext(null);
+let closing = false;
+async function endOperator() {
+  if (closing) return;
+  closing = true;
+  document.documentElement.style.visibility = "hidden";
+  clearTemporaryDevices();
+  setTelemetryToken(null);
+  let timeout;
+  try {
+    await Promise.race([
+      supabase.auth.signOut({scope:"local"}),
+      new Promise(resolve => { timeout = setTimeout(resolve, 1800); }),
+    ]);
+  } catch { /* El cambio de documento descarta la sesión en memoria incluso sin red. */ }
+  finally {
+    clearTimeout(timeout);
+    window.location.replace("/?caja=1");
+  }
+}
 
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null); // { uid, email, displayName, providerData... } normalizado desde session.user
@@ -237,9 +257,10 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const uid = currentUser?.uid;
     if (!uid || !companyId || userProfile?.role !== "empleado" || userProfile.id !== uid) return;
-    let stopped = false, checking = false;
+    let stopped = false, checking = false, queued = false;
     async function refreshEmployee() {
-      if (checking || stopped || document.visibilityState === "hidden") return;
+      if (stopped || document.visibilityState === "hidden") return;
+      if (checking) { queued = true; return; }
       checking = true;
       try {
         const next = await getUserProfile(uid);
@@ -256,13 +277,21 @@ export function AuthProvider({ children }) {
         }
       } catch (err) {
         logError("No se pudo actualizar el acceso del equipo", err);
-      } finally { checking = false; }
+      } finally {
+        checking = false;
+        if (queued && !stopped) { queued = false; void refreshEmployee(); }
+      }
     }
+    // El evento solo indica que hay que volver a validar el perfil.
+    const channel = supabase.channel("profile:" + uid)
+      .on("postgres_changes", {event:"UPDATE", schema:"public", table:"users", filter:"id=eq."+uid}, refreshEmployee)
+      .subscribe();
     const timer = setInterval(refreshEmployee, 30000);
     window.addEventListener("focus", refreshEmployee);
     document.addEventListener("visibilitychange", refreshEmployee);
     return () => {
       stopped = true;
+      supabase.removeChannel(channel);
       clearInterval(timer);
       window.removeEventListener("focus", refreshEmployee);
       document.removeEventListener("visibilitychange", refreshEmployee);
@@ -364,7 +393,23 @@ export function AuthProvider({ children }) {
     return saved;
   }
 
+  useEffect(() => {
+    if (!temporarySession || !currentUser?.uid) return;
+    // El navegador puede restaurar una página completa desde su caché de navegación.
+    const hide = () => { document.documentElement.style.visibility = "hidden"; };
+    const restore = event => { if (event.persisted) window.location.replace("/?caja=1"); };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
+    const stop = watchOperator(endOperator);
+    return () => {
+      stop();
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [currentUser?.uid]);
+
   async function logout() {
+    if (temporarySession) return endOperator();
     setRecoveryMode(false);
     writeRecoveryFlag(false);
     await supabase.auth.signOut();

@@ -6,3 +6,12 @@ export const recordStocktake = (...a) => globalThis.__svc.recordStocktake(...a);
 export const recordCustomerReturn = (...a) => globalThis.__svc.recordCustomerReturn(...a);
 export const setMyPhone = (...a) => globalThis.__svc.setMyPhone?.(...a);
 export const createGarment = (...a) => globalThis.__svc.createGarment(...a);
+// Edición de inventario e historial con permisos de finanzas.
+export const updateProduct = (...a) => globalThis.__svc.updateProduct(...a);
+export const deleteProduct = (...a) => globalThis.__svc.deleteProduct(...a);
+export const adjustProductStock = (...a) => globalThis.__svc.adjustProductStock(...a);
+export const subscribeToProductHistory = (...a) => globalThis.__svc.subscribeToProductHistory(...a);
+export const saveVariantIdentity = (...a) => globalThis.__svc.saveVariantIdentity(...a);
+export const setStylePhotos = (...a) => globalThis.__svc.setStylePhotos(...a);
+export const uploadGarmentPhotos = (...a) => globalThis.__svc.uploadGarmentPhotos(...a);
+export const assignReceiptNumber = (...a) => globalThis.__svc.assignReceiptNumber(...a);

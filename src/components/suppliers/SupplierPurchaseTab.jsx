@@ -217,7 +217,7 @@ function LotClassifier({ lot, index, locations, onClassify }) {
 }
 
 /** Anular un lote mal registrado (solo si no se clasificó nada). */
-function CancelLot({ lot, onCancelLot }) {
+function CancelLot({ lot, onCancelLot, canViewFinance }) {
   const { companyCurrency } = useAuth();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -232,7 +232,7 @@ function CancelLot({ lot, onCancelLot }) {
   }
   return (
     <div className="mt-3 p-3 bg-red-500/5 border border-red-500/30 rounded-lg space-y-2">
-      <p className="text-[11px] text-red-300">Se borrará el gasto de este lote ({formatMoney(lot.total, companyCurrency.currencySymbol)}) del historial. No se puede deshacer.</p>
+      <p className="text-[11px] text-red-300">Se borrará el gasto de este lote{canViewFinance && ` (${formatMoney(lot.total, companyCurrency.currencySymbol)})`} del historial. No se puede deshacer.</p>
       <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Motivo (opcional)" aria-label="Motivo de anulación" className={`${INPUT} !py-2 text-xs`} />
       <div className="flex gap-2">
         <button type="button" onClick={() => setOpen(false)} disabled={busy} className="flex-1 py-1.5 border border-slate-600 text-slate-300 rounded-lg text-xs">Cancelar</button>
@@ -248,7 +248,7 @@ export default function SupplierPurchaseTab({
   mode, setMode, kForm, setKForm, lForm, setLForm,
   saving, success, error, msg,
   onSubmitKnown, onSubmitLot, onClassify, onCancelLot, canDelete,
-  canManageSuppliers, canViewFinance,
+  canManageSuppliers, canViewFinance, canPurchase = false,
 }) {
   const { companyCurrency } = useAuth();
   const sym = companyCurrency.currencySymbol;
@@ -262,7 +262,7 @@ export default function SupplierPurchaseTab({
   const lCost = Number(lForm.unitCost) || 0;
   const lExtra = Number(lForm.extraAmount) || 0;
   const lValid = lForm.supplier && lForm.what.trim() && Number.isInteger(lQty) && lQty > 0 && lForm.unitCost !== "" && lCost >= 0 && lExtra >= 0;
-  const refCost = kForm.product ? Number(kForm.product.floor?.cost || kForm.product.wh?.cost) || 0 : 0;
+  const refCost = canViewFinance && kForm.product ? Number(kForm.product.floor?.cost || kForm.product.wh?.cost) || 0 : 0;
   const pendingLots = (lots || []).filter(l => l.status === "pendiente");
 
   const supplierSelect = (value, onChange) => (
@@ -278,7 +278,7 @@ export default function SupplierPurchaseTab({
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-        {canManageSuppliers && (
+        {canManageSuppliers && canPurchase && (
           <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
             <div className="grid grid-cols-2 gap-2 mb-4">
               {[{ id: "known", label: "Prenda conocida", icon: <Shirt size={13} /> }, { id: "lot", label: "Lote surtido", icon: <Boxes size={13} /> }].map(({ id, label, icon }) => (
@@ -406,7 +406,7 @@ export default function SupplierPurchaseTab({
                     </span>
                   )}
                 </div>
-                {t.note && <p className="text-xs text-slate-500 mt-1 italic">{t.note}</p>}
+                {canViewFinance && t.note && <p className="text-xs text-slate-500 mt-1 italic">{t.note}</p>}
               </div>
             ))}
           </div>
@@ -436,7 +436,7 @@ export default function SupplierPurchaseTab({
                   {isOpen && canManageSuppliers && (
                     <>
                       <LotClassifier lot={lot} index={variantIndex} locations={warehouseLocations} onClassify={onClassify} />
-                      {canDelete && lot.qtyClassified === 0 && <CancelLot lot={lot} onCancelLot={onCancelLot} />}
+                      {canDelete && lot.qtyClassified === 0 && <CancelLot canViewFinance={canViewFinance} lot={lot} onCancelLot={onCancelLot} />}
                     </>
                   )}
                 </div>

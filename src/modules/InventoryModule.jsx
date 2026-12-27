@@ -1,3 +1,4 @@
+import CatalogPhotoNotice from "../components/shared/CatalogPhotoNotice";
 import {requireAdvanced} from "../services/advanced";
 import {usePlan} from "../components/planContext";
 import {Upgrade} from "../components/PlanDetails";
@@ -213,13 +214,13 @@ const InventoryModule = ({ held = {},
       size: p.size || "",
       color: p.color || "",
       photos: p.photos || [],
-      newPhotos: [],
+      newPhotos: [], photosApproved: false,
       applyPriceAll: false,
       sku: p.sku || "",
       description: p.description || "",
       category: p.category || "",
       brand: p.brand || "",
-      cost: p.cost ?? "",
+      cost: canViewFinance ? (p.cost ?? "") : "",
       stock: p.stock ?? "",
       // stockByPresentation: igual que en "Nuevo Producto" — un campo por
       // presentación (ej. "3 Cajas" + "2 Packs") en vez de un solo número.
@@ -309,12 +310,17 @@ const InventoryModule = ({ held = {},
 
   const handleEditSave = async () => {
     if (!editProd || !(editProd.styleId ? editForm.baseName : editForm.name) || !editForm.sku) return;
+    if (editForm.newPhotos.length && !editForm.photosApproved) return setEditError("Confirma el uso público de las fotos.");
     const presentationsCheck = validatePresentations(editForm.presentations);
     if (!presentationsCheck.ok) { setEditError(presentationsCheck.error); return; }
     setEditSaving(true); setEditError("");
     try {
       const { price, barcode, packQty } = deriveLegacyFieldsFromPresentations(editForm.presentations);
       const cost = parseFloat(editForm.cost);
+      if (canViewFinance && editForm.cost !== "" && (!Number.isFinite(cost) || cost < 0)) {
+        setEditError("El costo debe ser un número positivo o cero.");
+        return;
+      }
       // BUG QUE ESTO CORRIGE: parseInt() trunca decimales — un producto por
       // Peso (Kg) con stock "10.750" se guardaba como "10", perdiendo los
       // 750 gramos silenciosamente cada vez que se editaba. parseFloat()
@@ -370,7 +376,7 @@ const InventoryModule = ({ held = {},
       if (photosChanged) {
         let urls = editForm.photos;
         if (editForm.newPhotos.length) {
-          const up = await uploadGarmentPhotos(companyId, editProd.styleId || editProd.id, editForm.newPhotos.map(x => x.file));
+          const up = await uploadGarmentPhotos(companyId, editProd.styleId || editProd.id, editForm.newPhotos.map(x => x.file), editForm.photosApproved);
           urls = [...urls, ...up.urls];
           if (up.failed) photoWarn = `${up.failed} foto(s) no se pudieron subir. `;
         }
@@ -383,7 +389,7 @@ const InventoryModule = ({ held = {},
       await updateProduct(companyId, editProd.id, {
         sku: editForm.sku,
         price: price || 0,
-        cost: !isNaN(cost) ? cost : editProd.cost,
+        ...(canViewFinance && Number.isFinite(cost) ? { cost } : {}),
         minStock: finalMinStock,
         packQty: packQty || null,
         barcode: barcode || editProd.barcode || generateBarcode(),
@@ -864,7 +870,7 @@ const InventoryModule = ({ held = {},
         <NewGarmentModal
           companyId={companyId} userName={userName}
           products={products} warehouseProducts={warehouseProducts} locations={locations}
-          canManageWarehouse={canManageWarehouse}
+          canManageWarehouse={canManageWarehouse} canViewFinance={canViewFinance} canPurchase={canPurchase}
           onClose={() => setShowNewProd(false)}
           onCreated={handleGarmentCreated}
         />
@@ -879,7 +885,7 @@ const InventoryModule = ({ held = {},
           base={addVariantsBase}
           companyId={companyId} userName={userName}
           products={products} warehouseProducts={warehouseProducts} locations={locations}
-          canManageWarehouse={canManageWarehouse}
+          canManageWarehouse={canManageWarehouse} canViewFinance={canViewFinance} canPurchase={canPurchase}
           onClose={() => setAddVariantsFor(null)}
           onCreated={handleGarmentCreated}
         />
@@ -929,6 +935,8 @@ const InventoryModule = ({ held = {},
                   )}
                   <div className="col-span-2">
                     <label className="text-xs text-slate-400 mb-1 block">Fotos <span className="text-slate-500">({editProd?.color ? `valen para todas las tallas del color ${editProd.color}` : "valen para esta prenda"} · la primera es la portada)</span></label>
+                    <CatalogPhotoNotice pending={editForm.newPhotos.length > 0} checked={editForm.photosApproved}
+                      onChange={photosApproved => setEditForm(p => ({ ...p, photosApproved }))} />
                     <div className="flex flex-wrap gap-2">
                       {editForm.photos.map((url, i) => (
                         <div key={url} className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-700">
@@ -949,7 +957,9 @@ const InventoryModule = ({ held = {},
                           <Plus size={16} />
                           <input type="file" accept="image/*" multiple className="hidden" onChange={e => {
                             const imgs = Array.from(e.target.files || []).filter(f => f.type.startsWith("image/"));
-                            setEditForm(p => ({ ...p, newPhotos: [...p.newPhotos, ...imgs.map(file => ({ file, preview: URL.createObjectURL(file) }))].slice(0, 6 - p.photos.length) }));
+                            const selected = imgs.slice(0, 6 - editForm.photos.length - editForm.newPhotos.length)
+                              .map(file => ({ file, preview: URL.createObjectURL(file) }));
+                            setEditForm(p => ({ ...p, photosApproved:false, newPhotos: [...p.newPhotos, ...selected] }));
                             e.target.value = "";
                           }} />
                         </label>
@@ -1094,7 +1104,7 @@ const InventoryModule = ({ held = {},
               {editError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-lg mt-3">{editError}</p>}
               <div className="flex gap-3 mt-5">
                 <button onClick={() => setEditProd(null)} className="flex-1 py-2.5 border border-slate-600 text-slate-400 rounded-xl text-sm hover:border-slate-500 transition-colors">Cancelar</button>
-                <button onClick={handleEditSave} disabled={!(editProd.styleId ? editForm.baseName : editForm.name) || !editForm.sku || editSaving}
+                <button onClick={handleEditSave} disabled={!(editProd.styleId ? editForm.baseName : editForm.name) || !editForm.sku || editSaving || (editForm.newPhotos.length > 0 && !editForm.photosApproved)}
                   className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2">
                   {editSaving && <Loader2 size={14} className="animate-spin" />}<Save size={14} />Guardar Cambios
                 </button>
@@ -1104,7 +1114,7 @@ const InventoryModule = ({ held = {},
         </div>
       )}
 
-      {plan.advanced && showImport && canCreate && <GarmentExcel destination="piso" companyId={companyId} userName={userName}
+      {plan.advanced && showImport && canCreate && <GarmentExcel destination="piso" canViewFinance={canViewFinance} companyId={companyId} userName={userName}
         products={products} warehouseProducts={warehouseProducts} locations={locations} canPurchase={canPurchase}
         onClose={()=>setShowImport(false)} />}
 

@@ -1,3 +1,4 @@
+import { temporarySession } from "./cashSession";
 // Preferencias locales por empresa y operador. En modo temporal solo viven en memoria.
 const memory = new Map();
 const volatileStore = {
@@ -13,9 +14,10 @@ export function isTemporary(company, user) {
     return false;
   }
 }
-const store = (k) => (memory.has(k) ? volatileStore : window.localStorage);
+const store = (k) => (temporarySession || memory.has(k) ? volatileStore : window.localStorage);
 const legacy = "invenxio_device_settings_v1";
 export function hasLegacy() {
+  if (temporarySession) return false;
   try {
     return window.localStorage.getItem(legacy) !== null;
   } catch {
@@ -108,6 +110,10 @@ function saveDeviceSettings(settings, company, user, temporary = false) {
   try {
     const k = key(company, user),
       raw = JSON.stringify(clean(settings));
+    if (temporarySession) {
+      memory.set(k, raw);
+      return true;
+    }
     if (temporary) {
       try {
         window.localStorage.removeItem(k);
@@ -127,6 +133,7 @@ function saveDeviceSettings(settings, company, user, temporary = false) {
   }
 }
 export function forgetDevice(company, user, device, old = false) {
+  if (temporarySession && old) return false;
   if (!["scanner", "printer"].includes(device)) return false;
   try {
     const scope = key(company, user);

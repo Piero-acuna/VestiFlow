@@ -24,7 +24,7 @@ import AddStockModal from "./AddStockModal";
 import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
 
-export default function ProductosTab({ warehouseProducts, stockByProduct, locations, userName, companyId }) {
+export default function ProductosTab({ canViewFinance = false, warehouseProducts, stockByProduct, locations, userName, companyId }) {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const EMPTY_FORM = { name: "", size: "", color: "", sku: "", description: "", category: "", brand: "", packName: "", unitType: "unidad", whMode: "packs", packsPerCase: "", unitsPerPack: "", unitPrice: "" };
@@ -137,7 +137,7 @@ export default function ProductosTab({ warehouseProducts, stockByProduct, locati
     const totalQty = rows.reduce((sum, s) => sum + (Number(s.qty) || 0), 0);
     if (totalQty > 0) {
       const detalle = rows.filter(s => s.qty > 0).map(s => `${s.qty} en ${s.locationName || "ubicación desconocida"}`).join(", ");
-      const valorPerdido = p.unitPrice ? ` (valor aprox.: ${formatMoney(totalQty * p.unitPrice, currencySymbol)})` : "";
+      const valorPerdido = canViewFinance && p.unitPrice ? ` (valor aprox.: ${formatMoney(totalQty * p.unitPrice, currencySymbol)})` : "";
       if (!confirm(`"${p.name}" todavía tiene stock: ${detalle}${valorPerdido}.\n\nSi lo eliminas, ese stock desaparece del sistema (no queda como venta ni movimiento). ¿Eliminar de todas formas?`)) return;
     } else {
       if (!confirm(`¿Eliminar "${p.name}" del catálogo de almacén?`)) return;

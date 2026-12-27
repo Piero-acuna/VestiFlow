@@ -1,3 +1,4 @@
+import CatalogPhotoNotice from "./shared/CatalogPhotoNotice";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/ImportExcelModal.jsx
 // Modal genérico de "Importar desde Excel": elegir archivo → previsualizar
@@ -35,6 +36,7 @@ export default function ImportExcelModal({
   open, onClose, onFinished, title, templateFilename, templateHeaders, templateExample,
   guidance, parseRows, beforeImport, onImportRow, itemNoun = "filas",
 }) {
+  const [photosApproved, setPhotosApproved] = useState(false);
   const [stage,     setStage]     = useState("pick");    // pick | preview | importing | done
   const [fileName,  setFileName]  = useState("");
   const [rows,      setRows]      = useState([]);        // resultado de parseRows
@@ -47,9 +49,11 @@ export default function ImportExcelModal({
   if (!open) return null;
 
   const validRows = rows.filter(r => r.ok);
+  const hasPhotos = validRows.some(row => row.values.photos?.length);
   const invalidCount = rows.length - validRows.length;
 
   function reset() {
+    setPhotosApproved(false);
     setStage("pick"); setFileName(""); setRows([]); setReadError(""); setProgress(0); setResults([]);
   }
   function handleClose() {
@@ -70,6 +74,7 @@ export default function ImportExcelModal({
       }
       const parsed = parseRows(rawRows);
       setRows(parsed);
+      setPhotosApproved(false);
       setStage("preview");
     } catch (err) {
       setReadError(logAndGetErrorMessage(err, "Error al leer el Excel:", "No se pudo leer el archivo. Verifica que sea un .xlsx o .xls válido."));
@@ -79,7 +84,7 @@ export default function ImportExcelModal({
   }
 
   async function handleImport() {
-    if (importing.current || !validRows.length) return;
+    if (importing.current || !validRows.length || (hasPhotos && !photosApproved)) return;
     importing.current = true;
     if(beforeImport && !(await beforeImport().catch(()=>false))){
       importing.current=false;
@@ -142,8 +147,9 @@ export default function ImportExcelModal({
               <p className="text-xs text-slate-500 leading-relaxed">
                 Reemplaza las filas de ejemplo. Cada fila corresponde a una talla y color. {guidance}
                 <br/>SKU y código de barras son opcionales. Si los dejas vacíos se generan al importar. Usa formato Texto para conservar los ceros iniciales.
-                <br/>Fotos opcionales. Separa hasta seis enlaces HTTPS con |. Solo se crean variantes nuevas tras tu confirmación.
+                <br/>Fotos opcionales. Separa hasta seis enlaces HTTPS sin parámetros con |. Solo se crean variantes nuevas tras tu confirmación.
               </p>
+              <CatalogPhotoNotice links />
               <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-700 hover:border-amber-500/50 rounded-xl py-8 px-4 cursor-pointer transition-colors">
                 <Upload size={22} className="text-slate-500" />
                 <span className="text-sm text-slate-300 font-medium">Haz clic para elegir tu archivo Excel</span>
@@ -192,12 +198,13 @@ export default function ImportExcelModal({
                 </div>
               </div>
 
+              {hasPhotos && <CatalogPhotoNotice links pending checked={photosApproved} onChange={setPhotosApproved} />}
               <div className="flex flex-col sm:flex-row gap-2">
                 <button onClick={reset}
                   className="flex-1 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-sm rounded-lg transition-colors">
                   Elegir otro archivo
                 </button>
-                <button onClick={handleImport} disabled={validRows.length === 0}
+                <button onClick={handleImport} disabled={validRows.length === 0 || (hasPhotos && !photosApproved)}
                   className="flex-1 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-900 font-bold text-sm rounded-lg transition-colors">
                   Importar {validRows.length} {itemNoun}{invalidCount ? " válidas" : ""}
                 </button>

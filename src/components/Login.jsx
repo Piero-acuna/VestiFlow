@@ -1,3 +1,4 @@
+import { temporarySession } from "../lib/cashSession";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/auth/Login.jsx  —  Vestiflow
 // ─────────────────────────────────────────────────────────────────────────────
@@ -182,6 +183,14 @@ export default function Login() {
             </p>
           </div>
 
+          {mode === "login" && <div className="mb-4 rounded-xl border border-slate-700 bg-slate-800/60 p-3 text-xs leading-relaxed text-slate-300">
+            <a className="font-semibold text-amber-400 underline underline-offset-2" href={temporarySession ? "/" : "/?caja=1"}>
+              {temporarySession ? "Volver al acceso personal" : "Usar sesión temporal de caja"}
+            </a>
+            <p className="mt-1">{temporarySession
+              ? "Sesión temporal activa. Se cierra al recargar, salir o tras 30 minutos sin actividad. No guardes tu contraseña en el navegador."
+              : "En una caja compartida, cada operador debe iniciar su propia sesión."}</p>
+          </div>}
           {/* Error global */}
           {authError && (
             <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-lg mb-4 text-xs text-red-400">
@@ -219,6 +228,7 @@ export default function Login() {
                 <div className="relative">
                   <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                   <input
+                    autoComplete={temporarySession ? "off" : "current-password"}
                     type={showPass ? "text" : "password"}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
@@ -287,7 +297,7 @@ export default function Login() {
 
           {/* Cambiar modo */}
           <div className="mt-5 pt-4 border-t border-slate-800 text-center">
-            {mode === "login" ? (
+            {mode === "login" ? (temporarySession ? null :
               <p className="text-xs text-slate-500">
                 ¿No tienes cuenta?{" "}
                 <button onClick={() => switchMode("register")} className="text-amber-400 hover:text-amber-300 font-semibold transition-colors">

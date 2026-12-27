@@ -155,28 +155,48 @@ export function subscribeToChannel({ buildChannel, refetch }) {
  * que el subscribeToCollection original de Firestore: (companyId, colName,
  * onData, orderField) → unsubscribe().
  */
+// La política en el servidor decide qué columnas se devuelven para cada sesión.
+// Nunca sustituir una vista por la tabla original si la consulta falla.
+const protectedTables = new Set([
+  "products", "warehouse_products", "transactions", "suppliers", "supplier_sales",
+  "assorted_lots", "assorted_lot_items", "product_history",
+]);
+
 export function subscribeToCollection(companyId, table, onData, orderField = "createdAt", limit = null) {
   const tableName = camelToSnakeStr(table);
   const orderCol = camelToSnakeStr(orderField);
   let cancelled = false;
   let currentData = [];
 
+  const projected = protectedTables.has(tableName);
+  const source = projected ? "vf_read_" + tableName : tableName;
+  let revision = 0, pending;
+
   async function fetchAll() {
-    let query = supabase
-      .from(tableName)
-      .select("*")
-      .eq("company_id", companyId)
-      .order(orderCol, { ascending: false });
-    if (limit) query = query.limit(limit);
-    const { data, error } = await query;
-    if (error) {
-      logError(`[supabase] subscribeToCollection(${tableName}):`, error);
+    const request = ++revision;
+    const rows = [];
+    try {
+      // Páginas estables también para catálogos de más de mil variantes.
+      for (;;) {
+        let query = supabase.from(source).select("*").eq("company_id", companyId)
+          .order(orderCol, { ascending: false });
+        const size = Math.min(500, (limit ?? Infinity) - rows.length);
+        if (projected) query = query.order("id").range(rows.length, rows.length + size - 1);
+        else if (limit) query = query.limit(limit);
+        const { data, error } = await query;
+        if (cancelled || request !== revision) return;
+        if (error) throw error;
+        rows.push(...rowsToCamel(data));
+        if (!projected || data.length < size || rows.length === limit) break;
+      }
+    } catch (error) {
+      if (cancelled || request !== revision) return;
+      logError(`[supabase] subscribeToCollection(${source}):`, error);
+      if (projected) { currentData = []; onData([]); }
       return;
     }
-    if (!cancelled) {
-      currentData = rowsToCamel(data);
-      onData(currentData);
-    }
+    currentData = rows;
+    onData(rows);
   }
 
   fetchAll();
@@ -187,6 +207,11 @@ export function subscribeToCollection(companyId, table, onData, orderField = "cr
   // Esto reduce el tráfico de red de O(N) a O(1) por evento.
   function handleRealtimeEvent(payload) {
     if (cancelled) return;
+    // Realtime solo invalida el resultado. No incorporar columnas del evento.
+    if (projected) {
+      if (!pending) pending = setTimeout(() => { pending = null; fetchAll(); }, 180);
+      return;
+    }
     const { eventType } = payload;
 
     if (eventType === "INSERT" && payload.new) {
@@ -231,6 +256,7 @@ export function subscribeToCollection(companyId, table, onData, orderField = "cr
 
   return () => {
     cancelled = true;
+    clearTimeout(pending);
     unsubscribeChannel();
   };
 }

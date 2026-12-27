@@ -94,7 +94,7 @@ export default function WarehouseModule({
         <button type="button" onClick={exportWarehouse} disabled={!warehouseProducts.length} className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-sm disabled:opacity-50"><Download size={16}/>Exportar almacén</button>
       </div>
       {exportError && <p role="alert" className="text-amber-300">No se pudo exportar el almacén. Intenta de nuevo.</p>}
-      {showImport && canManage && <GarmentExcel destination="almacen" companyId={companyId} userName={userName}
+      {showImport && canManage && <GarmentExcel destination="almacen" canViewFinance={canViewFinance} companyId={companyId} userName={userName}
         products={storeProducts} warehouseProducts={warehouseProducts} locations={locations} onClose={()=>setShowImport(false)} />}
       {/* Resumen — visible en cualquier pestaña de Almacén */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -145,7 +145,7 @@ export default function WarehouseModule({
         />
       )}
       {wTab === "productos" && canManage && (
-        <ProductosTab
+        <ProductosTab canViewFinance={canViewFinance}
           warehouseProducts={warehouseProducts} stockByProduct={stockByProduct} locations={locations}
           userName={userName} companyId={companyId}
         />

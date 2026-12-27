@@ -16,7 +16,7 @@ export default function SupplierDetailModal({
   supplier, onClose,
   detailTab, setDetailTab,
   supplierOrders, supplierSalesHistory, totalVendido,
-  canViewFinance, canManageSuppliers,
+  canViewFinance, canManageSuppliers, canPurchase = false,
   invoiceMsgSupplier, onMarkDelivered, onCancelSale, onGoToPurchaseTab,
 }) {
   const { companyCurrency } = useAuth();
@@ -93,7 +93,7 @@ export default function SupplierDetailModal({
                     {canViewFinance && <span className="font-bold font-mono text-emerald-400">+ {formatMoney(sale.total, currencySymbol)}</span>}
                   </div>
                   {sale.description && <p className="text-xs text-slate-500 mt-1">{sale.description}</p>}
-                  {sale.note && <p className="text-xs text-slate-500 mt-1 italic">{sale.note}</p>}
+                  {canViewFinance && sale.note && <p className="text-xs text-slate-500 mt-1 italic">{sale.note}</p>}
                   {canManageSuppliers && sale.status !== "Cancelado" && (
                     <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-slate-700/50">
                       {sale.status === "Pendiente" && (
@@ -119,7 +119,7 @@ export default function SupplierDetailModal({
                 <div className="text-center py-10 text-slate-500">
                   <Truck size={28} className="mx-auto mb-2 opacity-30" />
                   <p className="text-sm">Sin órdenes de compra registradas.</p>
-                  {canManageSuppliers && (
+                  {canManageSuppliers && canPurchase && (
                     <button onClick={onGoToPurchaseTab}
                       className="mt-3 text-xs text-amber-400 hover:text-amber-300">
                       + Registrar primera compra
@@ -146,7 +146,7 @@ export default function SupplierDetailModal({
                       )}
                     </div>
                     {order.description && <p className="text-xs text-slate-500 mt-1">{order.description}</p>}
-                    {order.note && <p className="text-xs text-slate-600 mt-1 italic">{order.note}</p>}
+                    {canViewFinance && order.note && <p className="text-xs text-slate-600 mt-1 italic">{order.note}</p>}
                   </div>
                 ))
               )}

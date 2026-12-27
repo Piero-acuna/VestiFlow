@@ -49,7 +49,7 @@ const baseOfSku = (sku) => String(sku || "").split("-")[0];
 
 /**
  * @param {Array<Object>} rawRows   Filas leídas del Excel (clave = encabezado).
- * @param {{ products:Array, warehouseProducts:Array, locations:Array }} ctx
+ * @param {{ products:Array, warehouseProducts:Array, locations:Array, canViewFinance?:boolean, canPurchase?:boolean }} ctx
  */
 export function parseApparelImportRows(rawRows, ctx) {
   const { products = [], warehouseProducts = [], locations = [] } = ctx;
@@ -125,13 +125,21 @@ export function parseApparelImportRows(rawRows, ctx) {
     if (barcode && !/^[ -~]{1,80}$/.test(barcode)) return fail("Código de barras inválido.");
     const photos = String(raw["Fotos (URL)"] || "").split(/[|\n]/).map(x=>x.trim()).filter(Boolean);
     if (photos.length > 6 || photos.some(url => {
-      try { return new URL(url).protocol !== "https:"; } catch { return true; }
-    })) return fail("Usa hasta seis enlaces HTTPS de fotos separados por |.");
+      try {
+        const u = new URL(url);
+        if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) return true;
+        if (u.hostname.endsWith(".supabase.co")) return !u.pathname.startsWith("/storage/v1/object/public/");
+        return false;
+      } catch { return true; }
+    })) return fail("Usa hasta seis enlaces HTTPS públicos sin credenciales ni parámetros, separados por |.");
     const purchase = raw["Registrar como compra (Sí/No)"];
     if (!isBlank(purchase) && !yes(purchase) && !["no","n","false","0"].includes(fold(purchase))) return fail("Registrar como compra admite Sí o No.");
     if (yes(purchase) && destination === "almacen") return fail("Las entradas al almacén se registran como stock inicial. Usa No.");
-    if (yes(purchase) && ctx.canPurchase === false) return fail("No tienes permiso para registrar compras.");
+    if (yes(purchase) && !ctx.canPurchase) return fail("No tienes permiso para registrar compras.");
     if (yes(purchase) && stock > 0 && !cost) return fail("Indica el costo de compra.");
+    if (!ctx.canViewFinance && cost > 0 && !(yes(purchase) && stock > 0)) {
+      return fail("Sin permiso financiero solo se admite el costo de una compra nueva con stock.");
+    }
     // Prenda (grupo)
     const gkey = `${destination}|${fold(name)}`;
     let g = groups.get(gkey);
@@ -208,14 +216,20 @@ function normalizeColumns(input) {
   return row;
 }
 
-export function apparelTemplate(destination, locations = []) {
+export function apparelTemplate(destination, locations = [], {canViewFinance = false, canPurchase = false} = {}) {
   const wh = destination === "almacen";
-  const headers = APPAREL_IMPORT_HEADERS.filter(h => wh ? !h.startsWith("Registrar") : !h.startsWith("Ubicación"));
+  const headers = APPAREL_IMPORT_HEADERS.filter(h => {
+    if (h.startsWith("Registrar")) return !wh && canPurchase;
+    if (h.startsWith("Ubicación")) return wh;
+    if (h === "Costo") return canViewFinance || (!wh && canPurchase);
+    return true;
+  });
   const examples = APPAREL_IMPORT_EXAMPLE.slice(0,2).map((item,i) => {
     const row = {...item, SKU: i ? "POL-L-NEG" : "POL-M-NEG", "SKU base":"POL",
       "Código de barras": i ? "00012346" : "00012345",
       "Destino (Piso/Almacén)": wh ? "Almacén" : "Piso",
       "Ubicación (solo Almacén)":locations[0]?.name || "Estante A"};
+    if (!canViewFinance) row.Costo = "";
     return Object.fromEntries(headers.map(h=>[h,row[h]]));
   });
   return {headers, examples};

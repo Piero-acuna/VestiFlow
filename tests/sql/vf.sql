@@ -59,7 +59,7 @@ begin
  r:=vf_ops(c,'sale',b,k);
  assert r=vf_ops(c,'sale',b,k);
  assert (select stock from products where id=p)=8;
- assert (select total from transactions where id=(r->'ids'->>0)::uuid)=50;
+ assert (select total from vf_read_transactions where id=(r->'ids'->>0)::uuid)=50;
  fail:=false;
  begin perform vf_ops(c,'return',jsonb_build_object('id',r->'ids'->>0,'qty',1,'method','Vale','restock',true),gen_random_uuid());
  exception when others then fail:=sqlerrm like 'Elige un medio%'; end;

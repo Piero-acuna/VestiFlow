@@ -52,7 +52,7 @@ async function newPage({ session, onUserPut } = {}) {
     if (u.pathname === "/auth/v1/user" && r.method() === "PUT") { const b = JSON.parse(r.postData() || "{}"); page.puts.push(b); return json(200, userObj(b.data?.must_change_password)); }
     if (u.pathname === "/auth/v1/user") return json(200, userObj(true));
     if (u.pathname === "/auth/v1/signup") { page.signups.push(r.postData()); return json(200, { user: userObj() }); }
-    if (u.pathname === "/auth/v1/token") { page.tokens.push(r.postData()); return page.tokenStatus >= 500 ? json(page.tokenStatus, { msg: "upstream error", error_code: "unexpected_failure" }) : json(400, { error: "invalid_grant", error_description: "Invalid login credentials", error_code: "invalid_credentials" }); }
+    if (u.pathname === "/auth/v1/token") { page.tokens.push(r.postData()); if (page.tokenStatus === 200) return json(200, JSON.parse(sessionJson(undefined))); return page.tokenStatus >= 500 ? json(page.tokenStatus, { msg: "upstream error", error_code: "unexpected_failure" }) : json(400, { error: "invalid_grant", error_description: "Invalid login credentials", error_code: "invalid_credentials" }); }
     if (u.pathname.startsWith("/rest/v1/")) {
       const table = u.pathname.split("/").pop(); const wantObj = /pgrst\.object/.test(r.headers()["accept"] || "");
       const rows = table === "users" ? [{ id: "u-emp", company_id: "c1", name: "Pedro Ríos", email: "pedro.rios@tienda.pe", role: "empleado", active: true, permissions: { ver_inventario: true } }]
@@ -172,6 +172,38 @@ console.log("\n══ E5 · Observabilidad: errores del navegador → /api/clien
   await page.close();
 }
 
+console.log("E6 · Sesión temporal de caja");
+{
+  const page = await newPage();
+  page.tokenStatus = 200;
+  const input = 'input[type=email]';
+  const operator = '[aria-label="Cambiar operador"]';
+  const enter = async () => {
+    await page.waitForSelector(input);
+    await page.type(input,"pedro.rios@tienda.pe");
+    await page.type("input[type=password]",STRONG);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(operator,{timeout:8000});
+  };
+  await page.goto(BASE+"/?caja=1");
+  await enter();
+  check("acceso en memoria sin almacenar tokens",await page.evaluate(() =>
+    [localStorage,sessionStorage].every(store=>!Object.keys(store).some(k=>k.includes("auth-token") || store[k].includes("access_token")))));
+  await page.click(operator);
+  await page.waitForSelector(input);
+  check("al cambiar de operador se exige identificación y quedan los campos vacíos",
+    await page.evaluate(()=>[...document.querySelectorAll("input")].every(el=>!el.value)) && !(await text(page)).includes("Pedro"));
+  check("el cierre se solicita solo para la sesión local",page.reqs.includes("POST /auth/v1/logout"));
+  await enter();
+  await page.reload();
+  await page.waitForSelector(input);
+  check("recargar no restaura la sesión",!(await page.$(operator)));
+  await enter();
+  await page.evaluate(()=>{ const start=Date.now(); Date.now=()=>start+31*60000; window.dispatchEvent(new Event("focus")); });
+  await page.waitForSelector(input,{timeout:8000});
+  check("al despertar tras 31 minutos se exige identificación",!(await page.$(operator)));
+  await page.close();
+}
 await browser.close(); srv.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n══ RESUMEN E2E: ${results.length - failed}/${results.length} OK${failed ? `, ${failed} FALLAN` : ""} ══`);
