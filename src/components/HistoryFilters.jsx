@@ -12,7 +12,7 @@ export default function HistoryFilters({rows, filters, onChange, labels, onExpor
     <label className="hh-field">{title}
       <select aria-label={title} value={filters[key]} onChange={e=>set(key,e.target.value)}>
         <option value="">Todos</option>
-        {items.map(x=><option key={x} value={x}>{key==="kind" ? (x==="cancel" ? "Anuladas" : labels[x] || x) : x}</option>)}
+        {[...new Set([...items,filters[key]].filter(Boolean))].map(x=><option key={x} value={x}>{key==="kind" ? (x==="cancel" ? "Anuladas" : labels[x] || x) : x}</option>)}
       </select>
     </label>
   );
@@ -40,12 +40,12 @@ export default function HistoryFilters({rows, filters, onChange, labels, onExpor
           <span className="relative block"><Search size={16} className="absolute left-3 top-3 text-slate-400"/>
           <input type="search" style={{paddingLeft:36}} placeholder="Producto, SKU o cliente" value={filters.search} onChange={e=>set("search",e.target.value)}/></span>
         </label>
-        {select("source","Fuente", options(t=>t.source))}
-        {select("kind","Operación",[...options(t=>t.type),"cancel"])}
+        {select("source","Fuente", plan.advanced ? ["Inventario","Almacén","Proveedores"] : ["Inventario"])}
+        {select("kind","Operación",[...options(t=>t.type),"venta","compra","devolucion_cliente","cancel"])}
         {select("method","Pago",options(methodOf))}
         {select("actor","Responsable",options(actorOf))}
       </div>
-      <p role="status" className="text-xs text-slate-400 mt-3">{count} de {rows.length} registros cargados · Hasta 500 transacciones recientes</p>
+      <p role="status" className="text-xs text-slate-400 mt-3">{count} de {rows.length} registros cargados</p>
     </div>
   </section>;
 }

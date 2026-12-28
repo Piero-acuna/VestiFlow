@@ -136,16 +136,21 @@ export function variantLabel(p) {
  * palabras de la consulta deben aparecer (en cualquier campo): "polo m negro"
  * encuentra "Polo Oversize · M · Negro" (y "polo l" NO encuentra la talla M).
  */
+const searchIndex = new WeakMap();
 export function matchesGarmentSearch(p, query) {
   const q = stripAccents(squeeze(query).toLowerCase());
   if (!q) return true;
-  const hay = stripAccents(
-    [p.name, p.baseName, p.sku, p.size, p.color, p.brand, p.category].filter(Boolean).join(" ").toLowerCase()
+  let hay = searchIndex.get(p);
+  if (!hay) {
+    hay = stripAccents(
+    [p.name, p.baseName, p.sku, p.barcode, p.size, p.color, p.brand, p.category].filter(Boolean).join(" ").toLowerCase()
   );
+    searchIndex.set(p,hay);
+  }
   // Un carácter suelto ("l", "m") es casi siempre una TALLA: debe coincidir con una
   // palabra completa; si no, "polo l" encontraría cualquier prenda con una "l"
   // en el nombre ("po-l-o"). Desde 2 caracteres se busca como subcadena.
-  const words = hay.split(/[^a-z0-9ñ]+/);
+  const words = q.split(" ").some(t=>t.length===1) && hay.split(/[^a-z0-9ñ]+/);
   return q.split(" ").every(tok => (tok.length === 1 ? words.includes(tok) : hay.includes(tok)));
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "vestiflow",
   "private": true,
-  "version": "2.24.2",
+  "version": "2.25.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,8 @@
     "build:production": "node scripts/build.mjs --production",
     "photos:backup": "node scripts/photos.mjs backup",
     "photos:verify": "node scripts/photos.mjs verify",
-    "photos:restore-local": "node scripts/photos.mjs restore"
+    "photos:restore-local": "node scripts/photos.mjs restore",
+    "bench": "bash scripts/bench.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",

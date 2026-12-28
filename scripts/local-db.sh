@@ -7,5 +7,5 @@ db="${1:-vestiflow_local}"
 unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
 export PGHOST=127.0.0.1 PGDATABASE=postgres
 createdb "$db" || { echo "No se creó la base. Las bases existentes se conservan."; exit 1; }
-psql -X -v ON_ERROR_STOP=1 -d "$db" -f tests/sql/stubs.sql -f tests/sql/storage_stub.sql -f supabase/Instalacion_Nueva_2_21.sql
+psql -X -v ON_ERROR_STOP=1 -d "$db" -f tests/sql/stubs.sql -f tests/sql/storage_stub.sql -f supabase/Instalacion_Nueva_2_25.sql
 echo "Instalación local completada en $db"

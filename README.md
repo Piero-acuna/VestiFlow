@@ -1,4 +1,11 @@
-# VestiFlow 2.24.2 · Corrección de publicación
+# VestiFlow 2.25.0 · Etapa 7 · Rendimiento
+
+Para una base con 0065, aplicar solo `supabase/migrations/0066_rendimiento.sql` en un horario de baja actividad tras comprobar el respaldo. La creación de índices puede bloquear escrituras mientras se ejecuta la transacción. El instalador consolidado es exclusivo para bases nuevas.
+
+El historial consulta páginas de 100 movimientos por fuente. Las fechas se filtran en el servidor y los totales y el Excel reflejan los registros cargados. Las ventas a proveedores siguen compartidas con Inicio. Los catálogos se descargan por bloques de 500 para mantener la búsqueda local y la exportación completas. Al recibir cambios se consultan las filas afectadas. La reconexión vuelve a sincronizar los datos.
+
+Para reproducir la prueba local, instalar PostgreSQL 17 y ejecutar `npm run bench` como usuario sin privilegios de sistema. Se crea un clúster temporal con datos sintéticos. Las sesiones concurrentes usan el mismo perfil de prueba. Los tiempos excluyen la red y el navegador.
+
 
 ## Antes de subir a Git
 
@@ -11,13 +18,13 @@
 
 ## Recuperación de fotos y comprobación del despliegue
 
-Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.24.2 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Esta versión no requiere otra migración.
+Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.25.0 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponde 0066.
 
 Se incluye una herramienta administrativa para respaldar todas las fotografías de product-photos. Consultar [la guía de copias](docs/fotos.md) antes de usarla. El ZIP no incluye fotos reales. El respaldo no se ejecuta automáticamente al compilar o iniciar sesión.
 
 ## Verificación antes de publicar
 
-El paquete incluye el resultado técnico en `release/verification.json`. Conservar el directorio release en el repositorio junto con el código, las pruebas, los scripts y los archivos SQL. Publicar desde la carpeta que contiene package.json. No subir archivos .env con credenciales. Esta versión no introduce migraciones. El cierre 0065 de una instalación anterior sigue el procedimiento de actualización más abajo.
+El paquete incluye el resultado técnico en `release/verification.json`. Conservar el directorio release en el repositorio junto con el código, las pruebas, los scripts y los archivos SQL. Publicar desde la carpeta que contiene package.json. No subir archivos .env con credenciales. La optimización SQL se instala con 0066. El cierre 0065 de una instalación anterior sigue el procedimiento de actualización más abajo.
 
 ## Preparar una versión
 
@@ -34,7 +41,7 @@ Si falta evidencia, cambia la huella o hay errores de configuración, la compila
 
 ## Historial 2.22.0 · Fotos comerciales y sesión temporal de caja
 
-Publicar la web y la API del mismo paquete. Las etapas 3 y 4 no requieren migraciones nuevas. Si aún queda pendiente el cierre de permisos 0065, seguir la sección de actualización que aparece más abajo. El instalador 2_21 continúa siendo el esquema vigente y es exclusivo para una base vacía.
+Publicar la web y la API del mismo paquete. Las etapas 3 y 4 no requieren migraciones nuevas. Si aún queda pendiente el cierre de permisos 0065, seguir la sección de actualización que aparece más abajo. El instalador 2_25 continúa siendo el esquema vigente y es exclusivo para una base vacía.
 
 ## Fotos de prendas
 
@@ -53,11 +60,11 @@ Consultar [la política de catálogo](docs/fotos.md). La carga y la importación
 ## Actualización desde 2.20.1
 
 1. En el proyecto conectado ya se aplicaron 0063 y 0064. En otra instalación equivalente, aplicar una sola vez las migraciones 0063 y 0064 de `supabase/migrations`. Mantener privado el esquema vf_costos_internos.
-2. Publicar juntos la web y la API. Verificar la versión 2.24.2, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
+2. Publicar juntos la web y la API. Verificar la versión 2.25.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
 3. Aplicar una sola vez `supabase/migrations/0065_cierre_costos.sql` en ese mismo proyecto. Hasta ese momento siguen vigentes los permisos de lectura anteriores. El script comprueba los privilegios antes de confirmar la transacción. Tras el cierre, mantener una versión compatible con las vistas vf_read_*.
 4. Verificar con dos perfiles de prueba que el dueño ve el costo, que el vendedor sin permiso puede vender sin ver costos y que el cambio de permisos se refleja al actualizar inventario. Comprobar una consulta autorizada y otra denegada en un entorno de pruebas. No usar documentos reales en pruebas automatizadas.
 
-Para una base vacía usar únicamente `supabase/Instalacion_Nueva_2_21.sql`, que incluye el cierre. Las pruebas locales se ejecutan con npm ci, npm test, npm run test:db (PostgreSQL 17), npm run test:browser, npm run lint, npm run build y npm run test:startup. Las consultas de DNI y RUC usan un proveedor simulado en las pruebas. En el servidor se requiere DECOLECTA_TOKEN.
+Para una base vacía usar únicamente `supabase/Instalacion_Nueva_2_25.sql`, que incluye el cierre. Las pruebas locales se ejecutan con npm ci, npm test, npm run test:db (PostgreSQL 17), npm run test:browser, npm run lint, npm run build y npm run test:startup. Las consultas de DNI y RUC usan un proveedor simulado en las pruebas. En el servidor se requiere DECOLECTA_TOKEN.
 
 ## Historial 2.20.1 · Apertura del panel de facturación
 
@@ -143,7 +150,7 @@ Las actualizaciones 0052 a 0059 ya están aplicadas en el proyecto conectado. La
 - El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo con la promoción vigente. Pulsa Actualizar si cambia una campaña.
 - El formulario bloquea el registro si el servidor no comunica la compatibilidad con reservas. En tal caso comprueba que Vercel apunta al proyecto correcto.
 - La transición queda documentada en [el registro técnico](docs/Transicion_0052.md). Los documentos de versiones anteriores son históricos.
-- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_21.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
+- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_25.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
 
 ## Reservas con datos de contacto y adelanto
 

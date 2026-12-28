@@ -129,6 +129,7 @@ export function subscribeToChannel({ buildChannel, refetch }) {
 
   window.addEventListener("pagehide", handlePageHide);
   window.addEventListener("pageshow", handlePageShow);
+  window.addEventListener("online", refetch);
 
   // Limpieza real: se llama tanto en un unmount normal de React como desde
   // pagehide cuando la página NO va al bfcache (persisted === false, ej.
@@ -138,6 +139,7 @@ export function subscribeToChannel({ buildChannel, refetch }) {
   return function cleanup() {
     window.removeEventListener("pagehide", handlePageHide);
     window.removeEventListener("pageshow", handlePageShow);
+    window.removeEventListener("online", refetch);
     if (channel) {
       supabase.removeChannel(channel);
       channel = null;
@@ -163,86 +165,99 @@ const protectedTables = new Set([
 ]);
 
 export function subscribeToCollection(companyId, table, onData, orderField = "createdAt", limit = null) {
-  const tableName = camelToSnakeStr(table);
+  const purchases = table === "purchases";
+  const tableName = purchases ? "transactions" : camelToSnakeStr(table);
   const orderCol = camelToSnakeStr(orderField);
-  let cancelled = false;
-  let currentData = [];
-
   const projected = protectedTables.has(tableName);
+  const paged = projected || ["warehouse_stock","warehouse_locations","warehouse_movements"].includes(tableName);
   const source = projected ? "vf_read_" + tableName : tableName;
-  let revision = 0, pending;
+  let cancelled = false, running = false, full = true, pending, currentData = null;
+  const changed = new Set();
 
-  async function fetchAll() {
-    const request = ++revision;
+  function query() {
+    const q = supabase.from(source).select("*").eq("company_id", companyId);
+    return purchases ? q.eq("type","compra") : q;
+  }
+
+  async function readPages() {
     const rows = [];
+    while (!cancelled) {
+      let q = query().order(orderCol, {ascending:false});
+      const size = Math.min(500, (limit ?? Infinity) - rows.length);
+      if (paged) q = q.order("id").range(rows.length, rows.length + size - 1);
+      else if (limit) q = q.limit(limit);
+      const {data,error} = await q;
+      if (error) throw error;
+      rows.push(...rowsToCamel(data));
+      if (!paged || data.length < size || rows.length === limit) break;
+    }
+    return rows;
+  }
+
+  async function refresh(ids) {
+    // El evento solo identifica filas. Los datos siempre pasan por la vista autorizada.
+    const {data,error} = await query().in("id",ids);
+    if (error) throw error;
+    const patch = new Map(rowsToCamel(data).map(row => [row.id,row]));
+    const deleted = new Set(ids.filter(id => !patch.has(id)));
+    let reorder = false;
+    const rows = [];
+    for (const row of currentData) {
+      if (deleted.has(row.id)) continue;
+      const next = patch.get(row.id) || row;
+      if (next[orderField] !== row[orderField]) reorder = true;
+      rows.push(next);
+      patch.delete(row.id);
+    }
+    rows.push(...patch.values());
+    if (reorder || patch.size) rows.sort((a,b) =>
+      String(b[orderField] ?? "").localeCompare(String(a[orderField] ?? ""),"es") ||
+      String(a.id).localeCompare(String(b.id)));
+    return rows;
+  }
+
+  async function flush() {
+    if (running || cancelled) return;
+    clearTimeout(pending);
+    pending = null;
+    running = true;
+    const ids = [...changed];
+    const reload = full || !currentData || !paged || limit || ids.length > 80;
+    changed.clear();
+    full = false;
     try {
-      // Páginas estables también para catálogos de más de mil variantes.
-      for (;;) {
-        let query = supabase.from(source).select("*").eq("company_id", companyId)
-          .order(orderCol, { ascending: false });
-        const size = Math.min(500, (limit ?? Infinity) - rows.length);
-        if (projected) query = query.order("id").range(rows.length, rows.length + size - 1);
-        else if (limit) query = query.limit(limit);
-        const { data, error } = await query;
-        if (cancelled || request !== revision) return;
-        if (error) throw error;
-        rows.push(...rowsToCamel(data));
-        if (!projected || data.length < size || rows.length === limit) break;
+      const rows = reload ? await readPages() : await refresh(ids);
+      if (!cancelled && !full) {
+        currentData = rows;
+        onData(rows);
       }
     } catch (error) {
-      if (cancelled || request !== revision) return;
-      logError(`[supabase] subscribeToCollection(${source}):`, error);
-      if (projected) { currentData = []; onData([]); }
-      return;
+      if (cancelled) return;
+      logError("[supabase] " + source, error);
+      currentData = null;
+      if (projected || paged) onData([]);
+      if (!reload) full = true;
+    } finally {
+      running = false;
+      if (!cancelled && (full || changed.size)) schedule();
     }
-    currentData = rows;
-    onData(rows);
   }
 
-  fetchAll();
-
-  // PERF-01: Manejo incremental de eventos de Realtime.
-  // En vez de re-descargar la tabla entera por cada INSERT/UPDATE/DELETE,
-  // se aplica el cambio directamente sobre el array local `currentData`.
-  // Esto reduce el tráfico de red de O(N) a O(1) por evento.
+  function schedule() {
+    if (!pending && !running) pending = setTimeout(() => { pending = null; flush(); }, 180);
+  }
+  function fetchAll() { full = true; flush(); }
   function handleRealtimeEvent(payload) {
     if (cancelled) return;
-    // Realtime solo invalida el resultado. No incorporar columnas del evento.
-    if (projected) {
-      if (!pending) pending = setTimeout(() => { pending = null; fetchAll(); }, 180);
-      return;
-    }
-    const { eventType } = payload;
-
-    if (eventType === "INSERT" && payload.new) {
-      const newRow = rowToCamel(payload.new);
-      // Insertar al inicio (order desc por created_at) y respetar el limit
-      currentData = [newRow, ...currentData];
-      if (limit && currentData.length > limit) currentData = currentData.slice(0, limit);
-    } else if (eventType === "UPDATE" && payload.new) {
-      const updated = rowToCamel(payload.new);
-      const idx = currentData.findIndex(r => r.id === updated.id);
-      if (idx >= 0) {
-        currentData = [...currentData];
-        currentData[idx] = updated;
-      } else {
-        // Row not in local data (could be new from another filter), refetch
-        fetchAll();
-        return;
-      }
-    } else if (eventType === "DELETE" && payload.old) {
-      const deletedId = payload.old.id;
-      currentData = currentData.filter(r => r.id !== deletedId);
-    } else {
-      // Evento desconocido o sin payload — fallback a refetch completo
-      fetchAll();
-      return;
-    }
-
-    onData([...currentData]);
+    const id = payload.new?.id ?? payload.old?.id;
+    if (id == null || changed.size >= 80) full = true;
+    else if (!full) changed.add(id);
+    schedule();
   }
+  fetchAll();
 
   function buildChannel() {
+    let subscribed = false;
     return supabase
       .channel(uniqueChannelName(`${tableName}:${companyId}`))
       .on(
@@ -250,7 +265,11 @@ export function subscribeToCollection(companyId, table, onData, orderField = "cr
         { event: "*", schema: "public", table: tableName, filter: `company_id=eq.${companyId}` },
         handleRealtimeEvent
       )
-      .subscribe();
+      .subscribe(status => {
+        if (status !== "SUBSCRIBED" || cancelled) return;
+        if (subscribed) fetchAll();
+        subscribed = true;
+      });
   }
   const unsubscribeChannel = subscribeToChannel({ buildChannel, refetch: fetchAll });
 

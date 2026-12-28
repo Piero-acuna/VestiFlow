@@ -56,7 +56,7 @@ const SuppliersModule = ({
   // compras viejas de proveedores con relación larga. (Compárese con
   // MovementsModule.jsx, que sí puede capar su propia copia porque ahí solo
   // alimenta un gráfico de "últimos N períodos".)
-  const [transactions]              = useCollection(companyId, "transactions",  "createdAt");
+  const [transactions]              = useCollection(companyId, "purchases",  "createdAt");
 
   const stockByProduct = useMemo(() => {
     const map = {};

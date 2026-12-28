@@ -11,7 +11,8 @@ import { ScanBarcode } from "lucide-react";
 // completos (cajas), nunca en unidades sueltas. Extraído de
 // WarehouseModule.jsx al separar el monolito.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState } from "react";
+import { matchesGarmentSearch } from "../../utils/apparel";
+import { useState, useMemo } from "react";
 import {
   X, Edit3, Trash2, Search, RefreshCw, CheckCircle, MapPin, Boxes, Plus, Info,
   ChevronDown, ChevronsDownUp, ChevronsUpDown,
@@ -165,9 +166,8 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
     setSaving(false);
   }
 
-  const filtered = warehouseProducts.filter(p =>
-    p.barcode?.toLowerCase().includes(search.toLowerCase()) || p.name?.toLowerCase().includes(search.toLowerCase()) || p.sku?.toLowerCase().includes(search.toLowerCase())
-  );
+  const [visibleCount,setVisibleCount] = useState(60);
+  const filtered = useMemo(() => warehouseProducts.filter(p => matchesGarmentSearch(p,search)), [warehouseProducts,search]);
 
   return (
     <div className="space-y-4">
@@ -181,7 +181,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-36">
           <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar…"
+          <input value={search} onChange={e => {setSearch(e.target.value);setVisibleCount(60);}} placeholder="Buscar…"
             className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
         </div>
         <button type="button" className="flex items-center gap-2 rounded-lg border border-slate-700 p-2 text-amber-300 text-sm" onClick={()=>setScanning(true)}><ScanBarcode size={16}/>Escanear</button>
@@ -382,7 +382,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
         <EmptyState icon={<Boxes size={28}/>} msg={warehouseProducts.length === 0 ? "Aún no hay productos en el almacén." : "Sin resultados para tu búsqueda."} sub={warehouseProducts.length === 0 ? "Créalos desde Inventario → Nuevo Producto → destino \"📦 Almacén\"." : ""} />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
-          {filtered.map(p => {
+          {filtered.slice(0,visibleCount).map(p => {
             const locs = (stockByProduct[p.id] || []).filter(s => s.qty > 0);
             const totalPacks = locs.reduce((s, i) => s + (Number(i.qty) || 0), 0);
             const isOpen = expanded.has(p.id);
@@ -445,6 +445,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
         </div>
       )}
 
+      {filtered.length > visibleCount && <button className="w-full py-3 text-amber-400" onClick={()=>setVisibleCount(n=>n+60)}>Mostrar más prendas ({filtered.length-visibleCount} restantes)</button>}
       {stockFor && (
         <AddStockModal product={stockFor} locations={locations} companyId={companyId} userName={userName} onClose={() => setStockFor(null)} />
       )}

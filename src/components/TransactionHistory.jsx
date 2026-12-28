@@ -49,10 +49,11 @@ import { logError } from "../utils/logger";
   };
 
 // ─── HISTORY TABLE ────────────────────────────────────────────────────────────
-const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "" }) => {
+const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transactions: rawTransactions, warehouseMovements = [], supplierSales = [], productAdjustments = [], loading, canViewFinance, canPurchase, canSell, billing, companyId, canRefund = false, userName = "" }) => {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [showCharts, setShowCharts] = useState(false);
+  const [visible,setVisible] = useState(100);
   const [filters, setFilters] = useState(blankFilters);
   const [exportError, setExportError] = useState("");
   const [chartPeriod, setChartPeriod] = useState("monthly");
@@ -355,7 +356,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
       logError("Error al imprimir comprobante térmico:", err);
     }
   }
-  if (loading) return <Spinner />;
+  if (loading && !onFilterChange) return <Spinner />;
 
   return (
     <div className="space-y-6">
@@ -426,8 +427,12 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
         </div>
       )}
 
-      <HistoryFilters rows={unifiedHistory} filters={filters} onChange={setFilters} labels={TYPE_LABEL}
-        onExport={handleExport} count={filtered.length}/>
+      <HistoryFilters rows={unifiedHistory} filters={filters} onChange={next => {setFilters(next);setVisible(100);onFilterChange?.(next);}} labels={TYPE_LABEL}
+        onExport={handleExport} count={loading || pageError ? 0 : filtered.length}/>
+      {more && <div className="flex flex-wrap gap-3 items-center justify-between text-sm px-4 py-3 rounded-xl bg-slate-800 text-slate-300">
+        <span role={pageError ? "alert" : "status"}>{pageError ? "No pudimos cargar el historial." : loading ? "Consultando movimientos…" : "Los totales, la búsqueda y la exportación incluyen solo los registros cargados. Filtra por fecha para acotar la consulta."}</span>
+        <button className="text-amber-400 font-semibold" disabled={loading} onClick={loadMore}>{pageError ? "Reintentar" : "Cargar anteriores"}</button>
+      </div>}
       {exportError && <p role="alert" className="hh-note">{exportError}</p>}
       {canViewFinance && <div className="hh">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -536,7 +541,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((t, i) => {
+                {filtered.slice(0,visible).map((t, i) => {
                   const TYPE_STYLE = {
                     venta:             "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
                     compra:            "bg-blue-500/15 text-blue-400 border-blue-500/30",
@@ -626,6 +631,7 @@ const TransactionHistory = ({ transactions: rawTransactions, warehouseMovements 
                 })}
               </tbody>
             </table>
+            {filtered.length > visible && <button className="w-full py-3 text-amber-400" onClick={()=>setVisible(n=>n+100)}>Mostrar más registros ({filtered.length-visible} restantes)</button>}
           </div>
         </div>
       )}

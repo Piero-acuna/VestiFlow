@@ -1,3 +1,4 @@
+import { useHistoryPages } from "./hooks/useHistoryPages";
 import {requireAdvanced} from "./services/advanced";
 import GarmentExcel from "./components/GarmentExcel";
 import { catalogRows } from "./utils/importApparel";
@@ -27,20 +28,26 @@ import { formatMoney } from "./utils/currency";
 // elegir qué hay en el almacén. El almacén tiene su propio catálogo
 // (`warehouseProducts`) que se gestiona en la pestaña "Mis Productos".
 //
-// `locations`, `stock`, `movements`, `warehouseProducts` YA NO se cargan acá
-// con useWarehouseData() — llegan como prop desde InventorySystem.jsx, que
-// las carga una sola vez y las comparte con SuppliersModule.jsx y
-// MovementsModule.jsx también (antes cada uno abría su propia suscripción
-// independiente a exactamente los mismos datos de almacén).
+function WarehouseHistory({companyId}) {
+  const {warehouse_movements:rows,more,loading,error,loadMore} = useHistoryPages(companyId,{source:"Almacén"},true,false);
+  return <>
+    <HistorialTab movements={rows}/>
+    {loading && <p role="status">Cargando movimientos…</p>}
+    {error && <p role="alert">No pudimos cargar los movimientos.</p>}
+    {more && !loading && <button className="w-full py-3 text-amber-400" onClick={loadMore}>{error ? "Reintentar" : "Cargar movimientos anteriores"}</button>}
+  </>;
+}
+
 export default function WarehouseModule({
   companyId, userName, storeProducts = [], canManage, canViewFinance = false,
-  locations, stock, movements, warehouseProducts, loading,
+  locations, stock, warehouseProducts, loading,
 }) {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   const [showImport,setShowImport] = useState(false);
   const [exportError,setExportError] = useState(false);
   const [wTab, setWTab] = useState("mapa"); // "mapa" | "productos" | "movimiento" | "historial"
+
 
   // Stock agrupado por ubicación
   const stockByLocation = useMemo(() => {
@@ -156,7 +163,7 @@ export default function WarehouseModule({
           companyId={companyId} userName={userName} stockByProduct={stockByProduct}
         />
       )}
-      {wTab === "historial" && <HistorialTab movements={movements} />}
+      {wTab === "historial" && <WarehouseHistory companyId={companyId} />}
     </div>
   );
 }

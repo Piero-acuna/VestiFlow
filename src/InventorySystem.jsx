@@ -19,7 +19,7 @@ import {useOperations} from "./ops/core";
 import {Tags,CalendarClock,ShieldCheck} from "lucide-react";
 import "./ops/style.css";
 import { LegalFooter } from "./components/legal/LegalLayout";
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import {
   AlertTriangle, LogOut, Loader2, Warehouse,
   Package, BarChart2, Truck, LayoutDashboard,
@@ -105,8 +105,8 @@ export default function InventoryApp() {
     window.addEventListener("focus",tick);
     return ()=>{ clearTimeout(timer);window.removeEventListener("focus",tick); };
   },[boundary,paidUntil,trialEndsAt,subscription,now]);
-  const userProfile=plan.advanced || rawProfile?.role==="owner"?rawProfile:{...rawProfile,permissions:{
-    ver_inventario:rawProfile?.permissions?.ver_inventario===true,registrar_ventas:rawProfile?.permissions?.registrar_ventas===true}};
+  const userProfile=useMemo(()=>plan.advanced || rawProfile?.role==="owner"?rawProfile:{...rawProfile,permissions:{
+    ver_inventario:rawProfile?.permissions?.ver_inventario===true,registrar_ventas:rawProfile?.permissions?.registrar_ventas===true}},[plan.advanced,rawProfile]);
 
   const userName  = userProfile?.name || currentUser?.email || "Usuario";
   const isOwner   = userProfile?.role === "owner";
@@ -117,7 +117,8 @@ export default function InventoryApp() {
     .filter(id => canSeeTab(userProfile, id))
     .map(id => ({ id, ...TAB_DEFS[id] }));
 
-  const perms = {
+  const perms = useMemo(() => {
+  const values = {
     verInventario:        hasPermission(userProfile, "ver_inventario"),
     crearProductos:       hasPermission(userProfile, "crear_productos"),
     editarProductos:      hasPermission(userProfile, "editar_productos"),
@@ -132,7 +133,9 @@ export default function InventoryApp() {
   };
 
 
-  if(!plan.advanced) Object.assign(perms,{verAlmacen:false,gestionarAlmacen:false,verProveedores:false,gestionarProveedores:false});
+  if(!plan.advanced) Object.assign(values,{verAlmacen:false,gestionarAlmacen:false,verProveedores:false,gestionarProveedores:false});
+  return values;
+  }, [userProfile,plan.advanced]);
   const ctx=useOperations(companyId);
   const extra=[
     ["promo","Promociones",<Tags size={16}/>,isOwner],
@@ -205,26 +208,22 @@ export default function InventoryApp() {
   // propia suscripción — antes "products" se descargaba y suscribía 4
   // veces por separado (acá, en Dashboard, en Inventario y en Movimientos)
   // para exactamente los mismos datos.
+  const advancedId = plan.advanced && !isBlocked ? companyId : null;
   const accessScope = plan.tier + ":" + perms.verMetricas;
-  const [products, loadingProducts]   = useCollection(companyId, "products", "name", null, accessScope);
-  const [suppliers, loadingSuppliers] = useCollection(companyId, "suppliers", "name", null, accessScope);
+  const [products, loadingProducts]   = useCollection(isBlocked ? null : companyId, "products", "name", null, accessScope);
+  const [suppliers, loadingSuppliers] = useCollection(advancedId, "suppliers", "name", null, accessScope);
   // "supplierSales" compartido entre MovementsModule (Historial) y
   // SuppliersModule (Ventas a Proveedores) — misma tabla, mismo orden, sin
   // límite en ambos casos, así que una sola copia sirve para los dos.
-  const [supplierSales, loadingSupplierSales] = useCollection(companyId, "supplierSales", "createdAt", null, accessScope);
-  // Los 4 datos de Almacén (locations, stock, movements, warehouseProducts)
-  // se cargan UNA sola vez acá y se comparten entre WarehouseModule,
-  // SuppliersModule (necesita los 3 primeros) y MovementsModule (solo
-  // necesita `movements`, para su Historial) — antes cada uno abría sus
-  // propias suscripciones independientes a las mismas 4 tablas.
-  const { locations, stock, movements, warehouseProducts, loading: loadingWarehouse } = useWarehouseData(companyId, accessScope);
+  const [supplierSales, loadingSupplierSales] = useCollection(advancedId, "supplierSales", "createdAt", null, accessScope);
+  const { locations, stock, warehouseProducts, loading: loadingWarehouse } = useWarehouseData(advancedId, accessScope);
   // Lotes surtidos (compras a granel por clasificar). Una sola suscripción,
   // compartida por Proveedores (clasificar) y Inicio (alerta). Sin permiso,
   // RLS devuelve vacío.
-  const [assortedLots] = useCollection(companyId, "assortedLots", "createdAt", null, accessScope);
+  const [assortedLots] = useCollection(advancedId, "assortedLots", "createdAt", null, accessScope);
   // Alertas inteligentes (stock del piso, almacén, lotes por clasificar, ventas a proveedor
   // pendientes): misma fuente que la tarjeta "Alertas" del Inicio.
-  const smartAlerts = buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots });
+  const smartAlerts = useMemo(() => buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots }), [perms, products, warehouseProducts, stock, supplierSales, assortedLots]);
 
   return (
     <PlanContext.Provider value={plan}><div key={companyId+accessScope+plan.sunat} className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
@@ -362,14 +361,14 @@ export default function InventoryApp() {
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros}
                     products={products} loadingProducts={loadingProducts}
-                    warehouseMovements={movements} supplierSales={supplierSales}
+                    canWarehouse={perms.verAlmacen || perms.gestionarAlmacen} supplierSales={supplierSales}
                     />
                 )}
                 {activeTab === "warehouse" && (
                   <WarehouseModule canViewFinance={perms.verMetricas} companyId={companyId} userName={userName}
                     canManage={perms.gestionarAlmacen}
                     storeProducts={products}
-                    locations={locations} stock={stock} movements={movements}
+                    locations={locations} stock={stock}
                     warehouseProducts={warehouseProducts} loading={loadingWarehouse}
                     />
                 )}

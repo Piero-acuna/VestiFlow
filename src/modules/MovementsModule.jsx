@@ -23,7 +23,8 @@ import {ops} from "../ops/core";
 import {useQuote} from "../ops/useQuote";
 import {Checkout} from "../ops/Pos";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
-import { useCollection } from "../hooks/useCollection";
+import { useHistoryPages } from "../hooks/useHistoryPages";
+import { blankFilters } from "../utils/historyFilter";
 import { StatusBadge, Spinner } from "../components/shared/StatusUI";
 
 import { BarcodeScanner } from "../components/BarcodeUI";
@@ -38,8 +39,9 @@ import { getSellablePresentations, findPresentationByCode } from "../utils/packa
 const TransactionHistory = lazy(() => import("../components/TransactionHistory"));
 
 function HistoryView({ companyId, products, ...props }) {
-  const [transactions, loadingT] = useCollection(companyId, "transactions", "createdAt", 500);
-  const [productHistory, loadingPH] = useCollection(companyId, "productHistory", "createdAt", 500);
+  const [filters,setFilters]=useState(blankFilters);
+  const {transactions, product_history:productHistory, warehouse_movements:warehouseMovements, loading, more, error, loadMore}
+    = useHistoryPages(companyId,filters,props.canWarehouse,props.canViewFinance);
   const productAdjustments = useMemo(() => {
     const byId = {};
     products.forEach(p => { byId[p.id] = p; });
@@ -61,13 +63,14 @@ function HistoryView({ companyId, products, ...props }) {
 
   return <Suspense fallback={<p role="status">Cargando historial…</p>}>
     <TransactionHistory {...props} companyId={companyId} transactions={transactions}
-      productAdjustments={productAdjustments} loading={loadingT || loadingPH} />
+      productAdjustments={productAdjustments} warehouseMovements={warehouseMovements} loading={loading}
+      onFilterChange={setFilters} more={more} pageError={error} loadMore={loadMore} />
   </Suspense>;
 }
 
 const MovementsModule = ({ ctx, initialHoldId,
   companyId, userName, billing, canPurchase, canSell, canViewFinance, canRefund = false,
-  products: physicalProducts, loadingProducts: loadingP, warehouseMovements, supplierSales,
+  products: physicalProducts, loadingProducts: loadingP, canWarehouse, supplierSales,
 }) => {
   const [options,setOptions]=useState(() => initialHoldId ? {id:initialHoldId} : {});
   const selectedHold = ctx.list("hold").find(r=>r.id===options.id && r.state==="active");
@@ -233,9 +236,14 @@ const MovementsModule = ({ ctx, initialHoldId,
   const [scanFeedback, setScanFeedback] = useState(""); // mensaje tras escanear
 
   const recentProducts = useMemo(() => products.filter(p => p.stock > 0).slice(0, 9), [products]);
-  const sFiltered = sSearch ? products.filter(p =>
-    (matchesGarmentSearch(p, sSearch) || p.barcode?.includes(sSearch)) && p.stock > 0
-  ) : [];
+  const sFiltered = useMemo(() => {
+    const rows = [];
+    if (sSearch) for (const p of products) {
+      if (p.stock > 0 && matchesGarmentSearch(p,sSearch)) rows.push(p);
+      if (rows.length === 6) break;
+    }
+    return rows;
+  }, [products,sSearch]);
 
   const price=useQuote(companyId,cart,{...options,checkout:true,
     revision:JSON.stringify([options.revision,ctx.revision,cart.map(i=>[i.price,i.stock,i.multiplier])])});
@@ -657,7 +665,7 @@ const MovementsModule = ({ ctx, initialHoldId,
             <BookOpen size={16} className="text-amber-400" />Historial General
             <span className="ml-auto text-xs bg-slate-700 text-slate-400 px-2 py-0.5 rounded-full font-mono">Inventario · Almacén · Proveedores</span>
           </h3>
-          <HistoryView billing={billing} products={physicalProducts} warehouseMovements={warehouseMovements} supplierSales={supplierSales} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
+          <HistoryView billing={billing} products={physicalProducts} canWarehouse={canWarehouse} supplierSales={supplierSales} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
         </div>
       )}
 

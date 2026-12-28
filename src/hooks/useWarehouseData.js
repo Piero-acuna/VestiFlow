@@ -1,20 +1,20 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // src/hooks/useWarehouseData.js
-// Suscribe en tiempo real a las 4 colecciones del módulo de Almacén y avisa
-// cuando las 4 primeras cargas ya llegaron (loading=false). Extraído de
+// Suscribe en tiempo real a las 3 colecciones del módulo de Almacén y avisa
+// cuando las 3 primeras cargas ya llegaron (loading=false). Extraído de
 // WarehouseModule.jsx al separar el monolito por componentes.
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useEffect } from "react";
 import {
   subscribeToLocations, subscribeToWarehouseStock,
-  subscribeToWarehouseMovements, subscribeToWarehouseProducts,
+  subscribeToWarehouseProducts,
 } from "../services/firestoreService";
 
 const tables = {
   locations: subscribeToLocations, stock: subscribeToWarehouseStock,
-  movements: subscribeToWarehouseMovements, warehouseProducts: subscribeToWarehouseProducts,
+  warehouseProducts: subscribeToWarehouseProducts,
 };
-const empty = {locations:[], stock:[], movements:[], warehouseProducts:[]};
+const empty = {locations:[], stock:[], warehouseProducts:[]};
 export function useWarehouseData(companyId, scope = "") {
   const key = JSON.stringify([companyId,scope]);
   const [snapshot,set] = useState(null);
