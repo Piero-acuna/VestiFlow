@@ -1,3 +1,4 @@
+import {paymentsReady} from "./_runtimeConfig.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // api/culqi-charge.js        →  POST /api/culqi-charge
 //
@@ -114,7 +115,7 @@ export function createHandler(overrides = {}) {
     if (req.method !== "POST") {
       return res.status(405).json({ ok: false, error: "Método no permitido" });
     }
-    if (process.env.VERCEL_ENV === "production" && !/^sk_live_.+/.test(process.env.CULQI_SECRET_KEY || "")) {
+    if (process.env.VERCEL_ENV === "production" && !paymentsReady(process.env)) {
       return res.status(503).json({ok:false,error:"El pago en línea no está disponible. No se realizó ningún cobro."});
     }
     // Límite por IP (protege la verificación del token) y, abajo, por USUARIO (no se evade rotando IP).

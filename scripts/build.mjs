@@ -1,3 +1,4 @@
+import {projectConfig,paymentsReady,invoiceReady} from "../api/_runtimeConfig.js";
 import {build} from "vite";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {inventory,digest,version,checkDeploy,productionRecord} from "./evidence.mjs";
@@ -15,13 +16,20 @@ if (!production) {
     record.tests=changes.length===0;
     for(const key of Object.keys(process.env)) if(key.startsWith("VITE_VERCEL_")) delete process.env[key];
     const {errors,warnings}=checkProduction(process.env,{build:true});
+    const project=projectConfig(process.env);
     record.configuration=errors.length===0;
+    record.services={privateApi:project.consistent && record.configuration,
+      payments:project.consistent && paymentsReady(process.env),
+      invoicing:project.consistent && invoiceReady(process.env)};
     record.errors=errors;
     record.warnings=warnings;
     for(const message of changes.slice(0,12)) console.error("VF-05 paquete ·",message);
     for(const message of errors) console.error("VF-05 configuración ·",message);
     for(const message of warnings) console.warn("VF-05 aviso ·",message);
     if(record.tests && record.configuration) {
+      process.env.VITE_SUPABASE_URL=project.publicUrl;
+      process.env.VITE_SUPABASE_ANON_KEY=process.env.VITE_SUPABASE_ANON_KEY.trim();
+      if (!record.services.payments) process.env.VITE_CULQI_PUBLIC_KEY="";
       await build({envDir:false});
       record.build=digest(inventory(".",true))===record.sha256;
     }

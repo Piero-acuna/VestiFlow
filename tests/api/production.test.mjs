@@ -19,6 +19,34 @@ test("La compilación distingue servicios ausentes de credenciales parciales e i
  const base={...env,VITE_CULQI_PUBLIC_KEY:"",CULQI_SECRET_KEY:"",EINVOICE_ENCRYPTION_KEY:""};
  assert.equal(checkProduction(base,{build:true}).errors.length,0);
  assert.equal(checkProduction(base).errors.length,2);
- for(const extra of [{CULQI_SECRET_KEY:"sk_live_x"},{EINVOICE_ENCRYPTION_KEY:"error"},{VITE_SUPABASE_ANON_KEY:"sb_secret_x"},{SUPABASE_SERVICE_ROLE_KEY:""}])
+ for(const extra of [{CULQI_SECRET_KEY:"sk_live_x"},{EINVOICE_ENCRYPTION_KEY:"error"}]) {
+   assert.equal(checkProduction({...base,...extra},{build:true}).errors.length,0);
+   assert.ok(checkProduction({...base,...extra}).errors.length);
+ }
+ for(const extra of [{VITE_SUPABASE_ANON_KEY:"sb_secret_x"},{SUPABASE_SERVICE_ROLE_KEY:""}])
    assert.ok(checkProduction({...base,...extra},{build:true}).errors.length);
+});
+import {projectConfig,projectOrigin,invoiceReady,paymentsReady} from "../../api/_runtimeConfig.js";
+test("Vercel normaliza URL y separa cobros y facturación del inventario",()=>{
+ const values={...env,VITE_SUPABASE_URL:' "https://test.supabase.co/" ',SUPABASE_URL:"https://test.supabase.co/rest/v1/",VITE_CULQI_PUBLIC_KEY:"pk_test_example",EINVOICE_ENCRYPTION_KEY_ID:"id inválido"};
+ assert.equal(projectConfig(values).consistent,true);
+ assert.equal(projectConfig(values).publicUrl,"https://test.supabase.co");
+ assert.equal(paymentsReady(values),false);
+ assert.equal(invoiceReady(values),false);
+ assert.equal(checkProduction(values,{build:true}).errors.length,0);
+ assert.equal(checkProduction(values).errors.length,2);
+ for (const url of ["http://test.supabase.co","https://test.supabase.co/path","https://u:p@test.supabase.co","https://test.supabase.co/?q=x"]) assert.equal(projectOrigin(url),null);
+});
+test("Conflicto de proyectos mantiene bloqueada la conexión privada",async()=>{
+ const values={...env,VITE_SUPABASE_URL:"https://ovotyjuhvwvfmbifzvtn.supabase.co",SUPABASE_URL:"https://otro.supabase.co"};
+ assert.equal(projectConfig(values).consistent,false);
+ assert.equal(checkProduction(values,{build:true}).errors.length,0);
+ assert.ok(checkProduction(values,{build:true}).warnings.some(m=>m.includes("API privada bloqueada")));
+ assert.ok(checkProduction(values).errors.length);
+ const prev={...process.env};
+ try {
+   Object.assign(process.env,values);
+   const {supabaseAdmin}=await import("../../api/_supabaseAdmin.js");
+   assert.throws(()=>supabaseAdmin(),{code:"VF_URL"});
+ } finally {process.env=prev;}
 });

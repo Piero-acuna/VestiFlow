@@ -1,3 +1,4 @@
+import {projectConfig} from "./_runtimeConfig.js";
 // ─────────────────────────────────────────────────────────────────────────────
 // api/_supabaseAdmin.js
 // Cliente de Supabase con la SERVICE ROLE KEY — el equivalente exacto del
@@ -18,7 +19,8 @@ let cached;
 
 export function supabaseAdmin() {
   if (cached) return cached;
-  const url = process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
+  const {consistent,serverUrl}=projectConfig(process.env);
+  const url=consistent ? serverUrl : null;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
   if (!url || !key) {
     throw Object.assign(new Error("Falta la conexión privada de Supabase."), {code: !url ? "VF_URL" : "VF_KEY"});

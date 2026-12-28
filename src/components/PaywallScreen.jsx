@@ -61,13 +61,13 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
     setErrorMsg("");
     setStatus("loading-widget");
     try {
-      await loadCulqiScript();
       const publicKey = import.meta.env.VITE_CULQI_PUBLIC_KEY;
       if (!publicKey) {
         setStatus("error");
         setErrorMsg("El pago en línea no está disponible en este momento. Contacta con soporte.");
         return;
       }
+      await loadCulqiScript();
       window.Culqi.publicKey = publicKey;
       window.Culqi.settings({
         title: companyName || "Vestiflow",

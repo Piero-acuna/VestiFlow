@@ -1,20 +1,17 @@
+import {projectConfig,paymentsReady,invoiceReady} from "../api/_runtimeConfig.js";
 import { Buffer } from "node:buffer";
 // Devuelve solo diagnósticos. Nunca imprime valores de configuración.
 export function checkProduction(env,{build=false}={}) {
   const errors = [], warnings = [];
   const get = key => String(env[key] || "").trim();
-  const publicUrl = get("VITE_SUPABASE_URL");
-  const serverUrl = get("SUPABASE_URL") || publicUrl;
-  function origin(value) {
-    try {
-      const u = new URL(value);
-      if (u.protocol === "https:" && u.pathname === "/" && !u.search && !u.hash && !u.username && !u.password)
-        return u.origin;
-    } catch { /* URL ausente o inválida */ }
-    return null;
+  const {publicUrl,serverUrl,consistent}=projectConfig(env);
+  if (!publicUrl) errors.push("VITE_SUPABASE_URL debe ser la URL HTTPS del proyecto.");
+  else if(!consistent) {
+    const message=serverUrl?"SUPABASE_URL y VITE_SUPABASE_URL apuntan a proyectos distintos.":"SUPABASE_URL no es una URL de proyecto válida.";
+    if(build && publicUrl==="https://ovotyjuhvwvfmbifzvtn.supabase.co")
+      warnings.push(message+" API privada bloqueada hasta corregir SUPABASE_URL.");
+    else errors.push(message);
   }
-  if (!origin(publicUrl) || origin(publicUrl) !== origin(serverUrl))
-    errors.push("Revisa que las dos URL de Supabase correspondan al mismo proyecto HTTPS.");
   const client = get("VITE_SUPABASE_ANON_KEY"), server = get("SUPABASE_SERVICE_ROLE_KEY") || get("SUPABASE_SECRET_KEY");
   if (!client || !server || client === server) errors.push("Faltan las claves diferenciadas de Supabase.");
   function role(key) {
@@ -26,15 +23,19 @@ export function checkProduction(env,{build=false}={}) {
   const allowed = new Set(["VITE_SUPABASE_URL","VITE_SUPABASE_ANON_KEY","VITE_CULQI_PUBLIC_KEY","VITE_APP_RELEASE"]);
   if (Object.keys(env).some(k => k.startsWith("VITE_") && !allowed.has(k) && get(k)))
     errors.push("Revisa las variables VITE_ adicionales antes de exponerlas al cliente.");
-  if (build && !env.VITE_CULQI_PUBLIC_KEY && !env.CULQI_SECRET_KEY)
-    warnings.push("Sin VITE_CULQI_PUBLIC_KEY ni CULQI_SECRET_KEY. El pago en línea queda desactivado.");
-  else if (!/^pk_live_.+/.test(get("VITE_CULQI_PUBLIC_KEY")) || !/^sk_live_.+/.test(get("CULQI_SECRET_KEY")))
-    errors.push("Revisa VITE_CULQI_PUBLIC_KEY y CULQI_SECRET_KEY de producción.");
-  if (build && !env.EINVOICE_ENCRYPTION_KEY && !env.EINVOICE_ENCRYPTION_KEY_ID)
-    warnings.push("Falta EINVOICE_ENCRYPTION_KEY. Revisar facturación antes de emitir.");
-  else if (!/^[a-f0-9]{64}$/i.test(get("EINVOICE_ENCRYPTION_KEY")) ||
-      !/^[\w-]{1,16}$/.test(get("EINVOICE_ENCRYPTION_KEY_ID") || "k1"))
-    errors.push("Revisa EINVOICE_ENCRYPTION_KEY y EINVOICE_ENCRYPTION_KEY_ID.");
+  const integrations=build?warnings:errors;
+  if (!paymentsReady(env)) {
+    const keys=[];
+    if(!/^pk_live_[a-zA-Z0-9_-]+$/.test(env.VITE_CULQI_PUBLIC_KEY||"")) keys.push("VITE_CULQI_PUBLIC_KEY");
+    if(!/^sk_live_[a-zA-Z0-9_-]+$/.test(env.CULQI_SECRET_KEY||"")) keys.push("CULQI_SECRET_KEY");
+    integrations.push("Cobros desactivados. Revisa "+keys.join(" y ")+" de producción.");
+  }
+  if (!invoiceReady(env)) {
+    const keys=[];
+    if(!/^[a-f0-9]{64}$/i.test(env.EINVOICE_ENCRYPTION_KEY||"")) keys.push("EINVOICE_ENCRYPTION_KEY (64 caracteres hexadecimales)");
+    if(!/^[a-zA-Z0-9_-]{1,16}$/.test(env.EINVOICE_ENCRYPTION_KEY_ID||"k1")) keys.push("EINVOICE_ENCRYPTION_KEY_ID (1 a 16 caracteres)");
+    integrations.push("Emisión electrónica desactivada. Revisa "+keys.join(" y ")+".");
+  }
   if (!get("RESEND_API_KEY") || !get("RESEND_FROM")) warnings.push("Revisa el envío de correos de reclamaciones.");
   if (!get("ALERT_WEBHOOK_URL")) warnings.push("No se configuraron alertas externas.");
   if (get("COUNTRY_CHECK_MODE") && get("COUNTRY_CHECK_MODE") !== "enforce") warnings.push("Revisa el control de país en pagos.");

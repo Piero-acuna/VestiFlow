@@ -1,3 +1,4 @@
+import {invoiceReady} from "./_runtimeConfig.js";
 import {planAt} from "../src/config/pricing.js";
 import {bindingError,facturaLibre} from "./_facturalibre.js";
 // ─────────────────────────────────────────────────────────────────────────────
@@ -738,6 +739,11 @@ export function createHandler(overrides = {}) {
       }
       if (action === "emit" && !(forSupplier ? canSellSupplier : canSellStore)) {
         return res.status(403).json({ ok: false, error: "No tienes permiso para emitir comprobantes." });
+      }
+      if (process.env.VERCEL_ENV==="production" && !invoiceReady(process.env)) {
+        if (action==="status" && canSell) return res.status(200).json({ok:true,enabled:false});
+        if (["emit","note","void","settings_test","settings_save","check_status"].includes(action))
+          return res.status(503).json({ok:false,error:"La facturación electrónica no está disponible en este momento. Intenta nuevamente."});
       }
       if (action === "emit" || action === "note" || action === "void") {
         const { data: active, error: aErr } = await admin.rpc("is_subscription_active", { p_company: companyId });
