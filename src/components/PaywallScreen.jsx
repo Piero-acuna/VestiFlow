@@ -65,7 +65,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
       const publicKey = import.meta.env.VITE_CULQI_PUBLIC_KEY;
       if (!publicKey) {
         setStatus("error");
-        setErrorMsg("Falta configurar VITE_CULQI_PUBLIC_KEY en las variables de entorno.");
+        setErrorMsg("El pago en línea no está disponible en este momento. Contacta con soporte.");
         return;
       }
       window.Culqi.publicKey = publicKey;

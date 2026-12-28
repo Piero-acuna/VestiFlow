@@ -9,7 +9,7 @@ const release = (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 12)
 export default defineConfig({
   plugins: [react()],
   define: {
-    'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.npm_package_version || '2.24.0'),
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.npm_package_version || '2.24.1'),
     'import.meta.env.VITE_APP_RELEASE': JSON.stringify(release),
   },
   server: {

@@ -15,3 +15,10 @@ test("Rechaza mezcla de proyectos, credenciales privadas en cliente y entornos d
     assert.ok(!JSON.stringify(result).includes("fixture"));
   }
 });
+test("La compilación distingue servicios ausentes de credenciales parciales e inválidas",()=>{
+ const base={...env,VITE_CULQI_PUBLIC_KEY:"",CULQI_SECRET_KEY:"",EINVOICE_ENCRYPTION_KEY:""};
+ assert.equal(checkProduction(base,{build:true}).errors.length,0);
+ assert.equal(checkProduction(base).errors.length,2);
+ for(const extra of [{CULQI_SECRET_KEY:"sk_live_x"},{EINVOICE_ENCRYPTION_KEY:"error"},{VITE_SUPABASE_ANON_KEY:"sb_secret_x"},{SUPABASE_SERVICE_ROLE_KEY:""}])
+   assert.ok(checkProduction({...base,...extra},{build:true}).errors.length);
+});

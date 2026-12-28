@@ -27,3 +27,19 @@ test("VF-05 descarta registros crudos, omisiones y pruebas incompletas",()=>{
   assert.equal(summary("test:db","",true).passed,false);
   assert.equal(summary("test:browser","══ RESUMEN E2E: 2/2 OK",true).passed,false);
 });
+import {inventory,digest,inspectDeploy} from "../../scripts/evidence.mjs";
+test("VF-05 conserva la verificación tras cambiar el fin de línea y señala código distinto",()=>{
+  const root=mkdtempSync(join(tmpdir(),"vf-check-"));
+  try {
+    const file=join(root,"index.html");
+    writeFileSync(file,"prueba\n");
+    const files=inventory(root,true);
+    const report={schema:1,version,sha256:fingerprint(root),status:"passed",production:"pending",results:Object.fromEntries(steps.map(k=>[k,{passed:true,count:1}])),deploy:{files,sha256:digest(files)}};
+    writeFileSync(file,"prueba\r\n");
+    writeFileSync(join(root,".npmrc"),"audit=false");
+    assert.deepEqual(inspectDeploy(inventory(root,true),report),[]);
+    writeFileSync(file,"cambio");
+    assert.deepEqual(inspectDeploy(inventory(root,true),report),["Cambió index.html"]);
+    assert.ok(inspectDeploy(files,null).length);
+  } finally {rmSync(root,{recursive:true,force:true});}
+});

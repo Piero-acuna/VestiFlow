@@ -114,6 +114,9 @@ export function createHandler(overrides = {}) {
     if (req.method !== "POST") {
       return res.status(405).json({ ok: false, error: "Método no permitido" });
     }
+    if (process.env.VERCEL_ENV === "production" && !/^sk_live_.+/.test(process.env.CULQI_SECRET_KEY || "")) {
+      return res.status(503).json({ok:false,error:"El pago en línea no está disponible. No se realizó ningún cobro."});
+    }
     // Límite por IP (protege la verificación del token) y, abajo, por USUARIO (no se evade rotando IP).
     // failOpen:false — es la ruta que mueve dinero: sin contador compartido, mejor 503 que sin límite.
     if (await d.limit(req, res, { maxHits: 20, windowMs: 60_000, keyPrefix: "culqi-charge:ip", failOpen: false })) return;

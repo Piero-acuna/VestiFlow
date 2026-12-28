@@ -1,6 +1,6 @@
 import {build} from "vite";
 import {mkdirSync,writeFileSync} from "node:fs";
-import {fingerprint,version,verified,productionRecord} from "./evidence.mjs";
+import {inventory,digest,version,checkDeploy,productionRecord} from "./evidence.mjs";
 import {checkProduction} from "./production-config.mjs";
 const production=process.env.VERCEL_ENV==="production" || process.argv.includes("--production");
 if (!production) {
@@ -9,16 +9,21 @@ if (!production) {
   const record={version,tests:false,configuration:false,build:false};
   mkdirSync(".release",{recursive:true});
   try {
-    record.sha256=fingerprint();
-    record.tests=verified(record.sha256);
-    const {errors,warnings}=checkProduction(process.env);
+    const files=inventory(".",true);
+    record.sha256=digest(files);
+    const changes=checkDeploy(files);
+    record.tests=changes.length===0;
+    for(const key of Object.keys(process.env)) if(key.startsWith("VITE_VERCEL_")) delete process.env[key];
+    const {errors,warnings}=checkProduction(process.env,{build:true});
     record.configuration=errors.length===0;
     record.errors=errors;
     record.warnings=warnings;
-    if (!record.tests) console.error("Falta una verificación vigente del paquete. Ejecuta npm run test:release antes de publicar.");
+    for(const message of changes.slice(0,12)) console.error("VF-05 paquete ·",message);
+    for(const message of errors) console.error("VF-05 configuración ·",message);
+    for(const message of warnings) console.warn("VF-05 aviso ·",message);
     if(record.tests && record.configuration) {
       await build({envDir:false});
-      record.build=fingerprint()===record.sha256;
+      record.build=digest(inventory(".",true))===record.sha256;
     }
   } catch {
     console.error("No se pudo completar la compilación de producción.");
@@ -26,7 +31,7 @@ if (!production) {
     record.finished=new Date().toISOString();
     const safe=JSON.stringify(record);
     writeFileSync(productionRecord,safe+"\n");
-    console.log("VF-05",safe);
+    console.log("VF-05",version,"pruebas",record.tests,"configuración",record.configuration,"compilación",record.build);
     if(!record.build) process.exitCode=1;
   }
 }

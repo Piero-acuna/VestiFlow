@@ -1,6 +1,6 @@
 import {mkdirSync,writeFileSync,renameSync,existsSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {fingerprint,version,steps,summary,proof} from "./evidence.mjs";
+import {digest,inventory,fingerprint,version,steps,summary,proof} from "./evidence.mjs";
 const report={schema:1,version,production:"pending",status:"running",results:{},node:process.version};
 mkdirSync("release",{recursive:true});
 function save() {
@@ -29,6 +29,8 @@ try {
     }
   }
   if(report.sha256!==fingerprint()) throw new Error();
+  const files=inventory(".",true);
+  report.deploy={files,sha256:digest(files)};
   report.status="passed";
 } catch {
   report.status="failed";
