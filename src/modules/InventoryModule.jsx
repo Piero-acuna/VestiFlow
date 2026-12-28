@@ -8,7 +8,7 @@ import {Upgrade} from "../components/PlanDetails";
 // stock y generación de código de barras/SKU.
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Search, X, Plus, History, ArrowUpCircle, ArrowDownCircle,
   AlertTriangle, CheckCircle, Edit3, Box, Zap, Loader2, ScanBarcode, Save,
@@ -142,6 +142,15 @@ const InventoryModule = ({ held = {},
   // Editar producto
   const [editProd,    setEditProd]    = useState(null);
   const [editForm,    setEditForm]    = useState({});
+  const previews=useRef([]);
+  useEffect(()=>{
+    const next=editProd ? (editForm.newPhotos||[]).map(photo=>photo.preview) : [];
+    for (const url of previews.current) if (!next.includes(url)) URL.revokeObjectURL(url);
+    previews.current=next;
+  },[editProd,editForm.newPhotos]);
+  useEffect(()=>()=>{for (const url of previews.current) URL.revokeObjectURL(url);},[]);
+  const closeEditor=()=>{setEditProd(null);setEditForm({});};
+
   const [editSaving,  setEditSaving]  = useState(false);
   const [editError,   setEditError]   = useState("");
 
@@ -433,7 +442,7 @@ const InventoryModule = ({ held = {},
         });
       }
 
-      setEditProd(null);
+      closeEditor();
     } catch (err) {
       setEditError(logAndGetErrorMessage(err, "Error al editar producto:"));
     }
@@ -894,14 +903,14 @@ const InventoryModule = ({ held = {},
       {/* ── Modal: Editar Producto ── */}
       {editProd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setEditProd(null)} />
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeEditor} />
           <div className="relative z-10 w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between p-5 border-b border-slate-700">
               <div>
                 <h3 className="font-bold text-white flex items-center gap-2"><Edit3 size={16} className="text-amber-400" />Editar Producto</h3>
                 <p className="text-xs text-slate-500 font-mono mt-0.5">{editProd.sku}</p>
               </div>
-              <button onClick={() => setEditProd(null)} aria-label="Cerrar" className="p-2 hover:bg-slate-800 rounded-lg text-slate-400"><X size={18} /></button>
+              <button onClick={closeEditor} aria-label="Cerrar" className="p-2 hover:bg-slate-800 rounded-lg text-slate-400"><X size={18} /></button>
             </div>
             <div className="p-5 overflow-y-auto max-h-[70vh] space-y-4">
               {/* Identificación */}
@@ -948,7 +957,7 @@ const InventoryModule = ({ held = {},
                       {editForm.newPhotos.map((ph, i) => (
                         <div key={ph.preview} className="relative w-14 h-14 rounded-lg overflow-hidden border border-amber-500/60">
                           <img src={ph.preview} alt="Foto nueva" className="w-full h-full object-cover" />
-                          <button type="button" aria-label="Quitar foto nueva" onClick={() => { URL.revokeObjectURL(ph.preview); setEditForm(p => ({ ...p, newPhotos: p.newPhotos.filter((_, k) => k !== i) })); }}
+                          <button type="button" aria-label="Quitar foto nueva" onClick={() => { setEditForm(p => ({ ...p, newPhotos: p.newPhotos.filter((_, k) => k !== i) })); }}
                             className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={11} /></button>
                         </div>
                       ))}
@@ -1103,7 +1112,7 @@ const InventoryModule = ({ held = {},
 
               {editError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/30 px-3 py-2 rounded-lg mt-3">{editError}</p>}
               <div className="flex gap-3 mt-5">
-                <button onClick={() => setEditProd(null)} className="flex-1 py-2.5 border border-slate-600 text-slate-400 rounded-xl text-sm hover:border-slate-500 transition-colors">Cancelar</button>
+                <button onClick={closeEditor} className="flex-1 py-2.5 border border-slate-600 text-slate-400 rounded-xl text-sm hover:border-slate-500 transition-colors">Cancelar</button>
                 <button onClick={handleEditSave} disabled={!(editProd.styleId ? editForm.baseName : editForm.name) || !editForm.sku || editSaving || (editForm.newPhotos.length > 0 && !editForm.photosApproved)}
                   className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl text-sm transition-colors flex items-center justify-center gap-2">
                   {editSaving && <Loader2 size={14} className="animate-spin" />}<Save size={14} />Guardar Cambios

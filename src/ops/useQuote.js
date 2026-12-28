@@ -2,6 +2,12 @@ import { useState, useEffect } from "react";
 import { ops } from "./core";
 export function useQuote(company, cart, options) {
   const [response, set] = useState({});
+  const online = options.online !== false;
+  const [previousOnline,setPreviousOnline]=useState(online);
+  if (previousOnline!==online) {
+    setPreviousOnline(online);
+    set({});
+  }
   const key = JSON.stringify({
     cart: cart.map(({ id, qty, presentationId }) => ({
       id,
@@ -13,7 +19,7 @@ export function useQuote(company, cart, options) {
     revision: options.revision || 0,
   });
   useEffect(() => {
-    if (!JSON.parse(key).cart.length) return;
+    if (!online || !JSON.parse(key).cart.length) return;
     let active = true;
     const t = setTimeout(
       () =>
@@ -30,6 +36,6 @@ export function useQuote(company, cart, options) {
       clearTimeout(t);
       active = false;
     };
-  }, [company, key]);
-  return response.key === key && response.company === company ? response : {};
+  }, [company, key, online]);
+  return online && response.key === key && response.company === company ? response : {};
 }

@@ -1,3 +1,4 @@
+import { registerInstall } from "./lib/install"
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
@@ -6,6 +7,7 @@ import { installGlobalErrorHandlers } from './utils/telemetry'
 
 // Excepciones y promesas rechazadas que nadie atrapó → /api/client-error (solo producción)
 installGlobalErrorHandlers()
+registerInstall()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <App />

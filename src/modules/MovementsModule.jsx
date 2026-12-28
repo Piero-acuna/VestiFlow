@@ -16,13 +16,14 @@ import CajaTurno from "../components/CajaTurno";
 import { matchesGarmentSearch } from "../utils/apparel";
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import {
-  Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
+  ChevronDown, ArrowUp, Search, Plus, ShoppingCart, Package, AlertTriangle, CheckCircle,
   Minus, Trash2, Zap, Clock, BookOpen, Loader2, ScanBarcode,
 } from "lucide-react";
 import {ops} from "../ops/core";
 import {useQuote} from "../ops/useQuote";
 import {Checkout} from "../ops/Pos";
-import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
+import {cartStore,rebuildCart} from "../ops/recovery";
+import {useConnection} from "../ops/useConnection";
 import { useHistoryPages } from "../hooks/useHistoryPages";
 import { blankFilters } from "../utils/historyFilter";
 import { StatusBadge, Spinner } from "../components/shared/StatusUI";
@@ -77,7 +78,7 @@ const MovementsModule = ({ ctx, initialHoldId,
   const linked = selectedHold?.data;
   const products = useMemo(() => sellableProducts(physicalProducts, ctx.held, linked),
     [physicalProducts, ctx.held, linked]);
-  const { companyCurrency, userProfile } = useAuth();
+  const { companyCurrency, userProfile, currentUser } = useAuth();
   const reader=useMemo(()=>userProfile?.companyId===companyId
     ? loadDeviceSettings(companyId,userProfile?.id).scanner : null,[companyId,userProfile]);
   const currencySymbol = companyCurrency.currencySymbol;
@@ -231,7 +232,75 @@ const MovementsModule = ({ ctx, initialHoldId,
   const [receiptNotice,setReceiptNotice]=useState("");
   const saleOptions={...sunatOpts,issueDate:issueDates().today};
   const [saleError,    setSaleError]    = useState("");
-  const saleReq = useRequestKey();   // idempotencia de la venta (0039)
+  const online=useConnection();
+  const operator=currentUser?.uid || userProfile?.id;
+  const store=useMemo(()=>cartStore(companyId,operator),[companyId,operator]);
+  const [recovery,setRecovery]=useState(()=>canSell ? store.read() : null);
+  const [feedback,setFeedback]=useState("");
+  const [checking,setChecking]=useState(false);
+  const submitting=useRef(false);
+  const lastCart=useRef(false);
+  useEffect(()=>{
+    if (!canSell || sSaving || sSuccess || recovery || submitting.current || loadingP) return;
+    if (!cart.length && !lastCart.current) return;
+    if (!cart.length && !physicalProducts.length && lastCart.current) {
+      setRecovery(store.read());
+      return;
+    }
+    try {
+      store.save(cart,options.id);
+      lastCart.current=!!cart.length;
+    } catch {
+      setRecovery(store.read() || {blocked:true});
+    }
+  },[store,cart,options.id,sSaving,sSuccess,recovery,canSell,loadingP,physicalProducts.length]);
+  useEffect(()=>{
+    function sync(e) {
+      if (e.key!==store.key || submitting.current) return;
+      const record=store.read();
+      if (record?.request || recovery?.request) {
+        setRecovery(record);
+        setCart([]);
+        setOptions({});
+        lastCart.current=false;
+        setFeedback("El estado de la venta cambió en otra pestaña. Revisa Historial.");
+      }
+    }
+    window.addEventListener("storage",sync);
+    return ()=>window.removeEventListener("storage",sync);
+  },[store,recovery]);
+
+  function restoreDraft() {
+    const record=store.read();
+    if (!record || record.blocked || record.request) {setRecovery(record);return;}
+    const hold=record.hold && ctx.list("hold").find(h=>h.id===record.hold && h.state==="active");
+    if (record.hold && !hold) {
+      setFeedback("La reserva no está disponible. Revisa Reservas antes de continuar.");
+      return;
+    }
+    const rows=rebuildCart(record.lines,sellableProducts(physicalProducts,ctx.held,hold?.data));
+    if (!rows.length) {setFeedback("Las prendas ya no están disponibles. Actualiza el inventario o descarta el borrador.");return;}
+    setOptions(hold ? {id:hold.id} : {});
+    setCart(rows);
+    setPaymentMethod("Efectivo");
+    setRecovery(null);
+    setFeedback("Carrito recuperado con el stock y los precios actuales. Revisa cantidades, descuentos, pago y facturación antes de cobrar.");
+  }
+  async function resolvePending() {
+    if (checking || !online) return;
+    setChecking(true);
+    try {
+      const status=await store.resolve(recovery.request);
+      lastCart.current=false;
+      setCart([]);setOptions({});setSaleError("");setPaymentMethod("Efectivo");
+      setRecovery(store.read());
+      setFeedback(status==="confirmed"
+        ? "Venta registrada. No vuelvas a cobrar. Revisa Historial y el estado del comprobante."
+        : "Venta sin registrar. El intento anterior quedó cerrado. Verifica el pago recibido antes de continuar.");
+      ctx.reload();
+    } catch (err) { setFeedback(err.message); }
+    finally { setChecking(false); }
+  }
   const [showScanner,  setShowScanner]  = useState(false);
   const [scanFeedback, setScanFeedback] = useState(""); // mensaje tras escanear
 
@@ -245,7 +314,7 @@ const MovementsModule = ({ ctx, initialHoldId,
     return rows;
   }, [products,sSearch]);
 
-  const price=useQuote(companyId,cart,{...options,checkout:true,
+  const price=useQuote(companyId,cart,{...options,online,checkout:true,
     revision:JSON.stringify([options.revision,ctx.revision,cart.map(i=>[i.price,i.stock,i.multiplier])])});
 
   const missingItem = selectedHold && !cart.some(i => i.id===selectedHold.data.product && Number(i.qty)*i.multiplier>=Number(selectedHold.data.qty));
@@ -303,10 +372,11 @@ const MovementsModule = ({ ctx, initialHoldId,
   }, [products, cart, addToCart]);
 
   const handleSale = async () => {
-    if (!price.quote || unavailableHold || !turno || sSaving || sSuccess || cart.length === 0) return;
+    if (!online || recovery || submitting.current || !price.quote || unavailableHold || !turno || sSaving || sSuccess || cart.length === 0) return;
     if (emitting.current || (saleOptions.on && (!sunatEnabled || sunatStatus.igvIncluded === false))) return;
     const electronic=sunatEnabled && saleOptions.on;
     if(electronic && issueError(saleOptions))return setSaleError(issueError(saleOptions));
+    setFeedback("");
     setReceiptNotice("");
     // El input decimal de los ítems por Peso permite quedar momentáneamente
     // vacío mientras se escribe (para poder borrar el "0" y tecliar "0.35")
@@ -317,6 +387,8 @@ const MovementsModule = ({ ctx, initialHoldId,
       setSaleError("Hay un producto con cantidad vacía o en 0 en el carrito. Corrígela antes de cobrar.");
       return;
     }
+    submitting.current=true;
+    let pending;
     setSSaving(true);
     setSaleError("");
     try {
@@ -328,10 +400,13 @@ const MovementsModule = ({ ctx, initialHoldId,
       const split=paymentMethod==="Mixto"
         ? Object.fromEntries(Object.entries(options.split||{}).filter(([,n])=>Number(n)>0).map(([m,n])=>[m,Number(n)]))
         : due>0 ? {[paymentMethod]:due} : {};
+      pending=await store.begin(cart,options.id);
       const result=await ops(companyId,"sale",{...JSON.parse(price.key),turno,
-        id:options.id||"",split,quote:price.quote},saleReq.get());
+        id:options.id||"",split,quote:price.quote},pending.request);
+      store.finish(pending.request);
+      lastCart.current=false;
+      pending=null;
       ctx.reload();
-      saleReq.reset();
       setSSuccess(true);
       const saleIds=result.ids;
       setSunatOpts({ ...NO_SUNAT, on: saleOptions.on, tipoDoc: saleOptions.tipoDoc });
@@ -360,26 +435,31 @@ const MovementsModule = ({ ctx, initialHoldId,
           setReceiptNotice("Venta registrada. No se pudo generar el comprobante interno. Reimprime desde Historial.");
         }
       }
-      setTimeout(()=>{setSSuccess(false); setOptions({}); setCart([]); setPaymentMethod("Efectivo");}, 1800);
+      setTimeout(()=>{submitting.current=false;setSSuccess(false); setOptions({}); setCart([]); setPaymentMethod("Efectivo");}, 1800);
 
     } catch (err) {
-      // recordSale ahora valida el stock real del servidor dentro de la
-      // transacción y lanza un Error con un mensaje legible cuando no
-      // alcanza el stock o el producto ya no existe — se lo mostramos
-      // directamente al cajero en vez de dejarlo solo en consola.
+      submitting.current=false;
       if (err.message?.includes("Abre un turno")) setTurno(null);
       ctx.reload();
-      if (isRequestIdConflict(err)) saleReq.reset();   // esa clave ya se usó con OTROS datos: la próxima será nueva
-      setSaleError(err.message || "Revisa la operación antes de reintentar.");
+      // Un rechazo explícito de la transacción permite corregir el carrito.
+      // Ante una respuesta incierta, resolver la clave antes de volver a vender.
+      if (pending && err.code==="P0001" && !/otros datos/i.test(err.message)) {
+        try {store.finish(pending.request,true);pending=null;} catch { /* mantener el bloqueo */ }
+      }
+      const stored=store.read();
+      if (pending || stored?.request || stored?.blocked) {
+        setRecovery(stored?.request || stored?.blocked ? stored : pending);
+        setFeedback("Confirma el estado del intento anterior antes de volver a cobrar.");
+      } else setSaleError(err.message || "Revisa la operación antes de reintentar.");
     }
     setSSaving(false);
   };
 
   return (
-    <div className="space-y-5">
+    <div className="vf-sales space-y-5">
       {canSell && mvTab==="sale" && <CajaTurno key={companyId} companyId={companyId} isOwner={ctx.owner} turno={turno} setTurno={setTurno}/>}
       {/* Tabs internos */}
-      <div className="flex flex-wrap gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 w-full sm:w-fit">
+      <div className="vf-sales-tabs flex flex-wrap gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/50 w-full sm:w-fit">
         {innerTabs.map(t => (
           <button key={t.id} aria-pressed={mvTab === t.id} onClick={() => setMvTab(t.id)}
             className={`flex items-center justify-center gap-2 flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all whitespace-nowrap ${mvTab === t.id ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}>
@@ -389,8 +469,30 @@ const MovementsModule = ({ ctx, initialHoldId,
       </div>
 
       {/* ── SALE / POS ── */}
-      {mvTab === "sale" && (
-        <div className="grid md:grid-cols-5 gap-5">
+      {mvTab==="sale" && !online && <p role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-300">Sin conexión. Puedes preparar el carrito. La venta requiere conexión y confirmación manual.</p>}
+      {mvTab==="sale" && feedback && <p role="status" className="rounded-xl bg-slate-800 p-3 text-sm text-slate-100">{feedback}</p>}
+      {mvTab==="sale" && recovery && <section className="space-y-3 rounded-xl border border-amber-500/40 bg-slate-800 p-5">
+        <h3 className="font-semibold text-white">{recovery.blocked ? "Almacenamiento no disponible" : recovery.request ? "Venta pendiente de verificación" : "Carrito sin finalizar"}</h3>
+        {recovery.blocked ? <p>Habilita el almacenamiento del navegador y recarga la página. Verifica las ventas recientes antes de cobrar.</p>
+          : recovery.request ? <>
+            <p>Verifica si se registró la venta. Si no se registró, se cerrará el intento para evitar duplicados.</p>
+            <button className="rounded-lg bg-amber-500 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50" disabled={!online || checking} onClick={resolvePending}>{checking ? "Consultando…" : "Verificar venta"}</button>
+          </> : <>
+            <p>{recovery.lines.length} líneas guardadas en este navegador. Se volverán a consultar los precios y las existencias.</p>
+            <div className="flex flex-wrap gap-3">
+              <button className="rounded-lg bg-amber-500 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50" disabled={loadingP || !online} onClick={restoreDraft}>Recuperar carrito</button>
+              <button className="rounded-lg border border-slate-500 px-4 py-2" onClick={()=>{try {store.save([]);if(!initialHoldId){setCart([]);setOptions({});}setRecovery(null);setFeedback("");setSaleError("");} catch {setRecovery(store.read());}}}>Descartar borrador</button>
+            </div>
+          </>}
+      </section>}
+      {mvTab==="sale" && !recovery && !sSuccess && cart.length>0 && <button className="vf-cart-jump" disabled={sSaving}
+        onClick={()=>{const el=document.getElementById("vf-cart");el?.focus({preventScroll:true});el?.scrollIntoView({block:"start"});}}>
+        <ShoppingCart size={18} className="text-amber-400"/> Ver carrito ({cart.length})
+        <strong aria-live="polite">{price.quote ? formatMoney(cartTotal,currencySymbol) : !online ? "Sin conexión" : price.error ? "Revisar" : "Calculando…"}</strong>
+        <ChevronDown size={16}/>
+      </button>}
+      {mvTab === "sale" && !recovery && (
+        <div inert={sSaving || sSuccess ? true : undefined} className="vf-pos grid md:grid-cols-5 gap-5">
           <div className="md:col-span-2 space-y-4">
             <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
@@ -404,14 +506,14 @@ const MovementsModule = ({ ctx, initialHoldId,
 
               {/* Feedback de escaneo */}
               {scanFeedback && (
-                <div className={`mb-3 px-3 py-2 rounded-lg text-xs font-medium border ${scanFeedback.startsWith("✅") ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : scanFeedback.startsWith("⚠️") ? "bg-amber-500/10 border-amber-500/30 text-amber-400" : "bg-red-500/10 border-red-500/30 text-red-400"}`}>
+                <div role="status" className={`mb-3 px-3 py-2 rounded-lg text-xs font-medium border ${scanFeedback.startsWith("✅") ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : scanFeedback.startsWith("⚠️") ? "bg-amber-500/10 border-amber-500/30 text-amber-400" : "bg-red-500/10 border-red-500/30 text-red-400"}`}>
                   {scanFeedback}
                 </div>
               )}
 
               <div className="relative">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input value={sSearch} aria-label="Buscar producto o escanear código" onKeyDown={e=>{
+                <input id="vf-search" value={sSearch} aria-label="Buscar producto o escanear código" onKeyDown={e=>{
                   if (!reader?.enabled || reader.connection==="wifi" || e.key!=="Enter" || e.nativeEvent.isComposing || e.repeat || sSaving || sSuccess) return;
                   const code=e.currentTarget.value.trim();
                   if(!code)return;
@@ -419,7 +521,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                   setSSearch("");
                   handleBarcodeScan(code);
                 }} onChange={e => setSSearch(e.target.value)} placeholder="Nombre, SKU o código de barras…"
-                  className="w-full pl-9 pr-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
+                  className="w-full pl-9 pr-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 placeholder-slate-400 focus:outline-none focus:border-amber-500 transition-colors" />
               </div>
 
               {sSearch ? (
@@ -445,7 +547,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                           {single && (
                             <>
                               <p className="text-sm font-bold font-mono text-amber-400 mr-2">{formatMoney(single.price, currencySymbol)}</p>
-                              <Plus size={16} className="text-slate-500 group-hover:text-amber-400 flex-shrink-0 transition-colors" />
+                              <button type="button" className="vf-add" aria-label={"Añadir "+p.name} onClick={e=>{e.stopPropagation();addToCart(p,single);}}><Plus size={16}/></button>
                             </>
                           )}
                         </div>
@@ -469,10 +571,10 @@ const MovementsModule = ({ ctx, initialHoldId,
               ) : (
                 <div className="mt-4">
                   <p className="text-xs text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                    <Clock size={11} className="text-amber-400" />Productos disponibles ({recentProducts.length}) — toca para agregar
+                    <Clock size={11} className="text-amber-400" />Disponibles · Toca para añadir
                   </p>
                   {loadingP ? <Spinner /> : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div className="vf-shelf grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {recentProducts.map(p => {
                         const presentations = getSellablePresentations(p);
                         const single = presentations.length === 1 ? presentations[0] : null;
@@ -500,7 +602,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                                 <p className="text-xs font-bold font-mono text-amber-400 mt-1.5">{formatMoney(single.price, currencySymbol)}</p>
                                 <div className="flex items-center justify-between mt-1">
                                   <span className={`text-xs font-mono ${stockColor}`}>Disponible: {p.stock}</span>
-                                  <Plus size={12} className="text-slate-500 group-hover:text-amber-400 transition-colors" />
+                                  <button type="button" className="vf-add" aria-label={"Añadir "+p.name} onClick={e=>{e.stopPropagation();addToCart(p,single);}}><Plus size={16}/></button>
                                 </div>
                               </>
                             ) : (
@@ -530,9 +632,10 @@ const MovementsModule = ({ ctx, initialHoldId,
           </div>
 
           {/* Cart */}
-          <div className="md:col-span-3 bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 flex flex-col">
+          <div id="vf-cart" tabIndex={-1} className="md:col-span-3 bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 flex flex-col">
             <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-              <ShoppingCart size={16} className="text-amber-400" />Lista de Venta
+              <ShoppingCart size={16} className="text-amber-400" />Carrito de venta
+              {cart.length > 0 && <button className="md:hidden flex items-center gap-1 text-amber-300 text-xs ml-auto" onClick={()=>document.getElementById("vf-search")?.focus()}><ArrowUp size={14}/> Añadir</button>}
               {cart.length > 0 && <span className="ml-auto text-xs bg-amber-500 text-slate-900 font-bold px-2 py-0.5 rounded-full">{cart.length}</span>}
             </h3>
             <div className="flex-1 space-y-2 overflow-y-auto max-h-[30rem]">
@@ -552,7 +655,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                 const remaining = Math.max(0, maxQty - (Number(item.qty) || 0));
                 const isSameLine = i => i.id === item.id && i.presentationId === item.presentationId;
                 return (
-                  <div key={`${item.id}:${item.presentationId}`} className="flex items-start gap-2 p-3 bg-slate-700/50 rounded-lg border border-slate-600/40">
+                  <div key={`${item.id}:${item.presentationId}`} className="vf-line flex items-start gap-2 p-3 bg-slate-700/50 rounded-lg border border-slate-600/40">
                     {item.photos?.[0] && <PhotoThumb photos={item.photos} title={item.name} className="w-10 h-[3.25rem]" iconSize={14} />}
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium text-slate-200 truncate">
@@ -627,7 +730,7 @@ const MovementsModule = ({ ctx, initialHoldId,
                 <div className="mb-3 text-sm">
                   {missingItem && <p role="alert" className="text-amber-300">Falta la prenda o la cantidad reservada.</p>}
                   <button type="button" disabled={sSaving} className="text-slate-300 underline" onClick={() => {
-                    setOptions({}); setCart([]); setPaymentMethod("Efectivo"); setSaleError(""); saleReq.reset();
+                    setOptions({}); setCart([]); setPaymentMethod("Efectivo"); setSaleError("");
                   }}>Volver a venta normal</button>
                 </div>
               )}
@@ -638,18 +741,18 @@ const MovementsModule = ({ ctx, initialHoldId,
               </div>
               {sSuccess ? (
                 <div className="space-y-2">
-                  <div className="py-3 px-4 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-center text-emerald-400 font-semibold flex items-center justify-center gap-2"><CheckCircle size={16} />¡Venta guardada!</div>
+                  <div role="status" className="py-3 px-4 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-center text-emerald-400 font-semibold flex items-center justify-center gap-2"><CheckCircle size={16} />¡Venta guardada!</div>
                 </div>
               ) : (
                 <div className="space-y-2">
                   {saleError && (
-                    <div className="py-2 px-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2">
+                    <div role="alert" className="py-2 px-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400 flex items-start gap-2">
                       <AlertTriangle size={13} className="flex-shrink-0 mt-0.5" />{saleError}
                     </div>
                   )}
-                  <button onClick={handleSale} disabled={!!sunatState || (sunatOpts.on && (!sunatEnabled || sunatStatus.igvIncluded === false)) || !turno || !price.quote || unavailableHold || cart.length === 0 || sSaving}
+                  <button onClick={handleSale} disabled={!online || !!recovery || !!sunatState || (sunatOpts.on && (!sunatEnabled || sunatStatus.igvIncluded === false)) || !turno || !price.quote || unavailableHold || cart.length === 0 || sSaving}
                     className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-900 font-bold rounded-xl transition-colors flex items-center justify-center gap-2">
-                    {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />{sunatState ? "Cierra el resultado de la venta anterior" : sunatEnabled && sunatOpts.on ? "Confirmar venta y emitir "+(sunatOpts.tipoDoc==="01"?"factura":"boleta") : "Confirmar Venta"}
+                    {sSaving && <Loader2 size={16} className="animate-spin" />}<Zap size={16} />{sSaving ? "Guardando venta…" : sunatState ? "Cierra el resultado de la venta anterior" : sunatEnabled && sunatOpts.on ? "Confirmar venta y emitir "+(sunatOpts.tipoDoc==="01"?"factura":"boleta") : "Confirmar Venta"}
                   </button>
                 </div>
               )}

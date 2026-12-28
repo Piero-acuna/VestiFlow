@@ -29,3 +29,38 @@ test("Entrada manual del escáner mantiene ceros, exige confirmación y solo dev
     assert.deepEqual(results,["00012345"]);
   } finally { cleanup();canvas.getContext=original; }
 });
+test("La linterna solo se ofrece con soporte y la cámara se libera al cerrar",async()=>{
+ const original=Object.getOwnPropertyDescriptor(navigator,"mediaDevices");
+ const proto=window.HTMLVideoElement.prototype;
+ const canvas=window.HTMLCanvasElement.prototype;
+ const context=canvas.getContext;
+ let light=false,stopped=false;
+ const track={
+   getCapabilities:()=>({torch:true}),getSettings:()=>({torch:light}),
+   applyConstraints:async({advanced})=>{light=advanced[0].torch;},
+   addEventListener(){},stop(){stopped=true;}
+ };
+ Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>({
+  getTracks:()=>[track],getVideoTracks:()=>[track],
+ })}});
+ canvas.getContext=()=>({drawImage(){}});
+ proto.play=async function(){
+   for (const [k,value] of Object.entries({readyState:3,paused:false,videoWidth:1080,videoHeight:1920}))
+     Object.defineProperty(this,k,{configurable:true,value});
+ };
+ try {
+   const app=render(<BarcodeScanner onDetected={()=>{}} onClose={()=>{}}/>);
+   const button=await app.findByRole("button",{name:"Linterna"});
+   fireEvent.click(button);
+   await app.findByRole("button",{name:"Linterna",pressed:true});
+   assert.ok(light);
+   fireEvent.click(app.getByLabelText("Cerrar escáner"));
+   assert.ok(stopped);
+ } finally {
+   cleanup();
+   delete proto.play;
+   canvas.getContext=context;
+   if(original) Object.defineProperty(navigator,"mediaDevices",original);
+   else delete navigator.mediaDevices;
+ }
+});

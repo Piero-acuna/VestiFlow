@@ -89,6 +89,7 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno, reserva
   const [error, setError] = useState(""),
     [pending, setPending] = useState(false),
     [result, setResult] = useState(null);
+  const [expanded,setExpanded]=useState(false);
   const [history, setHistory] = useState([]),
     [page, setPage] = useState(0);
   const revision = useRef(0),
@@ -195,7 +196,7 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno, reserva
     }
   }
   return (
-    <section className="rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-3">
+    <section className="vf-register rounded-xl border border-slate-700 bg-slate-800/60 p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <strong className={turno ? "text-emerald-300" : "text-amber-300"}>
           {turno === undefined
@@ -204,6 +205,12 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno, reserva
               ? "Caja abierta"
               : "Caja cerrada"}
         </strong>
+        {turno && !reservas && <button type="button" className="vf-toggle ml-auto"
+          aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}>
+          {expanded ? "Ocultar opciones" : "Opciones de caja"}
+          <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+        </button>}
+        <div className={turno && !reservas && !expanded ? "vf-register-actions" : "contents"}>
         {turno && reservas ? null : turno ? (
           <>
             {["ingreso", "retiro", "cerrar"].map((a) => (
@@ -232,6 +239,7 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno, reserva
             Historial de turnos
           </button>
         )}
+      </div>
       </div>
       {turno === null && (
         <p role="status" className="text-sm text-amber-200">

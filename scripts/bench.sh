@@ -21,7 +21,7 @@ pg_ctl -D "$tmp/data" -l "$tmp/db.log" -o "-p $PGPORT -c listen_addresses=127.0.
 createdb vf_trial
 createdb vf_restored
 sql() { psql -X -q -v ON_ERROR_STOP=1 -d "$@"; }
-sql vf_trial -f tests/sql/stubs.sql -f tests/sql/storage_stub.sql -f supabase/Instalacion_Nueva_2_25.sql -f tests/sql/vf.sql >/dev/null
+sql vf_trial -f tests/sql/stubs.sql -f tests/sql/storage_stub.sql -f supabase/Instalacion_Nueva_2_26.sql -f tests/sql/vf.sql >/dev/null
 for pair in 500:2 5000:5 20000:10; do
   n=${pair%:*}
   echo "Variantes $n · movimientos $((n*10)) · sesiones ${pair#*:}"

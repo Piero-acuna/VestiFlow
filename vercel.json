@@ -1,49 +1,42 @@
-{
-  "installCommand": "npm ci",
-  "buildCommand": "npm run build",
-  "headers": [
-    {
-      "source": "/(.*)",
-      "headers": [
-        {
-          "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' https://*.culqi.com; style-src 'self' 'unsafe-inline' https://*.culqi.com; img-src 'self' data: blob: https://*.culqi.com https://*.supabase.co; font-src 'self' data: https://*.culqi.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.culqi.com; frame-src 'self' https://*.culqi.com; worker-src 'self' blob:; media-src 'self' blob: data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+import process from "node:process"
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+// Identificador del despliegue (commit de Vercel): cada error informado dice en qué versión ocurrió.
+const release = (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 12)
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react()],
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(process.env.npm_package_version || '2.27.0'),
+    'import.meta.env.VITE_APP_RELEASE': JSON.stringify(release),
+  },
+  server: {
+    host: true
+  },
+  build: {
+    // PERF-05: Optimización de bundle para producción.
+    // Code-splitting manual para separar dependencias pesadas del bundle
+    // principal — se cargan solo cuando se necesitan (navegación lazy).
+    rollupOptions: {
+      output: {
+        // Vite 8 (Rolldown) requiere que manualChunks sea una función.
+        manualChunks(id) {
+          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/@supabase')) {
+            return 'vendor-supabase';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'vendor-icons';
+          }
         },
-        {
-          "key": "Strict-Transport-Security",
-          "value": "max-age=31536000; includeSubDomains"
-        },
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "DENY"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
-        {
-          "key": "Permissions-Policy",
-          "value": "camera=(self), usb=(self), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=(), midi=(), browsing-topics=()"
-        }
-      ]
+      },
     },
-    {
-      "source": "/api/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store"
-        }
-      ]
-    }
-  ],
-  "functions": {
-    "api/sunat.js": {
-      "maxDuration": 60
-    }
-  }
-}
+    // Subir el límite de aviso para chunks grandes a 600KB (los de xlsx/jspdf
+    // se cargan dinámicamente tras PERF-02, así que no deberían alcanzarlo).
+    chunkSizeWarningLimit: 600,
+  },
+})

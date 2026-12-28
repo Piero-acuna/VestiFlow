@@ -1,7 +1,7 @@
 import {makeFastBarcodeReader} from "../utils/fastBarcode.js";
 import useModalFocus from "../hooks/useModalFocus";
 import { useState, useEffect, useRef, useLayoutEffect } from "react";
-import { X, Loader2, ScanBarcode, CameraOff } from "lucide-react";
+import { Flashlight, X, Loader2, ScanBarcode, CameraOff } from "lucide-react";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 
 function cameraError(error) {
@@ -53,6 +53,8 @@ export default function BarcodeScanner({ onDetected, onClose }) {
   const [devices, setDevices] = useState([]);
   const [current, setCurrent] = useState("");
   const [zoom, setZoom] = useState(1);
+  const [light,setLight]=useState(null);
+  const [lightWarning,setLightWarning]=useState("");
   const [focus, setFocus] = useState("");
   const [request, setRequest] = useState({ id: "" });
 
@@ -69,6 +71,8 @@ export default function BarcodeScanner({ onDetected, onClose }) {
     let pending = Promise.resolve();
     setFocus("");
     setZoom(1);
+    setLight(null);
+    setLightWarning("");
     video.style.transform = "scale(1)";
     setCamStatus("starting");
 
@@ -134,6 +138,7 @@ export default function BarcodeScanner({ onDetected, onClose }) {
       window.removeEventListener("pagehide", interrupt);
       stream?.getTracks().forEach(track => track.stop());
       video.srcObject = null;
+      canvas.width=canvas.height=0;
     }
     function fail(message) {
       if (stopped) return;
@@ -167,7 +172,10 @@ export default function BarcodeScanner({ onDetected, onClose }) {
         const aspect = video.clientWidth && video.clientHeight ? video.clientWidth/video.clientHeight : 4/3;
         const crop = Math.max(1, Math.round(Math.min(w, h * aspect) / scale));
         const band = Math.max(1, Math.round(crop * (enhance ? 0.24 : 1) / aspect));
-        const width = Math.min(1440, Math.max(640, enhance ? crop * 2 : crop));
+        // Limitar la memoria por cuadro en visores altos. Mantener la franja
+        // nítida para las etiquetas pequeñas.
+        const maxWidth = Math.max(1,Math.floor(Math.sqrt(1600000 * crop / band)));
+        const width = Math.min(maxWidth,1440, Math.max(640, enhance ? crop * 2 : crop));
         const height = Math.max(1, Math.round(width * band / crop));
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
@@ -242,6 +250,23 @@ export default function BarcodeScanner({ onDetected, onClose }) {
           modes = caps.focusMode || [];
           initialZoom = track.getSettings?.().zoom || 1;
         } catch { /* Safari puede omitir estos controles. */ }
+        if (caps.torch && track.applyConstraints) {
+          setLight(false);
+          session.current.light = value => {
+            pending=pending.then(async()=>{
+              if (stopped) return;
+              try {
+                await track.applyConstraints({advanced:[{torch:value}]});
+                if (stopped) return;
+                const actual=track.getSettings?.().torch ?? value;
+                setLight(actual);
+                setLightWarning(actual===value ? "" : "La cámara no pudo cambiar la luz.");
+              } catch {
+                if (!stopped) setLightWarning("La cámara no pudo cambiar la luz. Prueba con otra iluminación.");
+              }
+            });
+          };
+        }
         if (modes.includes("single-shot")) session.current.refocus = refocus;
         adjust(automatic());
         video.muted = video.defaultMuted = video.playsInline = true;
@@ -277,7 +302,7 @@ export default function BarcodeScanner({ onDetected, onClose }) {
             <ScanBarcode size={18} className="text-amber-400" />
             <h3 className="font-bold text-white text-sm">Escanear Código de Barras</h3>
           </div>
-          <button type="button" onClick={close} aria-label="Cerrar escáner" className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 transition-colors">
+          <button type="button" onClick={close} aria-label="Cerrar escáner" className="p-3 hover:bg-slate-800 rounded-lg text-slate-400 transition-colors">
             <X size={16} />
           </button>
         </div>
@@ -350,6 +375,9 @@ export default function BarcodeScanner({ onDetected, onClose }) {
         {camStatus === "active" && (
           <div className="px-4 pt-3 space-y-2">
             <div className="flex items-center gap-2">
+              {light!==null && <button type="button" aria-label="Linterna" aria-pressed={light}
+                className={`h-12 w-11 rounded-xl flex items-center justify-center ${light?"bg-amber-400 text-slate-950":"bg-slate-800 text-slate-100"}`}
+                onClick={()=>session.current?.light?.(!light)}><Flashlight size={18}/></button>}
               <div role="group" aria-label="Ampliación" className="flex flex-1 gap-1 rounded-xl bg-slate-800 p-1">
                 {[1, 1.5, 2, 3].map(value => (
                   <button type="button" key={value} aria-pressed={zoom === value}
@@ -362,6 +390,7 @@ export default function BarcodeScanner({ onDetected, onClose }) {
               {session.current?.refocus && <button type="button" onClick={() => session.current.refocus()}
                 disabled={focus === "Enfocando…"} className="min-h-11 rounded-lg border border-amber-400/50 px-2 text-sm text-amber-300">Enfocar</button>}
             </div>
+            {lightWarning && <p role="status" className="text-xs text-amber-300">{lightWarning}</p>}
             <p className="text-xs text-slate-300" role="status">
               {focus && <span className="text-emerald-300">{focus} · </span>}
               {zoom === 1 ? "Si se ve borroso, aleja un poco el teléfono y prueba 2×." : "Deja ambos extremos del código dentro del marco."}

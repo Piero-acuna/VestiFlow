@@ -15,14 +15,14 @@ import {planAt} from "./config/pricing";
 // hasta la refactorización; dividirlo hizo mucho más fácil navegar el
 // proyecto y reduce el riesgo de conflictos de merge entre módulos.
 // ─────────────────────────────────────────────────────────────────────────────
+import ModuleNav from "./components/ModuleNav";
 import {useOperations} from "./ops/core";
 import {Tags,CalendarClock,ShieldCheck} from "lucide-react";
 import "./ops/style.css";
 import { LegalFooter } from "./components/legal/LegalLayout";
 import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 import {
-  AlertTriangle, LogOut, Loader2, Warehouse,
-  Package, BarChart2, Truck, LayoutDashboard,
+  AlertTriangle, LogOut, Loader2,
 } from "lucide-react";
 import { useAuth } from "./contexts/AuthContext";
 import {
@@ -59,7 +59,7 @@ const WarehouseModule  = lazy(() => import("./WarehouseModule"));
 // Loader liviano mientras se descarga el chunk del módulo elegido.
 function ModuleLoader() {
   return (
-    <div className="flex items-center justify-center py-24">
+    <div role="status" className="flex items-center gap-3 justify-center py-24"><span className="text-sm text-slate-300">Cargando…</span>
       <Loader2 size={24} className="animate-spin text-amber-400" />
     </div>
   );
@@ -234,13 +234,13 @@ export default function InventoryApp() {
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 flex-shrink-0">
                 <BrandLogo className="w-7 h-7 sm:w-8 sm:h-8" />
-                <div className="hidden xs:block sm:block">
+                <div className="vf-brand hidden sm:block">
                   <span className="font-extrabold text-white text-sm sm:text-base tracking-tight">Vesti</span>
                   <span className="font-extrabold text-amber-400 text-sm sm:text-base tracking-tight">flow</span>
-                  <span className="text-xs text-slate-400 ml-1 font-mono">v{import.meta.env.VITE_APP_VERSION}</span>
+                  <span className="hidden sm:inline text-xs text-slate-400 ml-1 font-mono">v{import.meta.env.VITE_APP_VERSION}</span>
                 </div>
               </div>
-              <RoleBadge role={userProfile?.role} />
+              <div className="hidden sm:block"><RoleBadge role={userProfile?.role} /></div>
               {/*
                 Bloqueo estricto de capa 1 (UI): si la suscripción está
                 inactiva (isBlocked), el panel NO se oculta con CSS ni se
@@ -269,7 +269,7 @@ export default function InventoryApp() {
               </div>
               <button onClick={logout} title={temporarySession ? "Cambiar operador" : "Cerrar sesión"} aria-label={temporarySession ? "Cambiar operador" : "Cerrar sesión"}
                 className="p-1.5 sm:p-2 text-slate-500 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors flex-shrink-0">
-                {temporarySession && <span className="text-xs text-amber-400">Cambiar operador</span>}<LogOut size={14} className="inline ml-1" />
+                {temporarySession && <span className="vf-operator text-xs text-amber-400">Cambiar operador</span>}<LogOut size={14} className="inline ml-1" />
               </button>
             </div>
           </div>
@@ -282,7 +282,7 @@ export default function InventoryApp() {
 
       <div className="max-w-[1500px] mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6">
         {subLoading ? (
-          <div className="flex items-center justify-center py-24"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
+          <div role="status" className="flex items-center gap-3 justify-center py-24"><span className="text-sm text-slate-300">Cargando…</span><Loader2 size={28} className="animate-spin text-amber-400" /></div>
         ) : isBlocked ? (
           <PaywallScreen
             isOwner={userProfile?.role === "owner"}
@@ -315,22 +315,8 @@ export default function InventoryApp() {
           </div>
         ) : (
           <div className="vf-layout">
-            <nav className="vf-nav" aria-label="Módulos">
-              {visibleTabs.map(tab => {
-                const icon = tab.id === "dashboard" ? <LayoutDashboard size={14} />
-                  : tab.id === "inventory" ? <Package size={14} />
-                  : tab.id === "movements" ? <BarChart2 size={14} />
-                  : tab.id === "warehouse" ? <Warehouse size={14} />
-                  : <Truck size={14} />;
-                return (
-                  <button key={tab.id} aria-current={activeTab === tab.id ? "page" : undefined} onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap flex-1 sm:flex-none justify-center ${activeTab === tab.id ? "bg-amber-500 text-slate-900 shadow-lg shadow-amber-500/25" : "text-slate-400 hover:text-slate-200"}`}>
-                    {tab.icon || icon}<span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <main className="min-w-0">
+            <ModuleNav tabs={visibleTabs} active={activeTab} onSelect={setActiveTab}/>
+            <main id="vf-content" tabIndex={-1} aria-label={visibleTabs.find(t=>t.id===activeTab)?.label} className="min-w-0 outline-none">
             {ctx.error && <p role="alert" className="text-amber-300 text-sm mb-3">{ctx.error}</p>}
             {!companyId ? (
               <div className="flex items-center justify-center py-20"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
@@ -357,7 +343,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "movements" && (
-                  <MovementsModule key={companyId} initialHoldId={reservation?.companyId === companyId ? reservation.holdId : null} billing={billing} ctx={ctx} companyId={companyId} userName={userName}
+                  <MovementsModule key={companyId+":"+currentUser?.uid} initialHoldId={reservation?.companyId === companyId ? reservation.holdId : null} billing={billing} ctx={ctx} companyId={companyId} userName={userName}
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros}
                     products={products} loadingProducts={loadingProducts}

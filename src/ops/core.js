@@ -1,3 +1,5 @@
+import {timedRequest} from "./recovery";
+import {reportClientError} from "../utils/telemetry";
 import { supabase } from "../lib/supabaseClient";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { newRequestId } from "../utils/requestId";
@@ -18,14 +20,22 @@ export const group = (rows, key) =>
     return m;
   }, new Map());
 export async function ops(company, action, data = {}, request = null) {
-  const { error, data: result } = await supabase.rpc("vf_ops", {
+  const start=Date.now();
+  const rpc = supabase.rpc("vf_ops", {
     p_company: company,
     p_action: action,
     p_data: data,
     p_request: request,
   });
-  if (error)
-    throw new Error(
+  const {error,data:result}=await (["sale","read","quote"].includes(action) ? timedRequest(rpc,action==="quote"?12000:20000) : Promise.resolve(rpc)).catch(error=>{
+    if (["sale","read","quote"].includes(action)) reportClientError(new Error("Sin respuesta de "+action),{context:"POS"});
+    throw error;
+  });
+  const elapsed=Date.now()-start;
+  if (elapsed>=3000 && ["sale","quote","read"].includes(action))
+    reportClientError(new Error("Operación lenta "+action+(elapsed>=10000?" (10 s o más)":" (3–10 s)")), {context:"POS",level:"warn"});
+  if (error) {
+    const failure=new Error(
       ["reserve","deposit","cancel","refund_excess"].includes(action) && error.message === "Acción no autorizada"
         ? "Revisa el permiso Registrar ventas en Panel → Equipo. Si eres dueño, revisa la conexión y la versión de vf_ops."
         : action === "reserve" && error.message?.includes("Operación no disponible")
@@ -34,6 +44,10 @@ export async function ops(company, action, data = {}, request = null) {
         ? "No se encuentra la función vf_ops. Verifica el proyecto y la versión del servidor."
         : error.message,
     );
+    failure.code=error.code;
+    if (action==="sale" && !error.code) reportClientError(new Error("Venta sin respuesta confirmada"),{context:"POS"});
+    throw failure;
+  }
   return result;
 }
 export function useOperations(company) {
@@ -55,9 +69,11 @@ export function useOperations(company) {
   useEffect(() => {
     const t = setTimeout(reload, 0);
     window.addEventListener("focus", reload);
+    window.addEventListener("online", reload);
     return () => {
       clearTimeout(t);
       window.removeEventListener("focus", reload);
+      window.removeEventListener("online", reload);
     };
   }, [reload]);
   async function send(action, data) {

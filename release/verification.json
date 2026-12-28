@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.25.0",
+  "version": "2.27.0",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -13,14 +13,14 @@
     },
     "test:ui": {
       "passed": true,
-      "count": 186
+      "count": 193
     },
     "test:startup": {
       "passed": true
     },
     "test:browser": {
       "passed": true,
-      "count": 79
+      "count": 92
     },
     "test:db": {
       "passed": true,
@@ -28,7 +28,7 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "ab13ea2ee2d2b16c8c069ad95d35b80f80ea8b62fd62416fc7fc2b78824d142a",
+  "sha256": "d4fac33d6f191b41a5538d1edec85981dd48b73a4b1a664b9875e5ad22cda3d5",
   "deploy": {
     "files": {
       "api/_apisperu.js": "2876d5a933e1b81c86601c0a17d0a1680a32087dd33599879179bcfa11b8eabf",
@@ -56,37 +56,39 @@
       "api/libro-reclamaciones.js": "73cafe036f54ad3f63a265d4efca9943bc817388b3f2c0e09992077db00610fb",
       "api/sunat.js": "b9fc926a2d2942f00e9df0966943c7313f9eaa70178aefade6f553c68b520ae3",
       "eslint.config.js": "05a300621677fe72d16c51981a52d86a812e67ca742fc7f1b44bb16128aa2246",
-      "index.html": "bec266626480cb3cad73abe8161e015971c136e53d0d8eeee88523c483278511",
-      "package-lock.json": "d00e7514b337f2fc12f09f99858719ed994eaffb86cab459dee1f162d905daa7",
-      "package.json": "702b99a2388da3f4b412289404772324cc82db813272addc1edf532ecff7a935",
+      "index.html": "9cf3c1d7e97cb83c2ff07ed1ce5cd7d832167dbce238ff26f6549edef7683379",
+      "package-lock.json": "82d62219186fc12aa768b20e779d2f01e540d53bd11c47f32e401ae3fe349a48",
+      "package.json": "d58f6bcdda5b1d7c6749e84f1667f94219122fcfe264f8302dcb5ca316bcaa98",
       "postcss.config.js": "190c877db466995bf1482f4a16abd06e04a89ede3119341e2a86ff96e1737b27",
       "public/apple-touch-icon.png": "1776650a7a09a76744ec43b05aad0435484fbc71725d141ad6c06109a557b529",
       "public/favicon.ico": "9ec00f0cbfac5592777d3af9d2444121605d0153b587aaf5c4de84a7a2bfe77d",
       "public/icon-192.png": "3c1ac8d132bed396acf0c39076c9de47844abb8f54bae6c426d96a417783f44f",
       "public/icon-512.png": "e5d90bc81208fca67b3a508c53730d053f4780cc5f2e68e13c7ded82f666fa74",
       "public/icon.svg": "346ead30b4bd3b045ffbc0d5e32dd78d6cb153fa720c73fe2d75b8d7a6150178",
-      "public/site.webmanifest": "a2adea555db6aac687013d4da8224432687294d85a2d190ad24ac330a772c6e4",
-      "scripts/bench.sh": "c282bab4137a82f5b7d72137119be6142148a9f9acdcbeaf36d91291c2be418c",
+      "public/offline.html": "ba0aaa674ee9454502842557b2c7e25f5f7cf4c828e2db4c7da6a21bceb65960",
+      "public/site.webmanifest": "c33bd7251606c0d4b29b4444ea3a92240bfd825ad7ca0b6fcda58f7cef58058a",
+      "public/sw.js": "fd5c13c2e2925ca1419a82ddcb80ee372544e90cb6f05632aefe4e6bacd4747d",
+      "scripts/bench.sh": "2f09b8e4cd018326b1089030a8dfc9a15126097d4eee753cf43ec804a4e9e423",
       "scripts/build.mjs": "ad7ce1cd3520451e371c294078c4f989a9b413df42a78dd4704eba977d95a590",
       "scripts/check-production.mjs": "e4a3363c14f143e6086e7cd4dae9afde0bba69a75ac0362143745040e1dbcb03",
       "scripts/check-startup.mjs": "9ecd9a4b79d06a00f3d3197e1af85016e93b69633b989f6daf9907c224a0ae38",
       "scripts/check-unused.mjs": "e224b5206fe02a7666a61d56da1443a8914c0b57143b294f5437d7771f418677",
       "scripts/evidence.mjs": "5fbecacf2c8966edd6a6368e77316a4a0c5821845bd4b550359c1a5bdf195286",
       "scripts/grant-access.mjs": "f1baea395b10a27f40938bd19773b6903a8e987a86a34a2537495ae93059ef09",
-      "scripts/local-db.sh": "d097daa5707839e476d0139fcc7f8ab101b92776c07c1a7994f1100e2653010f",
+      "scripts/local-db.sh": "1340f9f980a2c2a01d539c1740ec20b48b2c10ffd5ab1af95f1a5e9331f98bee",
       "scripts/migrate-auth-users.js": "b9e2d1e660536d6700ac2254d38c826e5b94b88ec672c5c243c2470bcd3b3017",
       "scripts/migrate-data.js": "6171b32dcf260b8f89fdb858c51d97b5c16c84dfb1f9ef78899d2169b91c1766",
       "scripts/photo-copy.mjs": "a2a06f225f763b1a584538211654a72232d6fb83259936bc7fd5dbfaa26ea7df",
       "scripts/photos.mjs": "2d3430c4665af903d4948e3a29784c25265f6c264b84c8787eb74553c81f58cc",
       "scripts/production-config.mjs": "493edd5602c8b4fa4fc7f0fbc684c2726c8c949dbe83e36d15e532e26a05e630",
       "scripts/release.mjs": "aa287cb88e7044f3ede2f3e4590549789be1d87700dfbe13d56786f4cffc85ac",
-      "scripts/test-recovery.sh": "7a3f19b3595367f84bc937e8ebeb1321d194ccfd229227cd31488d44ec4e92ab",
+      "scripts/test-recovery.sh": "1ae769110506f442cdc6c60afe30386710de64a11a96498693a917bc4b6f1a18",
       "src/App.jsx": "d4e91bdd10848c4d20adfaea757e59ff907a45edad929220302aa7b3e605c72d",
-      "src/InventorySystem.jsx": "306ef2403955e5298a804a82fe6b173a8e8c7d8b9dc2f366f5661b860c8d8fc0",
+      "src/InventorySystem.jsx": "4003a3a4bd29affd34ee54dafa4fd28966002279f80a3281747ffaad967b7296",
       "src/WarehouseModule.jsx": "674838c99f85c7fe97b852049474d702ec2de5f464ebee36bd0379a974fcce5f",
-      "src/components/BarcodeScanner.jsx": "f593b45ef28b5382859e5a5ff666eae9efd7e24ee6eb9c886870c945a8dbaa70",
+      "src/components/BarcodeScanner.jsx": "7c19dbf9b9c90d5f8ee09474af690ad2b6137864aabd0cbc2fbbdc26f94f188b",
       "src/components/BarcodeUI.jsx": "4137c48ad6d18aec36703506ae136954b07bd0525fd47beba42f2931467a1a8d",
-      "src/components/CajaTurno.jsx": "b0eb1ccd7872adfc8c1bef3bcf18f90a4abb9464f5bece1d10f0481d706ad72e",
+      "src/components/CajaTurno.jsx": "109fdb85c5be76c1c6c8da90ffe6aee0e8cf8201b8f24ebc4d1d0b12c9d6ecdf",
       "src/components/ChangePasswordScreen.jsx": "913138744209cc86112aa0824341362f3d48139a61d370d0e773b47926e4a452",
       "src/components/DeviceSettingsView.jsx": "182e54f2c66df46a029ac8785c1d74cac511562ae3c258ca471be08ba19e6ca4",
       "src/components/EinvoiceDocuments.jsx": "01f2319920a3ee1b503a838cace1e5bbe020b89477dcb20fc250c75b812a376d",
@@ -96,6 +98,7 @@
       "src/components/HistoryFilters.jsx": "aa77e29f47d564852ce47b5bb0fe700c8ac868ae4acf56df3bda87311ebc6854",
       "src/components/ImportExcelModal.jsx": "219fc7091c3976294d45e0fb16e7919515fd44bf1999b2bfdfbc9ff751816cf5",
       "src/components/Login.jsx": "d717c2bf1f166dcaeb24855786fc1c73cf4db107709389b5836f1412b92e0925",
+      "src/components/ModuleNav.jsx": "9fdcfd8b43ef7713405388fe406798d798eb8f6c4bc85b1e44f93d9cc95965af",
       "src/components/PaywallScreen.jsx": "fad0fd0b7b9a5b2b852335d160e85c6e136936978d2d970799c8a425f970c673",
       "src/components/PlanDetails.jsx": "ec002d859bd6e45c3589fab210b855361c306f1658c138c3e6a92f29c0fd9e7e",
       "src/components/RolePanel.jsx": "13171875b296c6a7036945ed2902f30bff86e8b8d4c744916956becfc49580bc",
@@ -153,19 +156,22 @@
       "src/lib/barcode.js": "cb4f1082170d424da1ec48f7af2e52e9f76e32f755143a5650a75d319638569b",
       "src/lib/cashSession.js": "c331ffd52b4899a4a3978a0bb89ec558b3c92f80d6f9205ce6d0e1775e596814",
       "src/lib/deviceSettings.js": "0c5549309cde84177486a96827518dea6a92bcb3e9742d74c5be4bdbaaf8ed0b",
+      "src/lib/install.js": "1c1bde10b8d88fece47a29037711ead11aca57a7c618624ef72ad6d880fd3fad",
       "src/lib/supabaseClient.js": "b8439a865f14293a132c8d6eeb17351d2a08a31d02321e21cc4567e148c88e82",
-      "src/main.jsx": "3cac17fb83a3bcb8031759d23fccebcabbb06e3f73bc18c06d0069349a17630b",
+      "src/main.jsx": "8be3f70e6f90d34db73cfd9160d7fa9f952b3b4afea09ad309a11d99708c6843",
       "src/modules/DashboardModule.jsx": "5d8d06422dba6e238bbb2aed4a95570eac7beef83ff6b1b08a1fa2f2495d4016",
-      "src/modules/InventoryModule.jsx": "b5167acc1149f59eeb8e20281fdeca51807b1a27d3cea80809df2738124389e8",
-      "src/modules/MovementsModule.jsx": "736ff540ef3d439a2f0596f18e36fea718b31e9a09bf9e0feffb7179a514085e",
+      "src/modules/InventoryModule.jsx": "44f7d1dca6cfe3e67941efefb6e9401978cac5e909128509700f7317bc2d3104",
+      "src/modules/MovementsModule.jsx": "731cbd7984501dea8237d79c3c12240d11e79199fae405311d67935049bfdb44",
       "src/modules/SuppliersModule.jsx": "33fddb2f4d6c45a322a119cf81326f65c78235d7da7cae9b0341f2758b2885b0",
       "src/ops/Business.jsx": "8013873b5a20796166aab8b28a800762542f39e2ca13f0ac6ec8c7ce245bc8f4",
       "src/ops/Pos.jsx": "ecd2bec777461994f4f066ca85a4f4d15abfda86910ee4ca99ce1912bdfd65b1",
       "src/ops/Retail.jsx": "f5cc9f641410a9eddaeb9aa23da0075ebdab5b37c90565b3556ed2491e64ba90",
       "src/ops/Widgets.jsx": "c0fb7387e5cd6b52322ef984db69c014224fb26a97ac2358cec60930f1b96a4f",
-      "src/ops/core.js": "a72ad1939cb975d856d34632adddf53e03fce55516759bb4e3a868a0a9ae8313",
-      "src/ops/style.css": "674766d36754e00ef839d233da446ef711e788d8aa18bd31e81d08a457668064",
-      "src/ops/useQuote.js": "14998a0f538b391859be7958b6d03ae44f19697cdc7653857367db978c10172d",
+      "src/ops/core.js": "86e29fb00bd4fda385821a53fab4b5a1eebe0a7b2d6f28e2dc099a85569be08c",
+      "src/ops/recovery.js": "37350f18cc8a83f550f3ee34257d1c8bac140cbe47260391d5eb3a4a591fee08",
+      "src/ops/style.css": "22759788a7d3b01f110708790648514d6133eb57c5a7eef22e9479edc355ce95",
+      "src/ops/useConnection.js": "3037c722134ca2a9c16254ec07e396ff9af604904a8dae04cf4b0c18d911145e",
+      "src/ops/useQuote.js": "a61118da053c864db6ac190b0931c56e813272fb586abc7ced499eaeb722999f",
       "src/services/advanced.js": "36f21d7dce2cfa1dab80cfae665344a190bb7fc0ff0e692c7782624b366f084f",
       "src/services/firestore/apparel.js": "3e73e530327ba211da91bc61d4e61c2dffb8b3e9ce2537445fb788de52c0c2b4",
       "src/services/firestore/companies.js": "a925dc2959bf85a603ff7aa4da325f0e4b3d0fd9e78a01b48f8c4e309cbf4f47",
@@ -206,9 +212,9 @@
       "src/utils/telemetry.js": "f59fb3d5fe3b8343e79bb3b61fe264f29ac3d950743eb16a04e14438f000e658",
       "tailwind.config.js": "1da37239f87d13bddc6098bb85b774f2d137b6da04c68740587771e250e8e937",
       "vercel.json": "195fcb8fcf36d85c971f205498eb46cb5dc82b368812ac4b2cd5e4fb890e4ae2",
-      "vite.config.js": "a737ff7aa559619ace1d3d07d0b1eac64c1b91a70ee6b0e64c93939a11d20d79"
+      "vite.config.js": "af0823ddada546f28029e7db73aabb0c58f6a2ebd7875df1ea81b193fe258e2d"
     },
-    "sha256": "8c54cfe9416ae8bd0e69e65a537bd8983252dfa456117144a40c3ae5f3c9a742"
+    "sha256": "486682d155c3ac79257c4c60e20b43a0586483690e08b072576caf1878727c0e"
   },
-  "finished": "2026-12-28T03:41:06.727Z"
+  "finished": "2026-12-28T15:35:46.783Z"
 }

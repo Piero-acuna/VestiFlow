@@ -55,7 +55,16 @@ async function newPage({ session, onUserPut } = {}) {
     if (u.pathname === "/auth/v1/token") { page.tokens.push(r.postData()); if (page.tokenStatus === 200) return json(200, JSON.parse(sessionJson(undefined))); return page.tokenStatus >= 500 ? json(page.tokenStatus, { msg: "upstream error", error_code: "unexpected_failure" }) : json(400, { error: "invalid_grant", error_description: "Invalid login credentials", error_code: "invalid_credentials" }); }
     if (u.pathname.startsWith("/rest/v1/")) {
       const table = u.pathname.split("/").pop(); const wantObj = /pgrst\.object/.test(r.headers()["accept"] || "");
-      const rows = table === "users" ? [{ id: "u-emp", company_id: "c1", name: "Pedro Ríos", email: "pedro.rios@tienda.pe", role: "empleado", active: true, permissions: { ver_inventario: true } }]
+      if (page.mobileStore) {
+        if (table==="caja_operar") return json(200,{id:"turno-demo"});
+        if (table==="vf_billing_read") return json(200,{enabled:false});
+        if (table==="dashboard_transactions_summary") return json(200,{salesToday:{count:3,total:285},purchasesToday:{count:0,total:0},recent:[],topProductsAgg:[]});
+        if (table==="vf_ops") return json(200,JSON.parse(r.postData()).p_action==="quote" ? {total:50,lines:[]} : {owner:true,records:[],held:{}});
+        if (table==="vf_read_products") return json(200,["Polo algodón · M · Azul","Blusa lino · S · Rosa","Vestido midi · M · Coral","Jean recto · 30 · Azul"].map((name,i)=>({
+          id:"demo-"+i,company_id:"c1",name,stock:10+i,price:[50,75,95,110][i],sku:["PL-001","BL-002","VM-003","JR-004"][i],cost:25,status:"Disponible",
+        })));
+      }
+      const rows = table === "users" ? [{ id: "u-emp", company_id: "c1", name: "Pedro Ríos", email: "pedro.rios@tienda.pe", role: page.mobileStore?"owner":"empleado", active: true, permissions: { ver_inventario: true } }]
         : table === "companies" ? [{ id: "c1", name: "Tienda SAC", country: "PE", payment_gateway: "culqi", currency_code: "PEN", currency_symbol: "S/" }]
         : table === "subscriptions" ? [{ company_id: "c1", status: "active", plan: "monthly", paid_until: new Date(Date.now() + 20 * 864e5).toISOString() }] : [];
       return wantObj ? (rows[0] ? json(200, rows[0]) : json(406, {})) : json(200, rows);
@@ -189,7 +198,12 @@ console.log("E6 · Sesión temporal de caja");
   await enter();
   check("acceso en memoria sin almacenar tokens",await page.evaluate(() =>
     [localStorage,sessionStorage].every(store=>!Object.keys(store).some(k=>k.includes("auth-token") || store[k].includes("access_token")))));
-  await page.click(operator);
+  // endOperator reemplaza el documento. Esperar la navegación completa
+  // antes de buscar el formulario, que también aparece en la página saliente.
+  const switchDocument=action=>Promise.all([
+    page.waitForNavigation({waitUntil:"domcontentloaded",timeout:10000}),action()
+  ]);
+  await switchDocument(()=>page.click(operator));
   await page.waitForSelector(input);
   check("al cambiar de operador se exige identificación y quedan los campos vacíos",
     await page.evaluate(()=>[...document.querySelectorAll("input")].every(el=>!el.value)) && !(await text(page)).includes("Pedro"));
@@ -199,12 +213,59 @@ console.log("E6 · Sesión temporal de caja");
   await page.waitForSelector(input);
   check("recargar no restaura la sesión",!(await page.$(operator)));
   await enter();
-  await page.evaluate(()=>{ const start=Date.now(); Date.now=()=>start+31*60000; window.dispatchEvent(new Event("focus")); });
+  await switchDocument(()=>page.evaluate(()=>{ const start=Date.now(); Date.now=()=>start+31*60000; window.dispatchEvent(new Event("focus")); }));
   await page.waitForSelector(input,{timeout:8000});
   check("al despertar tras 31 minutos se exige identificación",!(await page.$(operator)));
   await page.close();
 }
-await browser.close(); srv.close();
+console.log("E7 · Navegación móvil y caja");
+{
+  const page=await newPage({session:sessionJson(undefined)});
+  page.mobileStore=true;
+  await page.setViewport({width:390,height:844});
+  await page.goto(BASE+"/",{waitUntil:"networkidle2"});
+  await page.waitForSelector('.vf-dock [data-module="movements"]',{visible:true,timeout:7000});
+  check("Manifiesto enlazado",await page.$eval('link[rel="manifest"]',el=>el.href.endsWith("/site.webmanifest")));
+  await page.click('.vf-dock [data-module="movements"]');
+  await page.waitForSelector(".vf-shelf .vf-add",{timeout:7000});
+  await page.waitForSelector(".vf-toggle",{visible:true,timeout:5000});
+  await page.click(".vf-toggle");
+  check("Acceso a acciones de caja",await page.$eval(".vf-toggle",el=>el.getAttribute("aria-expanded")==="true"));
+  await page.click(".vf-toggle");
+  await page.click(".vf-shelf .vf-add");
+  await page.waitForSelector(".vf-cart-jump",{visible:true});
+  await page.waitForFunction(()=>document.querySelector(".vf-cart-jump strong")?.textContent.includes("50"),{timeout:6000});
+  check("Una pulsación agrega una sola línea",await page.$$eval(".vf-line",els=>els.length===1));
+  await page.click(".vf-cart-jump");
+  check("Atajo al carrito",await page.evaluate(()=>document.activeElement.id==="vf-cart"));
+  await page.click('.vf-dock button[aria-haspopup]');
+  check("Menú de módulos abierto",await page.evaluate(()=>document.querySelector(".vf-menu").open));
+  await page.click('.vf-menu button[aria-label]');
+  check("Cierre del menú",await page.evaluate(()=>!document.querySelector(".vf-menu").open));
+  for(const width of [320,390,768,1024,1390]){
+    await page.setViewport({width,height:844});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    check("Caja y navegación dentro del ancho de "+width+" px",await page.evaluate(()=>{
+      const elements=document.querySelectorAll("main button,main input,main select,header button,nav button");
+      return [...elements].every(el=>!el.offsetWidth || (el.getBoundingClientRect().left>=-1 && el.getBoundingClientRect().right<=innerWidth+1));
+    }));
+  }
+  check("La aplicación no guarda respuestas privadas en la caché del instalador",await page.evaluate(async()=>{
+    const registration=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
+    if(!registration) return false;
+    const cache=await caches.open("vestiflow-offline-1");
+    const entries=await cache.keys();
+    return entries.length===1 && new URL(entries[0].url).pathname==="/offline.html";
+  }));
+  // Sin servidor, también falla la red del service worker.
+  srv.close();
+  srv.closeAllConnections();
+  await page.goto(BASE+"/",{waitUntil:"domcontentloaded"});
+  check("Al recargar sin red se muestra el aviso sin información de la sesión",await page.evaluate(()=>
+    document.querySelector("h1")?.textContent==="Sin conexión" && !document.body.innerText.includes("Pedro")));
+  await page.close();
+}
+await browser.close();
 const failed = results.filter((x) => !x).length;
 console.log(`\n══ RESUMEN E2E: ${results.length - failed}/${results.length} OK${failed ? `, ${failed} FALLAN` : ""} ══`);
 process.exit(failed ? 1 : 0);
