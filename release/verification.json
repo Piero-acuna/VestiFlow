@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.28.0",
+  "version": "2.29.0",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -9,7 +9,7 @@
     },
     "test:api": {
       "passed": true,
-      "count": 145
+      "count": 148
     },
     "test:ui": {
       "passed": true,
@@ -20,7 +20,7 @@
     },
     "test:browser": {
       "passed": true,
-      "count": 92
+      "count": 93
     },
     "test:db": {
       "passed": true,
@@ -28,7 +28,7 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "ea8d43fb0edd1d45af7ca24d7e77d8324c8c82afc9daa7933d58f189489acfbe",
+  "sha256": "24499a3bcb7c9b3d57863eaaaf53e80db63586126ba7ea7731fcf3f265a5af14",
   "deploy": {
     "files": {
       "api/_apisperu.js": "2876d5a933e1b81c86601c0a17d0a1680a32087dd33599879179bcfa11b8eabf",
@@ -57,8 +57,8 @@
       "api/sunat.js": "b9fc926a2d2942f00e9df0966943c7313f9eaa70178aefade6f553c68b520ae3",
       "eslint.config.js": "05a300621677fe72d16c51981a52d86a812e67ca742fc7f1b44bb16128aa2246",
       "index.html": "9cf3c1d7e97cb83c2ff07ed1ce5cd7d832167dbce238ff26f6549edef7683379",
-      "package-lock.json": "b02acbc58d1c9f803081c40aaee9ed648eeac351a03724d4b53a990375a67957",
-      "package.json": "d7c347dd7192233fa5c77b67a8f933954e6ab4ebf00d026047d311a9a8ef67c4",
+      "package-lock.json": "a49a21b7e8b1ff9ed88bf1caea443f47a465afc755138f715f87bbe6f5e492a7",
+      "package.json": "f8d7dbfd10715e1b93be49d42ade68dc22e63569559b9427eb71f9e0de0807b9",
       "postcss.config.js": "190c877db466995bf1482f4a16abd06e04a89ede3119341e2a86ff96e1737b27",
       "public/apple-touch-icon.png": "1776650a7a09a76744ec43b05aad0435484fbc71725d141ad6c06109a557b529",
       "public/favicon.ico": "9ec00f0cbfac5592777d3af9d2444121605d0153b587aaf5c4de84a7a2bfe77d",
@@ -192,7 +192,7 @@
       "src/utils/exportExcel.js": "358e0fffb8203041f719cb57b4c43703914c1ff2d3f9ef734ea81fbd591946af",
       "src/utils/fastBarcode.js": "99e302ce76dd152690251e7bd64652dc5e31a05830a7354bfead250c1313c239",
       "src/utils/finance.js": "e2f7fe0450fab6499c44445242684cf729b409f712fb5ca49ae41aa91825c637",
-      "src/utils/generateInvoicePDF.js": "694eca9cad44e604cbb5d1ba62845377482894543a4abd5e850b46a307cda1bc",
+      "src/utils/generateInvoicePDF.js": "6891a8daea1d38d9736682e014ac3b909208a8d0dccd91333f3f44f9bc87d0d4",
       "src/utils/historyFilter.js": "87eb1ee012dbb8f9700113b964935f94bd29e9677d1204360cbe0cb9920027fc",
       "src/utils/historyPeriods.js": "f2eb21ef7887bd9dfb61b95f3b2904d0ded2c7853f9fe8fa6e10ac67654923d0",
       "src/utils/imageUpload.js": "5451fdbd8d216f134ef5227ae3872f072473c45eb586f92bfb0acce5fde1d8ad",
@@ -212,9 +212,9 @@
       "src/utils/telemetry.js": "f59fb3d5fe3b8343e79bb3b61fe264f29ac3d950743eb16a04e14438f000e658",
       "tailwind.config.js": "1da37239f87d13bddc6098bb85b774f2d137b6da04c68740587771e250e8e937",
       "vercel.json": "195fcb8fcf36d85c971f205498eb46cb5dc82b368812ac4b2cd5e4fb890e4ae2",
-      "vite.config.js": "8275b486950c24d2b6dc7ca0955e1e10fd79d557f171906cfa36d66cce7b7858"
+      "vite.config.js": "db88e8e7cb0a20c557d124e61db69cf9aa5f2289cb6181da9f0fa1730e2ed44c"
     },
-    "sha256": "69e26255301f0af370c82f4c01e94751d56758c2a6350a77df42eef20e2343f4"
+    "sha256": "97bf4c6e451de814a02c85ba2a9008dac774b5a6d94b6f6d16f518b82dac755b"
   },
-  "finished": "2026-12-29T02:52:21.013Z"
+  "finished": "2026-12-29T03:37:09.915Z"
 }

@@ -69,7 +69,7 @@ export async function generateInvoicePDF({
   // de hoy (emisión en el momento).
   date,
 }) {
-  const { default: jsPDF } = await import("jspdf");
+  const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const pageW = 210;
   const marginX = 18;

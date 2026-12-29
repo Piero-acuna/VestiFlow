@@ -121,6 +121,17 @@ console.log("\n══ T3 · Código real de la app bajo la CSP (PDF, Excel, cód
   const xlHead = xl ? fs.readFileSync(path.join(dl, xl)).subarray(0, 2).toString() : "";
   check("exportToExcel descarga un .xlsx válido (zip 'PK')", xlHead === "PK", `${xl} (${xl ? fs.statSync(path.join(dl, xl)).size : 0} bytes)`);
 
+  await page.evaluate(() => window.__app.generateInvoicePDF({
+    billing:{razonSocial:"Pruebas",serie:"T001"},date:"2026-12-28",invoiceNumber:2026,
+    items:[{name:"Prenda prueba",qty:2,unitPrice:15,total:30}],total:30
+  }));
+  const file = path.join(dl, "Venta_2026-12-28.pdf");
+  for (let i=0; i<50 && !fs.existsSync(file); i++) await sleep(100);
+  const pdf = fs.existsSync(file) ? fs.readFileSync(file,"latin1") : "";
+  check("Comprobante PDF descargado con línea, importe y cierre válidos",
+    pdf.startsWith("%PDF-") && pdf.includes("Prenda prueba") && pdf.includes("30.00") &&
+    pdf.trimEnd().endsWith("%%EOF") && takeViol(page).length===0);
+
   const bc = await page.evaluate(`(()=>{const c=document.createElement('canvas');window.__app.JsBarcode(c,'123456789012',{format:'CODE128'});return c.toDataURL('image/png').slice(0,22)})()`);
   check("JsBarcode → canvas → data:image/png", bc.startsWith("data:image/png"), bc);
   const wk = await page.evaluate(`new Promise((res)=>{try{const w=new Worker(URL.createObjectURL(new Blob(['postMessage("ok")'],{type:'text/javascript'})));w.onmessage=e=>res(e.data);w.onerror=()=>res('error')}catch(e){res('throw:'+e.name)}})`);
