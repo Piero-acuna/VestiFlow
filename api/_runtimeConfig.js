@@ -1,7 +1,8 @@
 // Misma resolución en la compilación y en las funciones. Solo bases HTTPS,
 // sin credenciales en la URL, parámetros, fragmentos ni rutas personalizadas.
+export const envText=value=>String(value??"").trim().replace(/^(['"])(.*)\1$/,"$2").trim();
 export function projectOrigin(value) {
-  const text=String(value??"").trim().replace(/^(['"])(.*)\1$/,"$2").trim();
+  const text=envText(value);
   if(!text || /[?#@\\]/.test(text)) return null;
   try {
     const url=new URL(text);
@@ -22,6 +23,6 @@ export function paymentsReady(env) {
     /^sk_live_[a-zA-Z0-9_-]+$/.test(env.CULQI_SECRET_KEY||"");
 }
 export function invoiceReady(env) {
-  return /^[a-f0-9]{64}$/i.test(env.EINVOICE_ENCRYPTION_KEY||"") &&
-    /^[a-zA-Z0-9_-]{1,16}$/.test(env.EINVOICE_ENCRYPTION_KEY_ID||"k1");
+  return /^[a-f0-9]{64}$/i.test(envText(env.EINVOICE_ENCRYPTION_KEY)||"") &&
+    /^[a-zA-Z0-9_-]{1,16}$/.test(envText(env.EINVOICE_ENCRYPTION_KEY_ID)||"k1");
 }

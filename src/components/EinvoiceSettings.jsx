@@ -108,6 +108,20 @@ export default function EinvoiceSettings({ companyId, companyName }) {
     setConfirmDel(false);
     setDiagnosis("");
     setError("");
+    if(test && direct && form.certificate){
+      if(!form.certPassword) return setError("Escribe la contraseña del certificado.");
+      setSaving(true);
+      try {
+        const {checkFile}=await import("../utils/pfx");
+        try {setDiagnosis(checkFile(form.certificate,form.certPassword));}
+        catch(e){setError(e.message);}
+      } catch {setError("No se pudo cargar el verificador. Recarga la página.");}
+      finally {setSaving(false);}
+      return;
+    }
+    if(form.ubigeo && !/^\d{6}$/.test(form.ubigeo)) return setError("Completa los seis dígitos del ubigeo del domicilio fiscal.");
+    if(form.ubigeo==="140101" && [form.distrito,form.provincia,form.departamento].some((v,i)=>v.trim() && v.trim().toUpperCase()!==["CHICLAYO","CHICLAYO","LAMBAYEQUE"][i]))
+      return setError("El ubigeo 140101 corresponde al distrito y provincia de Chiclayo, departamento de Lambayeque. Revisa el domicilio fiscal.");
     if (form.ruc && !isRuc(form.ruc)) return setError("El RUC del negocio no es válido (11 dígitos).");
     if ((test || form.enabled) && !direct && !libre && !form.hasToken && !form.apiToken.trim()) return setError("Pega el token de tu proveedor para activar la facturación electrónica.");
     if ((test || form.enabled) && direct) {
@@ -195,7 +209,7 @@ export default function EinvoiceSettings({ companyId, companyName }) {
             <label htmlFor={fieldPrefix + "-campo-2"} className="block text-[10px] text-slate-500 uppercase tracking-wider mb-1">Certificado digital (.pfx / .p12)</label>
             <input key={form.environment+form.hasCertificate} id={fieldPrefix + "-campo-2"} type="file" accept=".pfx,.p12,application/x-pkcs12" onChange={(e) => pickCertificate(e.target.files?.[0])}
               className="w-full text-[11px] text-slate-300 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border-0 file:bg-slate-700 file:text-slate-200" />
-            {form.certFileName && <p className="text-[10px] text-emerald-400 mt-1">Listo para subir: {form.certFileName}</p>}
+            {form.certFileName && <p className="text-[10px] text-emerald-400 mt-1">Archivo seleccionado: {form.certFileName}</p>}
             {!form.certFileName && form.hasCertificate && (
               <p className="text-[10px] text-emerald-400 mt-1">
                 Certificado guardado{form.certSubject ? `: ${form.certSubject}` : ""}{form.certExpiresAt ? ` · vence ${String(form.certExpiresAt).slice(0, 10)}` : ""}
@@ -221,6 +235,7 @@ export default function EinvoiceSettings({ companyId, companyName }) {
         <Field label="Provincia" value={form.provincia} onChange={(v) => set("provincia", v)} placeholder="CHICLAYO" />
         <Field label="Departamento" value={form.departamento} onChange={(v) => set("departamento", v)} placeholder="LAMBAYEQUE" />
       </div>
+      {form.ubigeo && form.ubigeo.length!==6 && <p role="alert" className="text-xs text-amber-300">Ubigeo incompleto. Ingresa los seis dígitos del domicilio fiscal.</p>}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Serie de boletas" value={form.serieBoleta} onChange={(v) => set("serieBoleta", v.toUpperCase())} placeholder="B001" maxLength={4} />
         <Field label="Serie de facturas" value={form.serieFactura} onChange={(v) => set("serieFactura", v.toUpperCase())} placeholder="F001" maxLength={4} />

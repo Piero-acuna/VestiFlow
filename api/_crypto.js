@@ -1,3 +1,4 @@
+import {envText} from "./_runtimeConfig.js";
 // Cifrado en reposo (AES-256-GCM) de las credenciales de facturación electrónica:
 // clave SOL, certificado digital y token del proveedor (APIsPERU).
 //
@@ -22,12 +23,12 @@ const HEX64 = /^[0-9a-fA-F]{64}$/;
 const KEY_ID = /^[A-Za-z0-9_-]{1,16}$/;
 const configError = (msg) => Object.assign(new Error(msg), { status: 500, expose: false, config: true });
 
-export const encryptionConfigured = () => HEX64.test(process.env.EINVOICE_ENCRYPTION_KEY || "");
+export const encryptionConfigured = () => HEX64.test(envText(process.env.EINVOICE_ENCRYPTION_KEY) || "");
 
 function currentKey() {
-  const hex = process.env.EINVOICE_ENCRYPTION_KEY || "";
+  const hex = envText(process.env.EINVOICE_ENCRYPTION_KEY) || "";
   if (!HEX64.test(hex)) throw configError("Falta EINVOICE_ENCRYPTION_KEY (64 caracteres hexadecimales) en el servidor.");
-  const id = process.env.EINVOICE_ENCRYPTION_KEY_ID || "k1";
+  const id = envText(process.env.EINVOICE_ENCRYPTION_KEY_ID) || "k1";
   if (!KEY_ID.test(id)) throw configError("EINVOICE_ENCRYPTION_KEY_ID no es válido (letras, números, _ y -; máx. 16).");
   return { id, key: Buffer.from(hex, "hex") };
 }

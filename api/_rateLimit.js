@@ -117,7 +117,9 @@ export async function rateLimited(
         res.setHeader("Retry-After", "5");
         const fallback = "Servicio temporalmente no disponible. Intenta de nuevo en unos segundos.";
         const message = keyPrefix.startsWith("sunat:") ? "No pudimos consultar el estado de la facturación electrónica en este momento. Intenta nuevamente." : fallback;
-        res.status(503).json({ ok: false, error: message });
+        const reason=err?.code==="VF_URL"?"FE01":err?.code==="VF_KEY"?"FE02":
+          ["PGRST202","42501"].includes(err?.code)?"FE03":"FE04";
+        res.status(503).json({ ok: false, error: message, ...(keyPrefix.startsWith("sunat:")?{reason}:{}) });
         return true;
       }
     }

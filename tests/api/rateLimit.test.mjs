@@ -138,6 +138,7 @@ test("SUNAT bloquea la operación y diferencia error de entorno y contador ausen
     assert.equal(blocked,true);
     assert.equal(res.statusCode,503);
     assert.match(res.body.error,expected);
+    assert.equal(res.body.reason,({VF_URL:"FE01",VF_KEY:"FE02",PGRST202:"FE03","42501":"FE03"})[code]);
     assert.doesNotMatch(res.body.error,/dato privado/);
   }
 });

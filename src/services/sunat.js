@@ -12,6 +12,16 @@ async function post(body, { raw = false } = {}) {
   });
   if (raw) return res;
   const data = await parseJsonResponse(res);
+  if(res.status===503 && ["settings_save","settings_test","settings_delete"].includes(body.action)){
+    const messages={
+      FE01:"La dirección del servidor de facturación no coincide con la de la tienda.",
+      FE02:"Falta configurar el acceso privado de facturación.",
+      FE03:"El servidor no tiene acceso al control de solicitudes.",
+      FE04:"El servidor no pudo verificar la conexión privada.",
+      FE05:"Falta configurar el cifrado de las credenciales de facturación."
+    };
+    if(Object.hasOwn(messages,data?.reason)) throw new Error(messages[data.reason]+" Contacta a soporte con el código "+data.reason+".");
+  }
   if (!res.ok && !data?.document) throw new Error(data?.error || "No se pudo completar la operación.");
   return data;
 }

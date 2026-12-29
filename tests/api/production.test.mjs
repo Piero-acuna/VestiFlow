@@ -50,3 +50,8 @@ test("Conflicto de proyectos mantiene bloqueada la conexión privada",async()=>{
    assert.throws(()=>supabaseAdmin(),{code:"VF_URL"});
  } finally {process.env=prev;}
 });
+test("Las claves privadas copiadas con espacios o comillas conservan su valor",()=>{
+ const copy={...env,SUPABASE_SERVICE_ROLE_KEY:'"sb_secret_fixture"',EINVOICE_ENCRYPTION_KEY:' "'+env.EINVOICE_ENCRYPTION_KEY+'" ',EINVOICE_ENCRYPTION_KEY_ID:' k1 '};
+ assert.equal(invoiceReady(copy),true);
+ assert.deepEqual(checkProduction(copy).errors,[]);
+});

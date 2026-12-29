@@ -159,7 +159,7 @@ export function createHandler(overrides = {}) {
       provider: b.provider,
       environment: b.environment === "produccion" ? "produccion" : "beta",
       ruc: str(b.ruc, 11), razon_social: str(b.razonSocial, 200), nombre_comercial: str(b.nombreComercial, 200),
-      direccion: str(b.direccion, 250), ubigeo: str(b.ubigeo, 6),
+      direccion: str(b.direccion, 250), ubigeo: str(b.ubigeo, 7),
       departamento: str(b.departamento, 60), provincia: str(b.provincia, 60), distrito: str(b.distrito, 60),
       serie_boleta: String(b.serieBoleta || "B001").trim().toUpperCase(),
       serie_factura: String(b.serieFactura || "F001").trim().toUpperCase(),
@@ -743,7 +743,7 @@ export function createHandler(overrides = {}) {
       if (process.env.VERCEL_ENV==="production" && !invoiceReady(process.env)) {
         if (action==="status" && canSell) return res.status(200).json({ok:true,enabled:false});
         if (["emit","note","void","settings_test","settings_save","check_status"].includes(action))
-          return res.status(503).json({ok:false,error:"La facturación electrónica no está disponible en este momento. Intenta nuevamente."});
+          return res.status(503).json({ok:false,reason:"FE05",error:"La facturación electrónica no está disponible en este momento. Intenta nuevamente."});
       }
       if (action === "emit" || action === "note" || action === "void") {
         const { data: active, error: aErr } = await admin.rpc("is_subscription_active", { p_company: companyId });

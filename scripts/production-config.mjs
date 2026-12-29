@@ -1,4 +1,4 @@
-import {projectConfig,paymentsReady,invoiceReady} from "../api/_runtimeConfig.js";
+import {envText,projectConfig,paymentsReady,invoiceReady} from "../api/_runtimeConfig.js";
 import { Buffer } from "node:buffer";
 // Devuelve solo diagnósticos. Nunca imprime valores de configuración.
 export function checkProduction(env,{build=false}={}) {
@@ -12,7 +12,7 @@ export function checkProduction(env,{build=false}={}) {
       warnings.push(message+" API privada bloqueada hasta corregir SUPABASE_URL.");
     else errors.push(message);
   }
-  const client = get("VITE_SUPABASE_ANON_KEY"), server = get("SUPABASE_SERVICE_ROLE_KEY") || get("SUPABASE_SECRET_KEY");
+  const client = get("VITE_SUPABASE_ANON_KEY"), server = envText(env.SUPABASE_SERVICE_ROLE_KEY) || envText(env.SUPABASE_SECRET_KEY);
   if (!client || !server || client === server) errors.push("Faltan las claves diferenciadas de Supabase.");
   function role(key) {
     try { return JSON.parse(Buffer.from(key.split(".")[1],"base64url")).role; }
@@ -32,8 +32,8 @@ export function checkProduction(env,{build=false}={}) {
   }
   if (!invoiceReady(env)) {
     const keys=[];
-    if(!/^[a-f0-9]{64}$/i.test(env.EINVOICE_ENCRYPTION_KEY||"")) keys.push("EINVOICE_ENCRYPTION_KEY (64 caracteres hexadecimales)");
-    if(!/^[a-zA-Z0-9_-]{1,16}$/.test(env.EINVOICE_ENCRYPTION_KEY_ID||"k1")) keys.push("EINVOICE_ENCRYPTION_KEY_ID (1 a 16 caracteres)");
+    if(!/^[a-f0-9]{64}$/i.test(envText(env.EINVOICE_ENCRYPTION_KEY)||"")) keys.push("EINVOICE_ENCRYPTION_KEY (64 caracteres hexadecimales)");
+    if(!/^[a-zA-Z0-9_-]{1,16}$/.test(envText(env.EINVOICE_ENCRYPTION_KEY_ID)||"k1")) keys.push("EINVOICE_ENCRYPTION_KEY_ID (1 a 16 caracteres)");
     integrations.push("Emisión electrónica desactivada. Revisa "+keys.join(" y ")+".");
   }
   if (!get("RESEND_API_KEY") || !get("RESEND_FROM")) warnings.push("Revisa el envío de correos de reclamaciones.");

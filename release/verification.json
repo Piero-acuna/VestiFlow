@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.31.0",
+  "version": "2.31.1",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -9,11 +9,11 @@
     },
     "test:api": {
       "passed": true,
-      "count": 148
+      "count": 149
     },
     "test:ui": {
       "passed": true,
-      "count": 205
+      "count": 206
     },
     "test:startup": {
       "passed": true
@@ -28,24 +28,24 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "70fdadafee76aca6217720a9c94968d2874d8b1761344048a989bf5ed78a8e7f",
+  "sha256": "1a9f1fc4643eec451f2453b3247057975f779153317614d2ffcfbd203fd9f332",
   "deploy": {
     "files": {
       "api/_apisperu.js": "2876d5a933e1b81c86601c0a17d0a1680a32087dd33599879179bcfa11b8eabf",
       "api/_billing.js": "27f8d59edd99ef5b83f862f42abdb633a53919e535b9b0db73c585a76d05ba62",
       "api/_countryCheck.js": "ffb60f9129fb82f12001337d37a2882b8f3f2bde3665ee94903714a76ba2a7e5",
-      "api/_crypto.js": "420d40361dc8b1a5137b11a9aa65f792310dfe4448f8e6844000124c90980e2e",
+      "api/_crypto.js": "771ee6a82b6316ae828d3fc9abcc0ae428ed1c77a3611741cd3f9ad4093aef79",
       "api/_facturalibre.js": "8a3ff77efe2ed315b1bfcd397e25b022afdd7d371568547b74ba8edd5a68d1ea",
       "api/_log.js": "1751cfe11747ab1c4fc9880b06d105502ec0d4f032ebc55d2f331eadbe0f13eb",
-      "api/_rateLimit.js": "9f69e01195f17c7ee200ed98820cb23210bfd1d0b6d5775b935ce7267ac80da0",
-      "api/_runtimeConfig.js": "3ddb8ce851ff494cf36308c5f2a28538e975f30859c05a094d707bd7b6919832",
-      "api/_sign.js": "e694da935d1c1e30bad62c22bcc6ffbfbf69d3414edb2f9ebb7610ea956ab89e",
+      "api/_rateLimit.js": "3b173927da88f3684eff59c715c407cf447404b6abeb794f1bca54ae20564b8d",
+      "api/_runtimeConfig.js": "99d6e2cc04dbe4c9d80a06d6f099e0fd24eaec4eb275fa0c56334348e6e464f8",
+      "api/_sign.js": "9eb32095abfc6556c69af71d22ad4f0d5a596d29f6465947933b87a5f4a5a02b",
       "api/_sunatDirect.js": "3733829c14af26565b4cd7083d1564bea9b29ff0a6ed0844554937963936282c",
       "api/_sunatPayload.js": "3e00d3fe5bba5b62d13b3d61b6a196619d83dbce58822d14be19326b3d8fe1ff",
       "api/_sunatPdf.js": "eccf929e3f194f34c832329c86fdcce0bc9aa64549f0fcb46046b9945198eae0",
       "api/_sunatSoap.js": "0de71796c676a8ca16ce3340667150f9295461b076fdd463ec538707d396483f",
       "api/_sunatValidation.js": "643d5fab6b194ea5aca8fd164efa13b1dd408847ccd3e15f555f66a25f39b56c",
-      "api/_supabaseAdmin.js": "b2bfb9e6a096671a2e0b312e8b2427f1849845ef9885e77939d3ea72033622a6",
+      "api/_supabaseAdmin.js": "c833421bbedcd01d01bce220172d260d9019d19db4817d734c14306d29312653",
       "api/_ubl.js": "841c311b5684a74553854b10c6e18e19301ec638313f9bab69b47203064c36ca",
       "api/_ublDocs.js": "f64a01f41fd500fc14ee07d6013f057c22f34eff9906fa97926aeba9f0c6a676",
       "api/client-error.js": "45f13bbaab88eb3ca11c005c5e055b96efa07f3b721a7b27862fbc9f839f1ab8",
@@ -54,11 +54,11 @@
       "api/documento.js": "ea2346362c5b5d040d639d4f237949b44a623a71ae1e79c9050eb8facbc50ff7",
       "api/grant-access.js": "6408f1e64ac8b7f550a0e1f6a2e690afe75575ac735c9633151dd8ce363e1afe",
       "api/libro-reclamaciones.js": "73cafe036f54ad3f63a265d4efca9943bc817388b3f2c0e09992077db00610fb",
-      "api/sunat.js": "b9fc926a2d2942f00e9df0966943c7313f9eaa70178aefade6f553c68b520ae3",
+      "api/sunat.js": "55768c2c093555c0574426f6af405430949dc00c6f54182dafb2c0325655a3b2",
       "eslint.config.js": "05a300621677fe72d16c51981a52d86a812e67ca742fc7f1b44bb16128aa2246",
       "index.html": "9cf3c1d7e97cb83c2ff07ed1ce5cd7d832167dbce238ff26f6549edef7683379",
-      "package-lock.json": "71a1eea6a23e9b15b2b29b2fb7a5c790dc5a1684f87fe964e5a5d3b4f7321a13",
-      "package.json": "4ab6f608df57b35e6e319597984333346e63ddd690e66e669ac6f7535eb35513",
+      "package-lock.json": "da6e660829a38d1fb68cb897b4b482997d7f3af887059327e4125cfa8ad27f9c",
+      "package.json": "73bb69fb683a428123baa5f4e168b070cc6348779e39d9324c7fcafe19398f3b",
       "postcss.config.js": "190c877db466995bf1482f4a16abd06e04a89ede3119341e2a86ff96e1737b27",
       "public/apple-touch-icon.png": "1776650a7a09a76744ec43b05aad0435484fbc71725d141ad6c06109a557b529",
       "public/favicon.ico": "9ec00f0cbfac5592777d3af9d2444121605d0153b587aaf5c4de84a7a2bfe77d",
@@ -80,7 +80,7 @@
       "scripts/migrate-data.js": "6171b32dcf260b8f89fdb858c51d97b5c16c84dfb1f9ef78899d2169b91c1766",
       "scripts/photo-copy.mjs": "a2a06f225f763b1a584538211654a72232d6fb83259936bc7fd5dbfaa26ea7df",
       "scripts/photos.mjs": "2d3430c4665af903d4948e3a29784c25265f6c264b84c8787eb74553c81f58cc",
-      "scripts/production-config.mjs": "493edd5602c8b4fa4fc7f0fbc684c2726c8c949dbe83e36d15e532e26a05e630",
+      "scripts/production-config.mjs": "15d0820b45d41db9b4d718879bfd0d4d10c8d276e490ebf96b14e9d13c60d152",
       "scripts/release.mjs": "aa287cb88e7044f3ede2f3e4590549789be1d87700dfbe13d56786f4cffc85ac",
       "scripts/test-recovery.sh": "0a071b70b4738a6f8251ef4017c3b85e5859b281e11d9a8c060186f1d14f6d3c",
       "src/App.jsx": "d4e91bdd10848c4d20adfaea757e59ff907a45edad929220302aa7b3e605c72d",
@@ -92,7 +92,7 @@
       "src/components/ChangePasswordScreen.jsx": "913138744209cc86112aa0824341362f3d48139a61d370d0e773b47926e4a452",
       "src/components/DeviceSettingsView.jsx": "182e54f2c66df46a029ac8785c1d74cac511562ae3c258ca471be08ba19e6ca4",
       "src/components/EinvoiceDocuments.jsx": "01f2319920a3ee1b503a838cace1e5bbe020b89477dcb20fc250c75b812a376d",
-      "src/components/EinvoiceSettings.jsx": "3b3f5baa8f40d32d4866ef54d92c60f88e63d449139ff97a81af1e58c9bed055",
+      "src/components/EinvoiceSettings.jsx": "c63f73f701a3f0cc7f15a39660404086194dbb2468e1f1017fd506ad55c3fad6",
       "src/components/ErrorBoundary.jsx": "b3db4f8439b782c28a3b0f808d850c7327b811023d024b67e99a8b2bd2fb3aef",
       "src/components/GarmentExcel.jsx": "e81f471d09ea6b25aaadde506cdc6fa758678c33a456c14ea8efebf0fb6e9218",
       "src/components/HistoryFilters.jsx": "c244116be41f87add7326e82d09e7e3e761171be335fba3ea6a2d692e09acb58",
@@ -186,7 +186,7 @@
       "src/services/firestore/transactions.js": "6ada4c2e2c2a3ebb0e4dc87d60abd9c2ba77b1125e55c11748971f9fe1b8dfaf",
       "src/services/firestore/warehouse.js": "3cba3fa0f042842e30ab8c92b0492c3cab30988a0d2f3c2e32b8a5e1f357ca0d",
       "src/services/firestoreService.js": "f94735cc8d30c542c4229bb700919816aa7fef30ae702f88faa184f695ee06d8",
-      "src/services/sunat.js": "75e64b3f7247bd434c4cc3703770c265c6144739c7bcf5148158ba99b82d487d",
+      "src/services/sunat.js": "1c982b96a92e54451d80ce591d4e434bce5ba2d79e7df0e0eec441ce6353787d",
       "src/utils/apparel.js": "f5d4e40319f4f341d92f4fd135b59b2393db8865ad9b8e5617f64b7b6c5cf40c",
       "src/utils/availability.js": "b62464078b26f60681eec849d4688365579d7d7adca5c625200d7a549a763159",
       "src/utils/currency.js": "28b9fbf539c67b1cf7fb6dbdaf35662a1f5c111620b9a402dc5ddcda9c28c768",
@@ -206,6 +206,7 @@
       "src/utils/logger.js": "e36c59a3e6d912ebd2411b3d5c1045d9e860ef8389d48824c4ba83dab145e8c7",
       "src/utils/packaging.js": "558373f519268f779eef6574afd19a5f6b634d9465c73d296b7deefc363ab008",
       "src/utils/passwordPolicy.js": "9b3dd30a31ae44bcf5899d30066a3bf4aded11f6517158be14ae866ef8986d5d",
+      "src/utils/pfx.js": "f7c9b8a20454274b1f994fec9f496b097e421071682406626175ec96e0a75815",
       "src/utils/printGarmentLabels.js": "9816ff2c5dda0ab9c7a64b7e49a8eeddbc3e252aeb534f92ab00e52f4180674d",
       "src/utils/printTestTicket.js": "41f3adff53f84bebd551c66e40671f300e21c43093a885dbfe06ccc191ef48e3",
       "src/utils/printThermalReceipt.js": "7e0ff1efb2d172bc536ea74442d8bbee020d41c4d3460fdd71f7287605cff004",
@@ -216,9 +217,9 @@
       "src/utils/telemetry.js": "f59fb3d5fe3b8343e79bb3b61fe264f29ac3d950743eb16a04e14438f000e658",
       "tailwind.config.js": "1da37239f87d13bddc6098bb85b774f2d137b6da04c68740587771e250e8e937",
       "vercel.json": "195fcb8fcf36d85c971f205498eb46cb5dc82b368812ac4b2cd5e4fb890e4ae2",
-      "vite.config.js": "ffd2ef9dd5c54475f0075ba82b20d51cee93a932ef52fa701ce3140eb080358b"
+      "vite.config.js": "cd123822d0e6b06a94e38b58345a8f17e401b996fa3e2b50f37e690e24228b4e"
     },
-    "sha256": "f153f521680abb0fcbf8040cf21760a7f9b08cf23a3cad1b69b011c388a6b5f1"
+    "sha256": "6d8d8bfd3bae959d6517c500783bd957fac26d9bab48d0adeeef26ae64c4bcc6"
   },
-  "finished": "2026-12-29T04:18:16.026Z"
+  "finished": "2026-12-29T14:27:51.631Z"
 }
