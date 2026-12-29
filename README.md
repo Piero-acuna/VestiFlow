@@ -1,6 +1,6 @@
-# VestiFlow 2.29.0 · Etapa 13 · Actualización de dependencias
+# VestiFlow 2.31.0 · Historial y promociones
 
-Esta versión usa el mismo esquema que 2.28.0. Si ya aplicaste la 0068, no ejecutes SQL adicional. Para instalar y probar usa Node 24.15 o superior de la rama 24. Consulta docs/Etapa_13.md.
+Esta versión usa el mismo esquema que 2.28.0. Si ya aplicaste la 0068, no ejecutes SQL adicional. Para instalar y probar usa Node 24.15 o superior de la rama 24. Consulta docs/Historial_y_promociones.md.
 
 ## Estado de la actualización
 
@@ -25,7 +25,7 @@ En Administración SaaS, pulsa Actualizar para consultar los pagos pendientes de
 2. En una instalación con 0065 ejecutar una vez `supabase/migrations/0066_rendimiento.sql`. Omitir este paso si ya se aplicó completa.
 3. Ejecutar `supabase/migrations/0067_resolver_venta.sql` antes de publicar la web. Agrega la función para resolver respuestas perdidas. Conservar los registros de `vf_log` que protegen las solicitudes de venta.
 4. Aplicar `supabase/migrations/0068_cierre_reservas.sql`.
-5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión 2.29.0. Mantener las claves fuera del repositorio.
+5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión 2.31.0. Mantener las claves fuera del repositorio.
 6. El archivo `supabase/Instalacion_Nueva_2_26.sql` es exclusivamente para bases vacías. Incluye hasta la 0068.
 
 ## Operación del punto de venta
@@ -62,7 +62,7 @@ Para reproducir la prueba local, instalar PostgreSQL 17 y ejecutar `npm run benc
 
 ## Recuperación de fotos y comprobación del despliegue
 
-Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.29.0 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067 y 0068, en ese orden.
+Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.31.0 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067 y 0068, en ese orden.
 
 Se incluye una herramienta administrativa para respaldar todas las fotografías de product-photos. Consultar [la guía de copias](docs/fotos.md) antes de usarla. El ZIP no incluye fotos reales. El respaldo no se ejecuta automáticamente al compilar o iniciar sesión.
 
@@ -104,7 +104,7 @@ Consultar [la política de catálogo](docs/fotos.md). La carga y la importación
 ## Actualización desde 2.20.1
 
 1. En el proyecto conectado ya se aplicaron 0063 y 0064. En otra instalación equivalente, aplicar una sola vez las migraciones 0063 y 0064 de `supabase/migrations`. Mantener privado el esquema vf_costos_internos.
-2. Publicar juntos la web y la API. Verificar la versión 2.29.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
+2. Publicar juntos la web y la API. Verificar la versión 2.31.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
 3. Aplicar una sola vez `supabase/migrations/0065_cierre_costos.sql` en ese mismo proyecto. Hasta ese momento siguen vigentes los permisos de lectura anteriores. El script comprueba los privilegios antes de confirmar la transacción. Tras el cierre, mantener una versión compatible con las vistas vf_read_*.
 4. Verificar con dos perfiles de prueba que el dueño ve el costo, que el vendedor sin permiso puede vender sin ver costos y que el cambio de permisos se refleja al actualizar inventario. Comprobar una consulta autorizada y otra denegada en un entorno de pruebas. No usar documentos reales en pruebas automatizadas.
 

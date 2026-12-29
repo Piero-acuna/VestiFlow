@@ -7,6 +7,7 @@ import { printThermalReceipt } from "../utils/printThermalReceipt";
 // proveedores) con filtros, gráficos y exportación a Excel.
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
+import { limaDay, movementTime } from "../utils/historyRetention";
 import { aggregateByPeriod, parseDate } from "../utils/historyPeriods";
 import HistoryFilters from "./HistoryFilters";
 import { filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
@@ -130,7 +131,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
         id: `tx-${t.id}`,
         source: t.type === "compra" && (t.target === "almacen" || t.target === "lote") ? "Proveedores" : "Inventario",
         type: t.type,
-        date: t.date, time: t.time || "",
+        date: t.date, time: movementTime(t),
         product: t.product, sku: t.sku, description: t.description || "", qty: t.qty, unit: t.packName || "", presCount,
         amount: (!canViewFinance && t.type !== "venta") || t.total == null ? null : Number(t.total), status: t.status,
         extraCost: canViewFinance && t.type === "compra" ? (Number(t.extraCost) || 0) : 0,   // viáticos/envío incluido en amount
@@ -145,11 +146,12 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
 
     if (canPurchase || canSell || canViewFinance) {
       supplierSales.forEach(s => {
+
         items.push({
           id: `ss-${s.id}`,
           source: "Proveedores",
           type: "venta_proveedor",
-          date: s.date, time: s.time || "",
+          date: s.date, time: movementTime(s),
           product: s.product, sku: s.sku, description: s.description || "", qty: s.qty, unit: s.packName || "",
           amount: !canViewFinance || s.total == null ? null : Number(s.total),
           party: s.supplier || "—",
@@ -167,7 +169,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
           id: `wm-${m.id}`,
           source: "Almacén",
           type: m.type,
-          date: m.date, time: m.time || "",
+          date: m.date, time: movementTime(m),
           product: m.productName, sku: m.sku, qty: m.qty, unit: m.packName || "",
           amount: null,
           party: m.type === "traslado" ? `${m.fromLocationName || "?"} → ${m.toLocationName || "?"}`
@@ -196,7 +198,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
         id: `ph-${h.id}`,
         source: "Inventario",
         type: isLoss ? "ajuste_salida" : "ajuste_entrada",
-        date: h.date, time: "",
+        date: h.date, time: movementTime(h),
         product: h.productName || "Producto eliminado", sku: h.sku || "", description: "", qty: h.qty, unit: "",
         // Solo la MERMA (Ajuste -) se cuenta como egreso real de dinero —
         // encontrar stock de más (Ajuste +) es una corrección de conteo,
@@ -212,7 +214,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
     return items.sort((a, b) => timestamp(b) - timestamp(a));
   }, [rawTransactions, warehouseMovements, supplierSales, productAdjustments, canPurchase, canSell, canViewFinance]);
 
-  const today = new Date().toDateString();
+  const today = limaDay(new Date())+"T12:00:00";
   const filtered = useMemo(() => filterHistory(unifiedHistory, filters, new Date(today)),
     [unifiedHistory, filters, today]);
   const chartData = useMemo(() => {
@@ -430,7 +432,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
       <HistoryFilters rows={unifiedHistory} filters={filters} onChange={next => {setFilters(next);setVisible(100);onFilterChange?.(next);}} labels={TYPE_LABEL}
         onExport={handleExport} count={loading || pageError ? 0 : filtered.length}/>
       {more && <div className="flex flex-wrap gap-3 items-center justify-between text-sm px-4 py-3 rounded-xl bg-slate-800 text-slate-300">
-        <span role={pageError ? "alert" : "status"}>{pageError ? "No pudimos cargar el historial." : loading ? "Consultando movimientos…" : "Los totales, la búsqueda y la exportación incluyen solo los registros cargados. Filtra por fecha para acotar la consulta."}</span>
+        <span role={pageError ? "alert" : "status"}>{pageError ? "No pudimos cargar el historial." : loading ? "Consultando movimientos…" : "Los totales, la búsqueda y la exportación a Excel incluyen solo los registros cargados. Filtra por fecha para acotar la consulta."}</span>
         <button className="text-amber-400 font-semibold" disabled={loading} onClick={loadMore}>{pageError ? "Reintentar" : "Cargar anteriores"}</button>
       </div>}
       {exportError && <p role="alert" className="hh-note">{exportError}</p>}
@@ -533,8 +535,8 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
               <thead className="sticky top-0 z-10">
                 <tr className="bg-slate-800 border-b border-slate-700">
                   {(canViewFinance
-                    ? ["Fuente","Tipo","Fecha","Producto / SKU","Cant.","Total","Detalle",""]
-                    : ["Fuente","Tipo","Fecha","Producto / SKU","Cant.","Detalle",""]
+                    ? ["Fuente","Tipo","Fecha y hora","Producto / SKU","Cant.","Total","Detalle",""]
+                    : ["Fuente","Tipo","Fecha y hora","Producto / SKU","Cant.","Detalle",""]
                   ).map((h,i,arr) => (
                     <th key={i} className={`py-2.5 px-3 text-slate-400 font-medium uppercase tracking-wider ${i === arr.length-1 ? "w-8" : i > 3 ? "text-right" : "text-left"} ${h==="Detalle" ? "hidden md:table-cell" : ""}`}>{h}</th>
                   ))}
@@ -573,7 +575,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">{t.date}{t.time ? <span className="text-slate-600"> · {t.time}</span> : ""}</td>
+                      <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">{t.date}<span className="block text-xs text-slate-300">{t.time || "—"}</span></td>
                       <td className="py-2.5 px-3">
                         <div className="text-slate-200 font-medium">{t.product}</div>
                         <div className="text-slate-500 font-mono">{t.sku}</div>

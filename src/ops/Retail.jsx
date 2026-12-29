@@ -1,3 +1,5 @@
+import {PromoCheck} from "./PromoCheck";
+import {useLimaClock,availability,ruleMinimum} from "./promoTime";
 import { useQuote } from "./useQuote";
 import CajaTurno from "../components/CajaTurno";
 import { useState } from "react";
@@ -16,6 +18,8 @@ const modes = [
   ["combo", "Combo de dos prendas"],
 ];
 export function Promos({ ctx, products }) {
+  const now=useLimaClock();
+  const [limits,showLimits]=useState(false);
   const [mode, set] = useState("percent");
   const simple = ["2x1", "3x2"].includes(mode),
     combo = mode === "combo";
@@ -29,15 +33,15 @@ export function Promos({ ctx, products }) {
           button="Activar promoción"
           extra={{
             mode,
-            ...(simple ? { value: 1 } : {}),
+            ...(simple ? { value: 1, qty: ruleMinimum({mode}) } : {}),
             ...(combo ? { qty: 2 } : {}),
           }}
-          after={() => set("percent")}
+          after={() => { set("percent"); showLimits(false); }}
         >
           <Field label="Nombre" name="name" />
           <label>
             Regla
-            <select value={mode} onChange={(e) => set(e.target.value)}>
+            <select value={mode} onChange={(e) => { set(e.target.value); showLimits(false); }}>
               {modes.map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -59,7 +63,12 @@ export function Promos({ ctx, products }) {
               min=".01"
             />
           )}
-          {!combo && (
+          {simple && <p className="col-span-full text-sm text-amber-200">
+            {mode==="2x1"?"Lleva 2 y paga 1. Dos prendas de S/ 50 cuestan S/ 50 en total.":"Lleva 3 y paga 2. Tres prendas de S/ 50 cuestan S/ 100 en total."}
+            {" "}Agrega todas las unidades al carrito. Se descuenta el precio menor por cada grupo completo.
+            Deja los filtros vacíos para combinar tallas y colores.
+          </p>}
+          {!combo && !simple && (
             <Field
               label={mode === "bundle" ? "Cantidad exacta" : "Cantidad mínima"}
               name="qty"
@@ -77,6 +86,12 @@ export function Promos({ ctx, products }) {
           />
           <Field name="start" type="date" label="Desde" value={day()} />
           <Field name="end" type="date" label="Hasta" />
+          <label className="col-span-full">
+            <input type="checkbox" style={{width:"auto"}} checked={limits} onChange={e=>showLimits(e.target.checked)} /> Limitar horario, margen, antigüedad o usos
+          </label>
+          {!limits && <small className="col-span-full">Todo el día, sin límite de usos. También incluye prendas nuevas.</small>}
+          {limits && <>
+          <p className="hint col-span-full">Horario diario de Lima. Deja los campos vacíos si no quieres restringir la oferta. Los días sin venta excluyen prendas nuevas y ventas recientes. Cada ticket cuenta como un uso.</p>
           <Field
             name="startHour"
             label="Hora inicial (Perú)"
@@ -101,7 +116,7 @@ export function Promos({ ctx, products }) {
             type="number"
             step="1"
             min="1"
-            label="Días sin venta"
+            label="Antigüedad y días sin venta"
             optional
           />
           <Field
@@ -112,6 +127,7 @@ export function Promos({ ctx, products }) {
             optional
             placeholder="Sin límite"
           />
+          </>}
           <Field
             name="product"
             label="Variante"
@@ -150,6 +166,7 @@ export function Promos({ ctx, products }) {
           filtros se combinan.
         </p>
       </div>
+      <PromoCheck company={ctx.company} products={products} revision={ctx.revision} now={now}/>
       <div className="box">
         <h3>Campañas</h3>
         {ctx.list("promo").filter(p => p?.data && p.id).map(({ data: d, id, state }) => (
@@ -158,17 +175,13 @@ export function Promos({ ctx, products }) {
               <b>{d.name || "Promoción sin nombre"}</b> · {modes.find((x) => x[0] === d.mode)?.[1]}{" "}
               {["2x1", "3x2"].includes(d.mode) ? "" : d.value}
               <small>
-                {d.start} — {d.end} · {d.startHour} {d.endHour}{" "}
-                {d.limit ? " · Máx. " + d.limit : ""} ·{" "}
-                {state !== "active"
-                  ? "Pausada"
-                  : day() < d.start
-                    ? "Programada"
-                    : day() > d.end
-                      ? "Finalizada"
-                      : "Vigente"}{" "}
-                · Automática · mín. {d.qty} uds. /{" "}
-                {money(d.minimum)}
+                {availability(d,state,now)} · {d.start} — {d.end} · {d.startHour || d.endHour ? (d.startHour||"00:00")+" a "+(d.endHour||"fin del día")+" (Lima)" : "Todo el día"}
+                {" · Mín. "}{ruleMinimum(d)} uds. · {money(d.minimum)}
+                {d.limit && Number(d.limit)>0 ? " · Límite de "+d.limit+" tickets" : ""}
+                {d.margin && " · Margen mínimo "+d.margin+"%"}
+                {d.idle && " · Exige "+d.idle+" día(s) de antigüedad y sin ventas"}
+                {[d.product,d.second].filter(Boolean).map(pid=>" · "+(products.find(p=>p.id===pid)?.name || "Variante no disponible")).join("")}
+                {[d.category,d.brand,d.size,d.color].filter(Boolean).map(v=>" · "+v).join("")}
               </small>
             </div>
             <button

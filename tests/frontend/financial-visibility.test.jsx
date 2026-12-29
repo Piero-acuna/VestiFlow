@@ -36,6 +36,9 @@ test("el historial de un comprador sin acceso financiero muestra unidades sin to
   const transactions = [{id:"c1", type:"compra", qty:3, product:"Camisa", total:872.25, extraCost:41.35, date:"2026-01-09"}];
   const supplierSales = [{id:"s1", product:"Blusa", qty:1, total:185.33, date:"2026-01-10"}];
   const {container} = render(<TransactionHistory companyId="c" transactions={transactions} supplierSales={supplierSales} canPurchase canViewFinance={false} billing={{razonSocial:"Tienda"}}/>);
+  fireEvent.click(screen.getByText("Buscar por fecha o prenda"));
+  fireEvent.change(screen.getByLabelText("Desde"),{target:{value:"2026-01-09"}});
+  fireEvent.change(screen.getByLabelText("Hasta"),{target:{value:"2026-01-10"}});
   assert.ok(screen.getByText("Camisa"));
   assert.ok(screen.getByText("Blusa"));
   assert.doesNotMatch(container.textContent,/872\.25|41\.35|185\.33|Ganancia bruta/i);

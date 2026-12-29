@@ -1,3 +1,4 @@
+import HistoryReminder from "./components/HistoryReminder";
 import { temporarySession } from "./lib/cashSession";
 import {PlanContext} from "./components/planContext";
 import {Upgrade} from "./components/PlanDetails";
@@ -317,6 +318,8 @@ export default function InventoryApp() {
           <div className="vf-layout">
             <ModuleNav tabs={visibleTabs} active={activeTab} onSelect={setActiveTab}/>
             <main id="vf-content" tabIndex={-1} aria-label={visibleTabs.find(t=>t.id===activeTab)?.label} className="min-w-0 outline-none">
+            {companyId && isOwner && !temporarySession && activeTab==="dashboard" &&
+              <HistoryReminder key={companyId} company={companyId} advanced={plan.advanced} />}
             {ctx.error && <p role="alert" className="text-amber-300 text-sm mb-3">{ctx.error}</p>}
             {!companyId ? (
               <div className="flex items-center justify-center py-20"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
