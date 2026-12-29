@@ -1,4 +1,4 @@
-# VestiFlow 2.31.1 · Validación de certificados y diagnóstico de facturación
+# VestiFlow 2.31.2 · Conexión de facturación y domicilio fiscal
 
 Esta versión usa el mismo esquema que 2.28.0. Si ya aplicaste la 0068, no ejecutes SQL adicional. Para instalar y probar usa Node 24.15 o superior de la rama 24. Consulta docs/Historial_y_promociones.md.
 
@@ -25,7 +25,7 @@ En Administración SaaS, pulsa Actualizar para consultar los pagos pendientes de
 2. En una instalación con 0065 ejecutar una vez `supabase/migrations/0066_rendimiento.sql`. Omitir este paso si ya se aplicó completa.
 3. Ejecutar `supabase/migrations/0067_resolver_venta.sql` antes de publicar la web. Agrega la función para resolver respuestas perdidas. Conservar los registros de `vf_log` que protegen las solicitudes de venta.
 4. Aplicar `supabase/migrations/0068_cierre_reservas.sql`.
-5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión 2.31.1. Mantener las claves fuera del repositorio.
+5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión 2.31.2. Mantener las claves fuera del repositorio.
 6. El archivo `supabase/Instalacion_Nueva_2_26.sql` es exclusivamente para bases vacías. Incluye hasta la 0068.
 
 ## Operación del punto de venta
@@ -62,7 +62,7 @@ Para reproducir la prueba local, instalar PostgreSQL 17 y ejecutar `npm run benc
 
 ## Recuperación de fotos y comprobación del despliegue
 
-Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.31.1 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067 y 0068, en ese orden.
+Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.31.2 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067 y 0068, en ese orden.
 
 Se incluye una herramienta administrativa para respaldar todas las fotografías de product-photos. Consultar [la guía de copias](docs/fotos.md) antes de usarla. El ZIP no incluye fotos reales. El respaldo no se ejecuta automáticamente al compilar o iniciar sesión.
 
@@ -104,7 +104,7 @@ Consultar [la política de catálogo](docs/fotos.md). La carga y la importación
 ## Actualización desde 2.20.1
 
 1. En el proyecto conectado ya se aplicaron 0063 y 0064. En otra instalación equivalente, aplicar una sola vez las migraciones 0063 y 0064 de `supabase/migrations`. Mantener privado el esquema vf_costos_internos.
-2. Publicar juntos la web y la API. Verificar la versión 2.31.1, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
+2. Publicar juntos la web y la API. Verificar la versión 2.31.2, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
 3. Aplicar una sola vez `supabase/migrations/0065_cierre_costos.sql` en ese mismo proyecto. Hasta ese momento siguen vigentes los permisos de lectura anteriores. El script comprueba los privilegios antes de confirmar la transacción. Tras el cierre, mantener una versión compatible con las vistas vf_read_*.
 4. Verificar con dos perfiles de prueba que el dueño ve el costo, que el vendedor sin permiso puede vender sin ver costos y que el cambio de permisos se refleja al actualizar inventario. Comprobar una consulta autorizada y otra denegada en un entorno de pruebas. No usar documentos reales en pruebas automatizadas.
 
@@ -250,7 +250,7 @@ No compartas el ZIP original si contiene credenciales. Si salió de tu control, 
 - `npm run test:browser` compila en una carpeta temporal con configuración simulada y ejecuta las pruebas de Chromium. Se verificó en Linux con OpenSSL. Para Windows utiliza WSL con dependencias instaladas dentro de Linux.
 - Consulta [la revisión y las mejoras propuestas](docs/REVISION_1_2.md). Los documentos anteriores reflejan versiones previas.
 
-## Facturación en 2.31.1
+## Facturación en 2.31.2
 
 Al seleccionar un archivo nuevo, «Validar certificado sin emitir» abre el PFX o P12 en el navegador y revisa la contraseña, la clave privada y el periodo de vigencia. No comprueba la inscripción en SUNAT, la identidad del emisor ni los permisos SOL. Guardar requiere conexión privada y vuelve a validar el archivo en el servidor.
 
@@ -258,7 +258,7 @@ Para investigar un 503 al guardar, revisa el código en el aviso y las variables
 
 | Código | Revisión |
 |---|---|
-| FE01 | Comprueba que SUPABASE_URL y VITE_SUPABASE_URL correspondan al proyecto indicado en el paso 4. |
+| FE01 | Usa la URL HTTPS del paso 4 para ambas variables. Si SUPABASE_URL es opcional en tu despliegue, puedes omitirla para utilizar VITE_SUPABASE_URL. La ubicación del usuario y el ubigeo no intervienen. |
 | FE02 | Verifica la clave privada del proyecto en SUPABASE_SERVICE_ROLE_KEY o SUPABASE_SECRET_KEY. |
 | FE03 | Comprueba que el servidor pueda ejecutar rate_limit_hit. Conserva la restricción de acceso al rol de servicio. |
 | FE04 | Revisa los registros privados de la función, la conectividad y la vigencia de la clave del proyecto. |

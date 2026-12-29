@@ -37,6 +37,29 @@ test("Certificado de ensayo local y ubigeo incompleto sin enviar el archivo",asy
   await screen.findByText(/Archivo y contraseña verificados/);
   assert.equal(sent,0);
   globalThis.fetch=async()=>new Response(JSON.stringify({reason:"FE01",error:"no mostrar"}),{status:503});
-  await assert.rejects(saveEinvoiceSettings("a",{}),/FE01/);
+  await assert.rejects(saveEinvoiceSettings("a",{}),/ubicación.*FE01/);
  }finally{cleanup();globalThis.fetch=original;delete globalThis.__fakeSupabase;delete globalThis.__auth;delete globalThis.FileReader;}
+});
+test("El formulario admite distintas regiones y conserva los ceros del ubigeo",async()=>{
+ const original=globalThis.fetch;
+ globalThis.__auth={};
+ globalThis.__fakeSupabase={auth:{getSession:async()=>({data:{session:{user:{id:"owner"}}}})},rpc:async()=>({data:{actorId:"owner",companyId:"a",settings:{provider:"sunat",environment:"beta",enabled:false}}})};
+ const sent=[];
+ globalThis.fetch=async(_url,options)=>{
+   const payload=JSON.parse(options.body);
+   sent.push(payload);
+   return Response.json({settings:payload});
+ };
+ try{
+   render(<EinvoiceSettings companyId="a"/>);
+   const ubigeo=await screen.findByLabelText(/Ubigeo/);
+   for(const [code,region] of [["010101","Amazonas"],["150101","Lima"],["040101","Arequipa"],["140101","Lambayeque"]]){
+     fireEvent.change(ubigeo,{target:{value:code}});
+     fireEvent.change(screen.getByLabelText("Departamento"),{target:{value:region}});
+     fireEvent.click(screen.getByText("Guardar facturación electrónica"));
+     await screen.findByText("Guardado");
+     assert.equal(sent.at(-1).ubigeo,code);
+     assert.equal(sent.at(-1).departamento,region);
+   }
+ }finally{cleanup();globalThis.fetch=original;delete globalThis.__fakeSupabase;delete globalThis.__auth;}
 });

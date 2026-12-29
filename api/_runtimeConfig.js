@@ -11,11 +11,28 @@ export function projectOrigin(value) {
     return url.origin;
   } catch { return null; }
 }
+// Nunca enviar una clave a la dirección del panel. Solo se admite la referencia
+// exacta del proyecto HTTPS que ya utiliza la tienda.
+function sameProjectAlias(value,publicUrl){
+  const ref=/^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(publicUrl)?.[1];
+  if(!ref) return false;
+  const raw=envText(value);
+  if([ref,ref+".supabase.co",ref+".supabase.co/"].includes(raw)) return true;
+  if(!/^https:\/\//i.test(raw) || /[\\@]/.test(raw)) return false;
+  try{
+    const u=new URL(raw);
+    if(u.origin==="https://supabase.com" && u.pathname.split("/").slice(0,4).join("/")==="/dashboard/project/"+ref) return true;
+    return u.origin===publicUrl && !u.search && !u.hash &&
+      /^\/(?:functions|realtime)\/v1\/?$/.test(u.pathname);
+  }catch{return false;}
+}
+
 export function projectConfig(env) {
   const pub=env.VITE_SUPABASE_URL?.trim();
   const server=env.SUPABASE_URL?.trim();
   const publicUrl=projectOrigin(pub||server);
-  const serverUrl=projectOrigin(server||pub);
+  const alias=Boolean(pub && server && sameProjectAlias(server,publicUrl));
+  const serverUrl=alias ? publicUrl : projectOrigin(server||pub);
   return {publicUrl,serverUrl,consistent:Boolean(publicUrl && publicUrl===serverUrl)};
 }
 export function paymentsReady(env) {

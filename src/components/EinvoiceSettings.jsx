@@ -120,8 +120,6 @@ export default function EinvoiceSettings({ companyId, companyName }) {
       return;
     }
     if(form.ubigeo && !/^\d{6}$/.test(form.ubigeo)) return setError("Completa los seis dígitos del ubigeo del domicilio fiscal.");
-    if(form.ubigeo==="140101" && [form.distrito,form.provincia,form.departamento].some((v,i)=>v.trim() && v.trim().toUpperCase()!==["CHICLAYO","CHICLAYO","LAMBAYEQUE"][i]))
-      return setError("El ubigeo 140101 corresponde al distrito y provincia de Chiclayo, departamento de Lambayeque. Revisa el domicilio fiscal.");
     if (form.ruc && !isRuc(form.ruc)) return setError("El RUC del negocio no es válido (11 dígitos).");
     if ((test || form.enabled) && !direct && !libre && !form.hasToken && !form.apiToken.trim()) return setError("Pega el token de tu proveedor para activar la facturación electrónica.");
     if ((test || form.enabled) && direct) {
@@ -225,15 +223,16 @@ export default function EinvoiceSettings({ companyId, companyName }) {
       )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="RUC del negocio" value={form.ruc} onChange={v=>lookup.change(v,form,n=>set("ruc",n))} placeholder="20123456789" maxLength={11} />
-        <Field label="Razón social" value={form.razonSocial} onChange={(v) => set("razonSocial", v)} placeholder="FERRETERÍA CHICLAYO S.A.C." />
+        <Field label="Razón social" value={form.razonSocial} onChange={(v) => set("razonSocial", v)} placeholder="Razón social registrada" />
       </div>
       {lookup.notice && <p role="status" className="text-xs text-sky-200">{lookup.notice}</p>}
-      <Field label="Dirección fiscal" value={form.direccion} onChange={(v) => set("direccion", v)} placeholder="Av. José Balta 123, Chiclayo" />
+      <p className="text-xs text-slate-300">Usa los datos del domicilio fiscal registrado en tu RUC. Puedes operar desde cualquier lugar del Perú.</p>
+      <Field label="Dirección fiscal" value={form.direccion} onChange={(v) => set("direccion", v)} placeholder="Dirección registrada en el RUC" />
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Ubigeo (6 dígitos)" value={form.ubigeo} onChange={(v) => set("ubigeo", v.replace(/\D/g, ""))} placeholder="140101" maxLength={6} />
-        <Field label="Distrito" value={form.distrito} onChange={(v) => set("distrito", v)} placeholder="CHICLAYO" />
-        <Field label="Provincia" value={form.provincia} onChange={(v) => set("provincia", v)} placeholder="CHICLAYO" />
-        <Field label="Departamento" value={form.departamento} onChange={(v) => set("departamento", v)} placeholder="LAMBAYEQUE" />
+        <Field label="Ubigeo (6 dígitos)" value={form.ubigeo} onChange={(v) => set("ubigeo", v.replace(/\D/g, ""))} placeholder="6 dígitos" maxLength={6} />
+        <Field label="Distrito" value={form.distrito} onChange={(v) => set("distrito", v)} placeholder="Tu distrito" />
+        <Field label="Provincia" value={form.provincia} onChange={(v) => set("provincia", v)} placeholder="Tu provincia" />
+        <Field label="Departamento" value={form.departamento} onChange={(v) => set("departamento", v)} placeholder="Tu departamento" />
       </div>
       {form.ubigeo && form.ubigeo.length!==6 && <p role="alert" className="text-xs text-amber-300">Ubigeo incompleto. Ingresa los seis dígitos del domicilio fiscal.</p>}
       <div className="grid grid-cols-2 gap-2">

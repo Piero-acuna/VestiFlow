@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.31.1",
+  "version": "2.31.2",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -9,11 +9,11 @@
     },
     "test:api": {
       "passed": true,
-      "count": 149
+      "count": 150
     },
     "test:ui": {
       "passed": true,
-      "count": 206
+      "count": 207
     },
     "test:startup": {
       "passed": true
@@ -28,7 +28,7 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "1a9f1fc4643eec451f2453b3247057975f779153317614d2ffcfbd203fd9f332",
+  "sha256": "f3bdd899f771cdb32bd655ed826bc523330f7fdd906493b087446dc2d80f5353",
   "deploy": {
     "files": {
       "api/_apisperu.js": "2876d5a933e1b81c86601c0a17d0a1680a32087dd33599879179bcfa11b8eabf",
@@ -38,7 +38,7 @@
       "api/_facturalibre.js": "8a3ff77efe2ed315b1bfcd397e25b022afdd7d371568547b74ba8edd5a68d1ea",
       "api/_log.js": "1751cfe11747ab1c4fc9880b06d105502ec0d4f032ebc55d2f331eadbe0f13eb",
       "api/_rateLimit.js": "3b173927da88f3684eff59c715c407cf447404b6abeb794f1bca54ae20564b8d",
-      "api/_runtimeConfig.js": "99d6e2cc04dbe4c9d80a06d6f099e0fd24eaec4eb275fa0c56334348e6e464f8",
+      "api/_runtimeConfig.js": "906195ec69b8d2791967bafe27413f3b2563c4d06362e9a2e3fb17fd0557fa84",
       "api/_sign.js": "9eb32095abfc6556c69af71d22ad4f0d5a596d29f6465947933b87a5f4a5a02b",
       "api/_sunatDirect.js": "3733829c14af26565b4cd7083d1564bea9b29ff0a6ed0844554937963936282c",
       "api/_sunatPayload.js": "3e00d3fe5bba5b62d13b3d61b6a196619d83dbce58822d14be19326b3d8fe1ff",
@@ -57,8 +57,8 @@
       "api/sunat.js": "55768c2c093555c0574426f6af405430949dc00c6f54182dafb2c0325655a3b2",
       "eslint.config.js": "05a300621677fe72d16c51981a52d86a812e67ca742fc7f1b44bb16128aa2246",
       "index.html": "9cf3c1d7e97cb83c2ff07ed1ce5cd7d832167dbce238ff26f6549edef7683379",
-      "package-lock.json": "da6e660829a38d1fb68cb897b4b482997d7f3af887059327e4125cfa8ad27f9c",
-      "package.json": "73bb69fb683a428123baa5f4e168b070cc6348779e39d9324c7fcafe19398f3b",
+      "package-lock.json": "834de727234a13bf676f77fe7dba3f1b4348552abdb7f201fc23824bdecf59f4",
+      "package.json": "50b27bd1766807c4793912fcec4299c3911d1c91263af585c819a8295caad60e",
       "postcss.config.js": "190c877db466995bf1482f4a16abd06e04a89ede3119341e2a86ff96e1737b27",
       "public/apple-touch-icon.png": "1776650a7a09a76744ec43b05aad0435484fbc71725d141ad6c06109a557b529",
       "public/favicon.ico": "9ec00f0cbfac5592777d3af9d2444121605d0153b587aaf5c4de84a7a2bfe77d",
@@ -92,7 +92,7 @@
       "src/components/ChangePasswordScreen.jsx": "913138744209cc86112aa0824341362f3d48139a61d370d0e773b47926e4a452",
       "src/components/DeviceSettingsView.jsx": "182e54f2c66df46a029ac8785c1d74cac511562ae3c258ca471be08ba19e6ca4",
       "src/components/EinvoiceDocuments.jsx": "01f2319920a3ee1b503a838cace1e5bbe020b89477dcb20fc250c75b812a376d",
-      "src/components/EinvoiceSettings.jsx": "c63f73f701a3f0cc7f15a39660404086194dbb2468e1f1017fd506ad55c3fad6",
+      "src/components/EinvoiceSettings.jsx": "a22aa81a3fa180427c8aa61f34baed486a97a7eb0c260635f51dc17ac11b1dcd",
       "src/components/ErrorBoundary.jsx": "b3db4f8439b782c28a3b0f808d850c7327b811023d024b67e99a8b2bd2fb3aef",
       "src/components/GarmentExcel.jsx": "e81f471d09ea6b25aaadde506cdc6fa758678c33a456c14ea8efebf0fb6e9218",
       "src/components/HistoryFilters.jsx": "c244116be41f87add7326e82d09e7e3e761171be335fba3ea6a2d692e09acb58",
@@ -186,7 +186,7 @@
       "src/services/firestore/transactions.js": "6ada4c2e2c2a3ebb0e4dc87d60abd9c2ba77b1125e55c11748971f9fe1b8dfaf",
       "src/services/firestore/warehouse.js": "3cba3fa0f042842e30ab8c92b0492c3cab30988a0d2f3c2e32b8a5e1f357ca0d",
       "src/services/firestoreService.js": "f94735cc8d30c542c4229bb700919816aa7fef30ae702f88faa184f695ee06d8",
-      "src/services/sunat.js": "1c982b96a92e54451d80ce591d4e434bce5ba2d79e7df0e0eec441ce6353787d",
+      "src/services/sunat.js": "de2e13ac97bbd84185df679c1de39afdb009ea9552ece83e2d323ce58587cc33",
       "src/utils/apparel.js": "f5d4e40319f4f341d92f4fd135b59b2393db8865ad9b8e5617f64b7b6c5cf40c",
       "src/utils/availability.js": "b62464078b26f60681eec849d4688365579d7d7adca5c625200d7a549a763159",
       "src/utils/currency.js": "28b9fbf539c67b1cf7fb6dbdaf35662a1f5c111620b9a402dc5ddcda9c28c768",
@@ -217,9 +217,9 @@
       "src/utils/telemetry.js": "f59fb3d5fe3b8343e79bb3b61fe264f29ac3d950743eb16a04e14438f000e658",
       "tailwind.config.js": "1da37239f87d13bddc6098bb85b774f2d137b6da04c68740587771e250e8e937",
       "vercel.json": "195fcb8fcf36d85c971f205498eb46cb5dc82b368812ac4b2cd5e4fb890e4ae2",
-      "vite.config.js": "cd123822d0e6b06a94e38b58345a8f17e401b996fa3e2b50f37e690e24228b4e"
+      "vite.config.js": "d72fac518ead8cd4cade32704a489aafceb7981392043de9257d4ff1c2c8c9ee"
     },
-    "sha256": "6d8d8bfd3bae959d6517c500783bd957fac26d9bab48d0adeeef26ae64c4bcc6"
+    "sha256": "d55b49578bf476a710f6696214915a8f8d2757073b503220834dc8a7b2df6c94"
   },
-  "finished": "2026-12-29T14:27:51.631Z"
+  "finished": "2026-12-29T15:06:13.796Z"
 }

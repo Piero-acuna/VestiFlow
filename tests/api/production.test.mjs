@@ -55,3 +55,15 @@ test("Las claves privadas copiadas con espacios o comillas conservan su valor",(
  assert.equal(invoiceReady(copy),true);
  assert.deepEqual(checkProduction(copy).errors,[]);
 });
+test("FE01 reconoce el mismo proyecto en formatos alternativos y conserva su origen HTTPS",()=>{
+ const ref="abcdefghijklmnopqrst";
+ const url="https://"+ref+".supabase.co";
+ for(const server of [undefined,ref,ref+".supabase.co","https://supabase.com/dashboard/project/"+ref+"/settings/api",url+"/functions/v1/",url+"/rest/v1"]){
+  const config=projectConfig({VITE_SUPABASE_URL:url,SUPABASE_URL:server});
+  assert.equal(config.consistent,true);
+  assert.equal(config.serverUrl,url);
+ }
+ for(const server of ["https://supabase.com/dashboard/project/"+ref+"x","https://supabase.com.invalid/dashboard/project/"+ref,"http://"+ref+".supabase.co","https://otro.supabase.co","https://usuario@"+ref+".supabase.co/functions/v1","postgres://local"]){
+  assert.equal(projectConfig({VITE_SUPABASE_URL:url,SUPABASE_URL:server}).consistent,false);
+ }
+});
