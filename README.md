@@ -1,6 +1,48 @@
-# VestiFlow 2.25.0 · Etapa 7 · Rendimiento
+# VestiFlow 2.28.0 · Etapa 11 · Reservas y seguimiento de pagos
 
-Para una base con 0065, aplicar solo `supabase/migrations/0066_rendimiento.sql` en un horario de baja actividad tras comprobar el respaldo. La creación de índices puede bloquear escrituras mientras se ejecuta la transacción. El instalador consolidado es exclusivo para bases nuevas.
+## Estado de la actualización
+
+Si la base ya tiene 0067, ejecutar únicamente `supabase/migrations/0068_cierre_reservas.sql` antes de publicar la web. Para bases nuevas, el instalador consolidado incluye la 0068.
+
+En Start, desde Reservas, cobra o cancela las reservas anteriores. Abre un turno para recibir o devolver dinero. Se bloquean nuevos adelantos y reservas. El cobro usa los precios vigentes.
+
+En Administración SaaS, pulsa Actualizar para consultar los pagos pendientes de 30 minutos o más. Se muestran hasta 100 casos por antigüedad. Contrasta el ID de pago con metadata.paymentId de Culqi y comprueba empresa, moneda, importe, cargo y estado final. Ante discrepancias no vuelvas a cobrar ni concedas días hasta confirmar el resultado. La consulta no altera el libro de pagos.
+
+## Uso en celulares y tabletas
+
+- Utiliza la barra inferior para cambiar entre Inicio, Inventario y Ventas. En Más encontrarás los demás módulos disponibles para tu usuario. Los controles de cada plan siguen vigentes.
+- En Ventas, toca Opciones de caja para ver las acciones del turno abierto. Añade una prenda con el botón de suma o Escanear. Ver carrito lleva al pedido sin enviar la venta. Añadir devuelve el foco al buscador.
+- En el escáner, usa la linterna si aparece en la cámara elegida. Si el dispositivo no ofrece este control, prueba con otra cámara o escribe el código.
+- Abre Más y elige Instalar VestiFlow. En computadoras está en la barra lateral. La disponibilidad depende del navegador. En una terminal compartida conserva el acceso especial de caja. El instalador normal abre la página principal.
+- La pantalla sin conexión se prepara después de abrir la aplicación con red. Solo se conserva una página informativa en la caché del instalador. El inicio de sesión, las cotizaciones y la confirmación de ventas requieren conexión.
+
+## Migración desde otras instalaciones antiguas
+
+
+1. Verificar el proyecto, la migración 0065 y el respaldo recuperable de base y fotografías. Programar una ventana de baja actividad para la creación de índices.
+2. En una instalación con 0065 ejecutar una vez `supabase/migrations/0066_rendimiento.sql`. Omitir este paso si ya se aplicó completa.
+3. Ejecutar `supabase/migrations/0067_resolver_venta.sql` antes de publicar la web. Agrega la función para resolver respuestas perdidas. Conservar los registros de `vf_log` que protegen las solicitudes de venta.
+4. Aplicar `supabase/migrations/0068_cierre_reservas.sql`.
+5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión 2.28.0. Mantener las claves fuera del repositorio.
+6. El archivo `supabase/Instalacion_Nueva_2_26.sql` es exclusivamente para bases vacías. Incluye hasta la 0068.
+
+## Operación del punto de venta
+
+- El carrito se guarda en el navegador por empresa y usuario. Un borrador normal se puede recuperar durante ocho horas. Se conservan identificadores, cantidades y la referencia de reserva. Los precios se vuelven a consultar. Revisar descuentos, cantidades, pagos y datos de emisión antes de cobrar.
+- Usar una pestaña de venta por usuario y navegador. No borrar los datos del sitio si hay una venta en revisión. La recuperación local no se traslada a otro dispositivo.
+- Si se pierde internet, la caja permite preparar un carrito con los productos disponibles en pantalla. Al reconectar, vuelve a cotizar y espera la confirmación del vendedor.
+- Si falla la respuesta de la venta, elegir **Verificar venta**. Si ya se registró, consultar Historial y comprobar el documento. La verificación no envía un nuevo cobro ni emite un comprobante. Si no se registró, se cierra ese identificador para impedir una llegada tardía. Conciliar el dinero recibido antes de recuperar y confirmar el carrito.
+- Si se interrumpe la emisión electrónica, verificar su estado por separado. El registro de venta y la emisión son operaciones diferentes.
+
+## Comprobación técnica
+
+`npm run test:db` crea una base temporal y compara una restauración local. Luego prueba la última unidad con dos sesiones en paralelo y comprueba el stock, la venta, el cobro, los reintentos y el acceso de otro empleado. `npm run test:ui` incluye una pérdida de respuesta simulada seguida de recarga y resolución. `npm run test:release` ejecuta la suite completa.
+
+Las operaciones de consulta del POS y la venta registran los tiempos lentos por tramos de 3 y 10 segundos mediante la telemetría existente. El límite de espera de cotización es de 12 segundos y el de venta o verificación es de 20 segundos.
+
+Los ensayos en datos sintéticos no acreditan el respaldo automático del proveedor ni las operaciones en vivo de Culqi o SUNAT. Para las fotos usar `npm run photos:backup -- /ruta/nueva`, `npm run photos:verify -- /ruta/nueva` y `npm run photos:restore-local -- /ruta/nueva /ruta/restaurada` en un entorno privado con las variables del servidor. Las rutas deben quedar fuera del proyecto.
+
+## Etapa 7 · Rendimiento
 
 El historial consulta páginas de 100 movimientos por fuente. Las fechas se filtran en el servidor y los totales y el Excel reflejan los registros cargados. Las ventas a proveedores siguen compartidas con Inicio. Los catálogos se descargan por bloques de 500 para mantener la búsqueda local y la exportación completas. Al recibir cambios se consultan las filas afectadas. La reconexión vuelve a sincronizar los datos.
 
@@ -18,13 +60,13 @@ Para reproducir la prueba local, instalar PostgreSQL 17 y ejecutar `npm run benc
 
 ## Recuperación de fotos y comprobación del despliegue
 
-Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.25.0 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponde 0066.
+Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.28.0 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067 y 0068, en ese orden.
 
 Se incluye una herramienta administrativa para respaldar todas las fotografías de product-photos. Consultar [la guía de copias](docs/fotos.md) antes de usarla. El ZIP no incluye fotos reales. El respaldo no se ejecuta automáticamente al compilar o iniciar sesión.
 
 ## Verificación antes de publicar
 
-El paquete incluye el resultado técnico en `release/verification.json`. Conservar el directorio release en el repositorio junto con el código, las pruebas, los scripts y los archivos SQL. Publicar desde la carpeta que contiene package.json. No subir archivos .env con credenciales. La optimización SQL se instala con 0066. El cierre 0065 de una instalación anterior sigue el procedimiento de actualización más abajo.
+El paquete incluye el resultado técnico en `release/verification.json`. Conservar el directorio release en el repositorio junto con el código, las pruebas, los scripts y los archivos SQL. Publicar desde la carpeta que contiene package.json. No subir archivos .env con credenciales. La optimización SQL se instala con 0066 y la resolución de ventas con 0067. El cierre 0065 de una instalación anterior sigue el procedimiento de actualización más abajo.
 
 ## Preparar una versión
 
@@ -41,7 +83,7 @@ Si falta evidencia, cambia la huella o hay errores de configuración, la compila
 
 ## Historial 2.22.0 · Fotos comerciales y sesión temporal de caja
 
-Publicar la web y la API del mismo paquete. Las etapas 3 y 4 no requieren migraciones nuevas. Si aún queda pendiente el cierre de permisos 0065, seguir la sección de actualización que aparece más abajo. El instalador 2_25 continúa siendo el esquema vigente y es exclusivo para una base vacía.
+Publicar la web y la API del mismo paquete. Las etapas 3 y 4 no requieren migraciones nuevas. Si aún queda pendiente el cierre de permisos 0065, seguir la sección de actualización que aparece más abajo. El instalador 2_26 continúa siendo el esquema vigente y es exclusivo para una base vacía.
 
 ## Fotos de prendas
 
@@ -60,11 +102,11 @@ Consultar [la política de catálogo](docs/fotos.md). La carga y la importación
 ## Actualización desde 2.20.1
 
 1. En el proyecto conectado ya se aplicaron 0063 y 0064. En otra instalación equivalente, aplicar una sola vez las migraciones 0063 y 0064 de `supabase/migrations`. Mantener privado el esquema vf_costos_internos.
-2. Publicar juntos la web y la API. Verificar la versión 2.25.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
+2. Publicar juntos la web y la API. Verificar la versión 2.28.0, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
 3. Aplicar una sola vez `supabase/migrations/0065_cierre_costos.sql` en ese mismo proyecto. Hasta ese momento siguen vigentes los permisos de lectura anteriores. El script comprueba los privilegios antes de confirmar la transacción. Tras el cierre, mantener una versión compatible con las vistas vf_read_*.
 4. Verificar con dos perfiles de prueba que el dueño ve el costo, que el vendedor sin permiso puede vender sin ver costos y que el cambio de permisos se refleja al actualizar inventario. Comprobar una consulta autorizada y otra denegada en un entorno de pruebas. No usar documentos reales en pruebas automatizadas.
 
-Para una base vacía usar únicamente `supabase/Instalacion_Nueva_2_25.sql`, que incluye el cierre. Las pruebas locales se ejecutan con npm ci, npm test, npm run test:db (PostgreSQL 17), npm run test:browser, npm run lint, npm run build y npm run test:startup. Las consultas de DNI y RUC usan un proveedor simulado en las pruebas. En el servidor se requiere DECOLECTA_TOKEN.
+Para una base vacía usar únicamente `supabase/Instalacion_Nueva_2_26.sql`, que incluye el cierre. Las pruebas locales se ejecutan con npm ci, npm test, npm run test:db (PostgreSQL 17), npm run test:browser, npm run lint, npm run build y npm run test:startup. Las consultas de DNI y RUC usan un proveedor simulado en las pruebas. En el servidor se requiere DECOLECTA_TOKEN.
 
 ## Historial 2.20.1 · Apertura del panel de facturación
 
@@ -150,7 +192,7 @@ Las actualizaciones 0052 a 0059 ya están aplicadas en el proyecto conectado. La
 - El formulario de reservas calcula el descuento para la prenda y la cantidad elegidas. La promoción se vuelve a evaluar con el carrito completo al cobrar. Las reservas abiertas muestran el saldo con la promoción vigente. Pulsa Actualizar si cambia una campaña.
 - El formulario bloquea el registro si el servidor no comunica la compatibilidad con reservas. En tal caso comprueba que Vercel apunta al proyecto correcto.
 - La transición queda documentada en [el registro técnico](docs/Transicion_0052.md). Los documentos de versiones anteriores son históricos.
-- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_25.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
+- Solo para un proyecto Supabase vacío se incluye `supabase/Instalacion_Nueva_2_26.sql`. Es una alternativa a aplicar el historial individual. Se detiene si ya hay tablas públicas. No importa datos de la empresa.
 
 ## Reservas con datos de contacto y adelanto
 

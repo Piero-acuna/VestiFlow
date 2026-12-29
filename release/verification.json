@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "2.27.0",
+  "version": "2.28.0",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -13,7 +13,7 @@
     },
     "test:ui": {
       "passed": true,
-      "count": 193
+      "count": 195
     },
     "test:startup": {
       "passed": true
@@ -28,7 +28,7 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "d4fac33d6f191b41a5538d1edec85981dd48b73a4b1a664b9875e5ad22cda3d5",
+  "sha256": "ea8d43fb0edd1d45af7ca24d7e77d8324c8c82afc9daa7933d58f189489acfbe",
   "deploy": {
     "files": {
       "api/_apisperu.js": "2876d5a933e1b81c86601c0a17d0a1680a32087dd33599879179bcfa11b8eabf",
@@ -57,8 +57,8 @@
       "api/sunat.js": "b9fc926a2d2942f00e9df0966943c7313f9eaa70178aefade6f553c68b520ae3",
       "eslint.config.js": "05a300621677fe72d16c51981a52d86a812e67ca742fc7f1b44bb16128aa2246",
       "index.html": "9cf3c1d7e97cb83c2ff07ed1ce5cd7d832167dbce238ff26f6549edef7683379",
-      "package-lock.json": "82d62219186fc12aa768b20e779d2f01e540d53bd11c47f32e401ae3fe349a48",
-      "package.json": "d58f6bcdda5b1d7c6749e84f1667f94219122fcfe264f8302dcb5ca316bcaa98",
+      "package-lock.json": "b02acbc58d1c9f803081c40aaee9ed648eeac351a03724d4b53a990375a67957",
+      "package.json": "d7c347dd7192233fa5c77b67a8f933954e6ab4ebf00d026047d311a9a8ef67c4",
       "postcss.config.js": "190c877db466995bf1482f4a16abd06e04a89ede3119341e2a86ff96e1737b27",
       "public/apple-touch-icon.png": "1776650a7a09a76744ec43b05aad0435484fbc71725d141ad6c06109a557b529",
       "public/favicon.ico": "9ec00f0cbfac5592777d3af9d2444121605d0153b587aaf5c4de84a7a2bfe77d",
@@ -82,13 +82,13 @@
       "scripts/photos.mjs": "2d3430c4665af903d4948e3a29784c25265f6c264b84c8787eb74553c81f58cc",
       "scripts/production-config.mjs": "493edd5602c8b4fa4fc7f0fbc684c2726c8c949dbe83e36d15e532e26a05e630",
       "scripts/release.mjs": "aa287cb88e7044f3ede2f3e4590549789be1d87700dfbe13d56786f4cffc85ac",
-      "scripts/test-recovery.sh": "1ae769110506f442cdc6c60afe30386710de64a11a96498693a917bc4b6f1a18",
+      "scripts/test-recovery.sh": "895e8ae6a6073e524e891edeb216154b179a95f84eaa6bec8da267f50aa7da28",
       "src/App.jsx": "d4e91bdd10848c4d20adfaea757e59ff907a45edad929220302aa7b3e605c72d",
-      "src/InventorySystem.jsx": "4003a3a4bd29affd34ee54dafa4fd28966002279f80a3281747ffaad967b7296",
+      "src/InventorySystem.jsx": "dd9cedfe6881bb44576ebaa635adc58aab566be0bd17f32635607c403f52f1bf",
       "src/WarehouseModule.jsx": "674838c99f85c7fe97b852049474d702ec2de5f464ebee36bd0379a974fcce5f",
       "src/components/BarcodeScanner.jsx": "7c19dbf9b9c90d5f8ee09474af690ad2b6137864aabd0cbc2fbbdc26f94f188b",
       "src/components/BarcodeUI.jsx": "4137c48ad6d18aec36703506ae136954b07bd0525fd47beba42f2931467a1a8d",
-      "src/components/CajaTurno.jsx": "109fdb85c5be76c1c6c8da90ffe6aee0e8cf8201b8f24ebc4d1d0b12c9d6ecdf",
+      "src/components/CajaTurno.jsx": "51f23244c380877f30a959d06bd408c0100b3b838a8cbf314afd5d60f23869eb",
       "src/components/ChangePasswordScreen.jsx": "913138744209cc86112aa0824341362f3d48139a61d370d0e773b47926e4a452",
       "src/components/DeviceSettingsView.jsx": "182e54f2c66df46a029ac8785c1d74cac511562ae3c258ca471be08ba19e6ca4",
       "src/components/EinvoiceDocuments.jsx": "01f2319920a3ee1b503a838cace1e5bbe020b89477dcb20fc250c75b812a376d",
@@ -115,7 +115,7 @@
       "src/components/legal/LegalLink.jsx": "973cafecf102fbc200227569e8ba2d316dd0a14b7c24951faa678f139512e3b0",
       "src/components/legal/LegalModal.jsx": "d689ed5dbf77a2e9a9843be110d476df40d072b0eb694eab425a19fc84203dd2",
       "src/components/legal/PrivacyPage.jsx": "f969176d3479119369f0f4e09dc5fa9e3bbb07635e3f32749850f5eb76d25fae",
-      "src/components/legal/RefundPolicyPage.jsx": "eeea6d4169772c811a351f1ee6782c917d615e97ea03ab7fd39068b8ef89af95",
+      "src/components/legal/RefundPolicyPage.jsx": "0f278ba88f326c9243b273b9d53378cb4f5282149fa4c217d85a6b961e13ec7a",
       "src/components/legal/TermsPage.jsx": "ff59e90cff8a63fe767ae170d9f6c6f653177509e75e3ab92628d911ee1a2681",
       "src/components/legal/index.js": "4e2daf4425ac905afe5324385f060999a2f21d9a06bdcea0ce76b356668597a8",
       "src/components/legal/legalModalContext.js": "a2b7a03bb4fea4c5bc3c5c99c7a1f247274f639e99c5591f6646a87b560cebb9",
@@ -163,9 +163,9 @@
       "src/modules/InventoryModule.jsx": "44f7d1dca6cfe3e67941efefb6e9401978cac5e909128509700f7317bc2d3104",
       "src/modules/MovementsModule.jsx": "731cbd7984501dea8237d79c3c12240d11e79199fae405311d67935049bfdb44",
       "src/modules/SuppliersModule.jsx": "33fddb2f4d6c45a322a119cf81326f65c78235d7da7cae9b0341f2758b2885b0",
-      "src/ops/Business.jsx": "8013873b5a20796166aab8b28a800762542f39e2ca13f0ac6ec8c7ce245bc8f4",
+      "src/ops/Business.jsx": "ebe0442c14c4ce7e4d50a5215976cff1bc89e26b8067bfa77f514bf4ef43ed6c",
       "src/ops/Pos.jsx": "ecd2bec777461994f4f066ca85a4f4d15abfda86910ee4ca99ce1912bdfd65b1",
-      "src/ops/Retail.jsx": "f5cc9f641410a9eddaeb9aa23da0075ebdab5b37c90565b3556ed2491e64ba90",
+      "src/ops/Retail.jsx": "120988fa80691b5cfa26c65f1d22a0ef8217e0aa7085b1c694160af2f23e937d",
       "src/ops/Widgets.jsx": "c0fb7387e5cd6b52322ef984db69c014224fb26a97ac2358cec60930f1b96a4f",
       "src/ops/core.js": "86e29fb00bd4fda385821a53fab4b5a1eebe0a7b2d6f28e2dc099a85569be08c",
       "src/ops/recovery.js": "37350f18cc8a83f550f3ee34257d1c8bac140cbe47260391d5eb3a4a591fee08",
@@ -212,9 +212,9 @@
       "src/utils/telemetry.js": "f59fb3d5fe3b8343e79bb3b61fe264f29ac3d950743eb16a04e14438f000e658",
       "tailwind.config.js": "1da37239f87d13bddc6098bb85b774f2d137b6da04c68740587771e250e8e937",
       "vercel.json": "195fcb8fcf36d85c971f205498eb46cb5dc82b368812ac4b2cd5e4fb890e4ae2",
-      "vite.config.js": "af0823ddada546f28029e7db73aabb0c58f6a2ebd7875df1ea81b193fe258e2d"
+      "vite.config.js": "8275b486950c24d2b6dc7ca0955e1e10fd79d557f171906cfa36d66cce7b7858"
     },
-    "sha256": "486682d155c3ac79257c4c60e20b43a0586483690e08b072576caf1878727c0e"
+    "sha256": "69e26255301f0af370c82f4c01e94751d56758c2a6350a77df42eef20e2343f4"
   },
-  "finished": "2026-12-28T15:35:46.783Z"
+  "finished": "2026-12-29T02:52:21.013Z"
 }

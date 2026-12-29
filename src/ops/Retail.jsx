@@ -276,7 +276,7 @@ function HoldBalance({ ctx, id, data, product, turno }) {
         ? <>Total de hoy {money(pricing.quote.total)} · Saldo {money(Math.max(cents,0)/100)}</>
         : pricing.error || !product ? "Saldo no disponible. Pulsa Actualizar." : "Consultando saldo…"}
     </p>
-    {cents > 0 && turno && <Form ctx={ctx} action="deposit" extra={{id}} button="Registrar adelanto">
+    {!ctx.closeOnly && cents > 0 && turno && <Form ctx={ctx} action="deposit" extra={{id}} button="Registrar adelanto">
       <Field name="amount" label="Nuevo adelanto (S/)" max={(cents/100).toFixed(2)} type="number" min=".01" />
     </Form>}
     {cents < 0 && <button className="gold" disabled={!turno || ctx.busy} onClick={() => {
@@ -290,13 +290,13 @@ function HoldBalance({ ctx, id, data, product, turno }) {
 export function Holds({ ctx, products, go }) {
   const [turno, setTurno] = useState(undefined);
   if (typeof ctx.canReserve !== "boolean") return <p role="alert">Esta base no reconoce las reservas actuales. Verifica la conexión de VestiFlow y la versión de vf_ops antes de recibir dinero.</p>;
-  if (ctx.canReserve === false) return <p role="alert">Pide al dueño que active Registrar ventas en Panel → Equipo.</p>;
+  if (ctx.canReserve === false && !ctx.closeOnly) return <p role="alert">Pide al dueño que active Registrar ventas en Panel → Equipo.</p>;
   return (
     <>
       <div className="mb-4">
         <CajaTurno companyId={ctx.company} isOwner={ctx.owner} turno={turno} setTurno={setTurno} reservas />
       </div>
-      <ReservationForm ctx={ctx} products={products} turno={turno} />
+      {ctx.closeOnly ? <p className="mb-4 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">En Start puedes cobrar o cancelar tus reservas anteriores. Para crear reservas o recibir nuevos adelantos, cambia a Pro o Max.</p> : <ReservationForm ctx={ctx} products={products} turno={turno} />}
       <div className="box">
         <h3>Reservas abiertas</h3>
         <p className="hint">

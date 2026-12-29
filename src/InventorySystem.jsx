@@ -321,7 +321,7 @@ export default function InventoryApp() {
             {!companyId ? (
               <div className="flex items-center justify-center py-20"><Loader2 size={28} className="animate-spin text-amber-400" /></div>
             ) : (
-              !plan.advanced && ["warehouse","suppliers","promo","holds"].includes(activeTab) ?
+              !plan.advanced && (["warehouse","suppliers","promo"].includes(activeTab) || (activeTab==="holds" && !(ctx.closeOnly && ctx.list("hold").some(h=>h.state==="active")))) ?
               <Upgrade>{visibleTabs.find(t=>t.id===activeTab)?.label} está disponible en Pro y Max. El dueño puede cambiar el plan en Panel → Mis Datos.</Upgrade> :
               <Suspense fallback={<ModuleLoader />}>
                 {activeTab === "dashboard" && (

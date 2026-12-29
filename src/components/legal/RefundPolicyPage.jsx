@@ -57,7 +57,7 @@ export default function RefundPolicyPage() {
 
       <H2>6. Cambios</H2>
       <UL>
-        <li><strong>Cambio de plan:</strong> actualmente existe un solo plan mensual. Si introducimos otros, podrás cambiar al renovar y te lo informaremos antes de cobrar.</li>
+        <li><strong>Cambio de plan:</strong> puedes cambiar entre Start, Pro y Max. Mantienes tu plan hasta que termine el periodo vigente. El nuevo plan comienza al finalizar ese periodo, sin prorrateo. Cada pago añade 30 días.</li>
         <li><strong>Correcciones:</strong> si pagaste con un dato equivocado (por ejemplo, la empresa incorrecta), contáctanos y lo corregimos o lo trasladamos a la cuenta correcta sin costo.</li>
         <li><strong>País y moneda:</strong> se definen al registrar la empresa y no pueden cambiarse después del primer pago, porque determinan la pasarela y la moneda del cobro. Escríbenos si te equivocaste al registrarte.</li>
       </UL>

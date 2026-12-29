@@ -45,3 +45,17 @@ test("se confirma el importe del exceso antes de registrarlo",async()=>{
     assert.deepEqual(calls,[["refund_excess",{id:"h",amount:"4.75"}]]);
   } finally {globalThis.confirm=prior;}
 });
+
+test("Start puede cerrar una reserva anterior sin admitir nuevos adelantos",async()=>{
+  globalThis.__fakeSupabase={rpc:async fn=>({data:fn==="caja_operar"?{id:"turno"}:{total:95}})};
+  const hold={id:"h",state:"active",data:{reference:"Ana",product:"p",paid:10,qty:1}};
+  const calls=[];
+  render(<Holds ctx={{...ctx,canReserve:false,closeOnly:true,list:()=>[hold]}}
+    products={[{id:"p",name:"Polo",price:95,stock:1}]} go={(...args)=>calls.push(args)} />);
+  assert.ok(await screen.findByText(/Saldo S\/ 85.00/));
+  assert.equal(screen.queryByText("Nueva reserva"),null);
+  assert.equal(screen.queryByText("Registrar adelanto"),null);
+  assert.ok(screen.getByText("Cancelar y reembolsar"));
+  fireEvent.click(screen.getByText("Ir a venta"));
+  assert.deepEqual(calls,[["movements","h"]]);
+});

@@ -243,7 +243,7 @@ export default function CajaTurno({ companyId, isOwner, turno, setTurno, reserva
       </div>
       {turno === null && (
         <p role="status" className="text-sm text-amber-200">
-          {reservas ? "Puedes reservar sin adelanto. Abre un turno para recibir o devolver efectivo." : "Abre un turno para confirmar la venta."}
+          {reservas ? (plan.advanced ? "Puedes reservar sin adelanto. Abre un turno para recibir o devolver efectivo." : "Abre un turno para cobrar o devolver efectivo.") : "Abre un turno para confirmar la venta."}
         </p>
       )}
       {error && !mode && (
