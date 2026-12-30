@@ -2,17 +2,28 @@ begin;
 reset role;
 alter table storage.objects add column owner_id text;
 create schema net;
+create table net.http_request_queue(id int);
+create table net._http_response(id int);
+grant usage on schema net to public;
+grant select on net.http_request_queue to public;
 create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int)
 returns bigint language plpgsql as $$
-begin perform set_config('test.order',headers->>'x-vf-order',true); return 42;end $$;
+begin assert headers - 'x-vf-job' = '{"Content-Type":"application/json"}'::jsonb and body='{}'::jsonb;
+perform set_config('test.job',headers->>'x-vf-job',true); return 42;end $$;
 \i /scratch/close.sql
+\i supabase/migrations/0072_cola_privada.sql
+do $$ begin assert not has_table_privilege('authenticated','net.http_request_queue','select');end $$;
+-- Simular permisos heredados en una cola gestionada
+grant usage on schema net to public;
+grant select on net.http_request_queue to public;
 \i supabase/migrations/0073_baja_reservas.sql
+\i supabase/migrations/0074_baja_recuperable.sql
 do $$
-declare c uuid:=gen_random_uuid(); tok text; m text:='prueba-cierre@example.org'; result jsonb;
+declare j uuid; work jsonb; other_id uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); tok text; m text:='prueba-cierre@example.org'; result jsonb;
 begin
- assert not has_function_privilege('authenticated','public.vf_claim_trial_close(text)','execute');
+ assert not has_function_privilege('authenticated','public.vf_take_trial_job(uuid)','execute');
  assert not has_function_privilege('anon','public.vf_finish_trial_close(uuid,text)','execute');
- assert public.vf_claim_trial_close('error') is null;
+ assert public.vf_take_trial_job(gen_random_uuid()) is null;
  insert into auth.users(id,email) values(c,m);
  perform t_val(c,format('select public.create_company(%L,%L,%L,%L)::text','Prueba','PE','Prueba',m));
  assert exists(select from public.subscriptions where company_id=c and trial_ends_at=now()+interval '7 days');
@@ -27,12 +38,48 @@ begin
  assert not (vf_trial_admin.close_trial(c,m) ? 'request');
  result:=vf_trial_admin.close_trial(c,m,'ELIMINAR '||c);
  assert result->>'request'='42';
- tok:=current_setting('test.order');
+ j:=current_setting('test.job')::uuid;
+ assert j=(result->>'orden')::uuid;
+ insert into storage.objects(bucket_id,owner_id,name)
+ select 'product-photos',c::text,c::text||'/'||i||'.jpg' from generate_series(1,101) i;
+ insert into storage.objects(id,bucket_id,owner_id,name) values(other_id,'product-photos','aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000001/test.jpg');
+ begin
+  perform public.vf_take_trial_job(j);
+  assert false;
+ exception when raise_exception then assert sqlerrm like 'Las fotos cambiaron%';end;
+ update vf_trial_admin.orders set expires=now()-interval '1 second' where account=c;
+ result:=vf_trial_admin.close_trial(c,m,'ELIMINAR '||c);
+ j:=(result->>'orden')::uuid;
+ assert not public.vf_finish_trial_close(c,j::text);
+ work:=public.vf_take_trial_job(j);
+ tok:=work->>'token';
+ assert work->>'uid'=c::text and jsonb_array_length(work->'paths')=101;
+ assert public.vf_take_trial_job(j) is null;
  assert not public.vf_finish_trial_close(c,tok);
- assert public.vf_claim_trial_close(tok)->>'uid'=c::text;
- assert public.vf_claim_trial_close(tok) is null;
+ assert public.vf_trial_checkpoint(c,tok)=101;
+ delete from storage.objects where owner_id=c::text and name<>c::text||'/101.jpg';
+ assert public.vf_trial_checkpoint(c,tok)=1;
+ assert not public.vf_finish_trial_close(c,tok);
+ for i in 1..2 loop
+   update vf_trial_admin.orders set expires=now()-interval '1 second' where account=c;
+   assert public.vf_trial_checkpoint(c,tok)=-1;
+   assert not public.vf_finish_trial_close(c,tok);
+   assert vf_trial_admin.close_trial(c,m)->>'estado'='requiere_confirmacion';
+   result:=vf_trial_admin.close_trial(c,m,'ELIMINAR '||c);
+   assert (result->>'orden')::uuid<>j;
+   assert public.vf_take_trial_job(j) is null;
+   j:=(result->>'orden')::uuid;
+   work:=public.vf_take_trial_job(j);
+   assert jsonb_array_length(work->'paths')=2-i;
+   assert not public.vf_finish_trial_close(c,tok);
+   tok:=work->>'token';
+   delete from storage.objects where owner_id=c::text;
+ end loop;
  assert not public.vf_finish_trial_close(c,'error');
  assert public.vf_finish_trial_close(c,tok);
+ assert exists(select from vf_trial_admin.progress where job=j and stage='completada' and remaining=0);
+ assert exists(select from storage.objects where id=other_id);
+ assert not public.vf_finish_trial_close(c,tok);
  assert not exists(select from public.companies where id=c);
  assert not exists(select from auth.users where id=c);
  assert exists(select from public.companies where id='aaaaaaaa-0000-0000-0000-000000000001');

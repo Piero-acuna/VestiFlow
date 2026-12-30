@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "production": "pending",
   "status": "passed",
   "results": {
@@ -28,7 +28,7 @@
     }
   },
   "node": "v24.24.0",
-  "sha256": "73c8d8b1afe669f6452830184e6b76ebeb4baff52456b745c68c27b6e39d73b2",
+  "sha256": "1498146136cd72d95d3f10126fd720e6539e0af7ead47e1d7cb09270614b0003",
   "deploy": {
     "files": {
       "api/_apisperu.js": "2876d5a933e1b81c86601c0a17d0a1680a32087dd33599879179bcfa11b8eabf",
@@ -57,8 +57,8 @@
       "api/sunat.js": "55768c2c093555c0574426f6af405430949dc00c6f54182dafb2c0325655a3b2",
       "eslint.config.js": "05a300621677fe72d16c51981a52d86a812e67ca742fc7f1b44bb16128aa2246",
       "index.html": "9cf3c1d7e97cb83c2ff07ed1ce5cd7d832167dbce238ff26f6549edef7683379",
-      "package-lock.json": "30ea5b662c59443fa70a81e6719bcb2ca648d25a009bc8d03841bcaa887835df",
-      "package.json": "61bdcd9195f7716ba99d519105b7b7373d398ce4578d4feeea9c84814106793f",
+      "package-lock.json": "75c88f5a1cc17a4092bb653631435142af646a2de701e7521a4fec0f50ab6d70",
+      "package.json": "dc55f753a186dfbe28fdcb880cf9584265796373990371d2db0027bd2168015c",
       "postcss.config.js": "190c877db466995bf1482f4a16abd06e04a89ede3119341e2a86ff96e1737b27",
       "public/apple-touch-icon.png": "1776650a7a09a76744ec43b05aad0435484fbc71725d141ad6c06109a557b529",
       "public/favicon.ico": "9ec00f0cbfac5592777d3af9d2444121605d0153b587aaf5c4de84a7a2bfe77d",
@@ -219,7 +219,7 @@
       "vercel.json": "195fcb8fcf36d85c971f205498eb46cb5dc82b368812ac4b2cd5e4fb890e4ae2",
       "vite.config.js": "908dbb4081259dfa11dc5b4be2eb8707b117dce5e7d1635ffaf0334161de192c"
     },
-    "sha256": "dc38c41c3fc89ab33772ab73ee7bb89516e0ceab87d62c714ef007c605734e3c"
+    "sha256": "07240df3a0bb30679c64fb3b02c07da555ffcd080bc9fceddc5ea6c57cdf5d65"
   },
-  "finished": "2026-12-30T00:46:24.999Z"
+  "finished": "2026-12-30T06:07:19.782Z"
 }
