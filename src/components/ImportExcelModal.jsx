@@ -34,7 +34,7 @@ import { logAndGetErrorMessage } from "../utils/errors";
  */
 export default function ImportExcelModal({
   open, onClose, onFinished, title, templateFilename, templateHeaders, templateExample,
-  guidance, parseRows, beforeImport, onImportRow, itemNoun = "filas",
+  guidance, parseRows, checkCapacity, beforeImport, onImportRow, itemNoun = "filas",
 }) {
   const [photosApproved, setPhotosApproved] = useState(false);
   const [stage,     setStage]     = useState("pick");    // pick | preview | importing | done
@@ -49,6 +49,7 @@ export default function ImportExcelModal({
   if (!open) return null;
 
   const validRows = rows.filter(r => r.ok);
+  const warning=checkCapacity?.(validRows);
   const hasPhotos = validRows.some(row => row.values.photos?.length);
   const invalidCount = rows.length - validRows.length;
 
@@ -84,7 +85,7 @@ export default function ImportExcelModal({
   }
 
   async function handleImport() {
-    if (importing.current || !validRows.length || (hasPhotos && !photosApproved)) return;
+    if (warning || importing.current || !validRows.length || (hasPhotos && !photosApproved)) return;
     importing.current = true;
     if(beforeImport && !(await beforeImport().catch(()=>false))){
       importing.current=false;
@@ -178,6 +179,7 @@ export default function ImportExcelModal({
                 )}
               </div>
 
+              {warning && <p role="alert" className="text-sm text-amber-300">{warning}</p>}
               {/* max-h + overflow-y-auto: mismo patrón usado en el resto de la
                   app para listas largas — no amontona todo en el modal. */}
               <div className="border border-slate-700/60 rounded-lg overflow-hidden">
@@ -204,7 +206,7 @@ export default function ImportExcelModal({
                   className="flex-1 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 font-semibold text-sm rounded-lg transition-colors">
                   Elegir otro archivo
                 </button>
-                <button onClick={handleImport} disabled={validRows.length === 0 || (hasPhotos && !photosApproved)}
+                <button onClick={handleImport} disabled={!!warning || validRows.length === 0 || (hasPhotos && !photosApproved)}
                   className="flex-1 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-900 font-bold text-sm rounded-lg transition-colors">
                   Importar {validRows.length} {itemNoun}{invalidCount ? " válidas" : ""}
                 </button>

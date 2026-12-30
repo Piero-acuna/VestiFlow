@@ -1,3 +1,4 @@
+import {catalogWarning} from "../../config/pricing";
 import CatalogPhotoNotice from "../shared/CatalogPhotoNotice";
 import {usePlan} from "../planContext";
 // ─────────────────────────────────────────────────────────────────────────────
@@ -144,7 +145,8 @@ export default function NewGarmentModal({
     setError("");
     if (hasNewPhotos && !photosApproved) return setError("Confirma el uso público de las fotos.");
     const name = form.name.trim();
-    if(destination==="piso" && products.length+matrix.length>plan.variants) return setError("Start admite hasta 1,000 variantes. Mejora a Pro para agregar más.");
+    const warning=catalogWarning(plan,products,warehouseProducts,matrix.map(v=>({sku:skuByKey[v.key],destination})));
+    if(warning) return setError(warning);
     if (!name) return setError("Escribe el nombre de la prenda.");
     if (!form.sku.trim()) return setError("El SKU no puede estar vacío.");
     if (!fullMatrix.length) return setError("Elige al menos una talla y un color para armar las variantes.");

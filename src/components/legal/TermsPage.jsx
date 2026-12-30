@@ -34,7 +34,7 @@ export default function TermsPage() {
 
       <H2>4. Prueba gratuita</H2>
       <P>
-        Las cuentas nuevas reciben una prueba gratuita de 10 días con acceso al Servicio. No se solicita tarjeta para
+        Las cuentas nuevas reciben una prueba gratuita de 7 días con acceso al Servicio. No se solicita tarjeta para
         iniciarla ni se realiza ningún cobro automático al terminar. Al vencer, el acceso se bloquea hasta que el Dueño
         active el plan; tus datos se conservan.
       </P>

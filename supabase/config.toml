@@ -1,0 +1,3 @@
+[functions.vf-close-trial]
+# Autenticación mediante orden privada de un solo uso, no mediante sesión del navegador.
+verify_jwt = false

@@ -14,7 +14,7 @@ export default function RefundPolicyPage() {
 
       <H2>1. Prueba gratuita</H2>
       <P>
-        Las cuentas nuevas disponen de 10 días de prueba sin costo y sin tarjeta. Te recomendamos evaluar el Servicio
+        Las cuentas nuevas disponen de 7 días de prueba sin costo y sin tarjeta. Te recomendamos evaluar el Servicio
         durante ese periodo antes de pagar.
       </P>
 

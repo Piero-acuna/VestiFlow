@@ -43,5 +43,16 @@ test("Se conserva cada nivel y su adicional hasta el inicio del siguiente",async
  assert.equal(planAt(sub,Date.parse("2026-12-31")).pending.length,2);
  assert.equal(planAt(sub,Date.parse("2027-01-30T23:59Z")).amount,74);
  assert.equal(planAt(sub,Date.parse("2027-01-31")).sunat,false);
- assert.equal(planAt(sub,Date.parse("2027-01-31")).users,5);
+ assert.equal(planAt(sub,Date.parse("2027-01-31")).users,4);
+});
+import {catalogWarning} from "../../src/config/pricing";
+test("Start 200, Pro 400 y cuatro usuarios, Max sin tope de variantes",()=>{
+ const start=quotePlan("start"),pro=quotePlan("pro"),max=quotePlan("max");
+ assert.deepEqual([start.users,pro.users,max.users],[2,4,10]);
+ const rows=Array.from({length:400},(_,i)=>({sku:"SKU-"+i}));
+ assert.equal(catalogWarning(start,[],[],rows.slice(0,200)),"");
+ assert.match(catalogWarning(start,[],[],rows.slice(0,201)),/200/);
+ assert.equal(catalogWarning(pro,rows,[],[{sku:"sku-1",destination:"almacen"}]),"");
+ assert.match(catalogWarning(pro,rows,[],[{sku:"otra",destination:"almacen"}]),/400/);
+ assert.equal(catalogWarning(max,rows,[],rows),"");
 });

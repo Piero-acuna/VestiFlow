@@ -131,7 +131,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
     <PlanDetails selected={tier} onSelect={value=>{choose(value);setAddon(false);}}/>
     {tier!=="max"&&<label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={addon} onChange={e=>setAddon(e.target.checked)}/>Agregar facturación electrónica SUNAT por S/ 25 al mes</label>}
     <p className="text-slate-300">Plan {plan.name}{plan.sunat?" con SUNAT":""} · S/ {plan.amount} por 30 días. El cambio se activa al terminar los días vigentes, sin prorrateo.</p>
-    {tier!=="max"&&<p className="text-xs text-slate-400">Si hay más usuarios que cupos, conservan acceso el dueño y los empleados activos más antiguos. {tier==="start"&&"Antes del cambio, resuelve las reservas y los turnos pendientes. Si tienes 1,000 variantes o más, podrás vender las existentes, pero no agregar otras."}</p>}
+    {tier!=="max"&&<p className="text-xs text-slate-400">Si hay más usuarios que cupos, conservan acceso el dueño y los empleados activos más antiguos. {tier==="start"&&"Antes del cambio, resuelve las reservas y los turnos pendientes. "}Si alcanzas las {plan.variants} variantes, podrás vender las existentes. Para añadir otras, libera cupos o mejora tu plan.</p>}
   </fieldset>;
   if (embedded) {
     if (!isOwner) {

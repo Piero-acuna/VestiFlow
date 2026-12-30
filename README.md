@@ -1,10 +1,10 @@
-# VestiFlow 2.31.2 · Conexión de facturación y domicilio fiscal
+# VestiFlow v1 · Prueba de siete días y bajas administrativas
 
-Esta versión usa el mismo esquema que 2.28.0. Si ya aplicaste la 0068, no ejecutes SQL adicional. Para instalar y probar usa Node 24.15 o superior de la rama 24. Consulta docs/Historial_y_promociones.md.
+Si la 0069 está pendiente, aplícala para actualizar los cupos. La 0070 cambia la prueba de nuevas empresas a siete días. Start admite 200 variantes y 2 usuarios. Pro permite 400 variantes y 4 usuarios. Max mantiene 10 usuarios y variantes ilimitadas. Cada cupo de equipo incluye al dueño. Para instalar y probar usa Node 24.15 o superior de la rama 24. Consulta docs/Historial_y_promociones.md.
 
 ## Estado de la actualización
 
-Si la base ya tiene 0067, ejecutar únicamente `supabase/migrations/0068_cierre_reservas.sql` antes de publicar la web. Para bases nuevas, el instalador consolidado incluye la 0068.
+Si la base ya tiene 0067, ejecutar `supabase/migrations/0068_cierre_reservas.sql` y luego la 0069 antes de publicar la web. Para bases nuevas el instalador consolidado incluye la 0070.
 
 En Start, desde Reservas, cobra o cancela las reservas anteriores. Abre un turno para recibir o devolver dinero. Se bloquean nuevos adelantos y reservas. El cobro usa los precios vigentes.
 
@@ -24,9 +24,9 @@ En Administración SaaS, pulsa Actualizar para consultar los pagos pendientes de
 1. Verificar el proyecto, la migración 0065 y el respaldo recuperable de base y fotografías. Programar una ventana de baja actividad para la creación de índices.
 2. En una instalación con 0065 ejecutar una vez `supabase/migrations/0066_rendimiento.sql`. Omitir este paso si ya se aplicó completa.
 3. Ejecutar `supabase/migrations/0067_resolver_venta.sql` antes de publicar la web. Agrega la función para resolver respuestas perdidas. Conservar los registros de `vf_log` que protegen las solicitudes de venta.
-4. Aplicar `supabase/migrations/0068_cierre_reservas.sql`.
-5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión 2.31.2. Mantener las claves fuera del repositorio.
-6. El archivo `supabase/Instalacion_Nueva_2_26.sql` es exclusivamente para bases vacías. Incluye hasta la 0068.
+4. Aplicar `supabase/migrations/0068_cierre_reservas.sql` y después `supabase/migrations/0069_planes_v1.sql`.
+5. Publicar el paquete completo. Comprobar el acceso de dueño y vendedor y la versión v1. Mantener las claves fuera del repositorio.
+6. El archivo `supabase/Instalacion_Nueva_2_26.sql` es exclusivamente para bases vacías. Incluye hasta la 0070.
 
 ## Operación del punto de venta
 
@@ -62,7 +62,7 @@ Para reproducir la prueba local, instalar PostgreSQL 17 y ejecutar `npm run benc
 
 ## Recuperación de fotos y comprobación del despliegue
 
-Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v2.31.2 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067 y 0068, en ese orden.
+Al publicar la carpeta completa, abrir una ventana privada y verificar que el acceso muestre VestiFlow v1 debajo del formulario. Comprobar también inventario y ventas antes de ejecutar 0065 si sigue pendiente. Después de 0065 corresponden 0066, 0067, 0068 y 0069, en ese orden.
 
 Se incluye una herramienta administrativa para respaldar todas las fotografías de product-photos. Consultar [la guía de copias](docs/fotos.md) antes de usarla. El ZIP no incluye fotos reales. El respaldo no se ejecuta automáticamente al compilar o iniciar sesión.
 
@@ -104,7 +104,7 @@ Consultar [la política de catálogo](docs/fotos.md). La carga y la importación
 ## Actualización desde 2.20.1
 
 1. En el proyecto conectado ya se aplicaron 0063 y 0064. En otra instalación equivalente, aplicar una sola vez las migraciones 0063 y 0064 de `supabase/migrations`. Mantener privado el esquema vf_costos_internos.
-2. Publicar juntos la web y la API. Verificar la versión 2.31.2, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
+2. Publicar juntos la web y la API. Verificar la versión v1, la carga de inventario y la respuesta de la API de documentos. Recargar las sesiones antiguas antes del cierre.
 3. Aplicar una sola vez `supabase/migrations/0065_cierre_costos.sql` en ese mismo proyecto. Hasta ese momento siguen vigentes los permisos de lectura anteriores. El script comprueba los privilegios antes de confirmar la transacción. Tras el cierre, mantener una versión compatible con las vistas vf_read_*.
 4. Verificar con dos perfiles de prueba que el dueño ve el costo, que el vendedor sin permiso puede vender sin ver costos y que el cambio de permisos se refleja al actualizar inventario. Comprobar una consulta autorizada y otra denegada en un entorno de pruebas. No usar documentos reales en pruebas automatizadas.
 
@@ -121,7 +121,7 @@ Para probar credenciales guardadas, guardar o emitir sigue siendo necesaria la c
 ## Versión 2.20.0 · Planes por empresa
 
 - Publica la aplicación web y la API juntas. La migración `supabase/migrations/0061_planes.sql` se ejecuta una sola vez sobre 2.19.0. Ya se aplicó al proyecto conectado de VestiFlow. El instalador completo es exclusivo para una base vacía.
-- Las cuentas nuevas reciben 10 días de acceso completo. Las fechas ya otorgadas se mantienen. Cada cobro confirmado agrega 30 días al final de la vigencia. La selección incluye el adicional SUNAT durante ese periodo. El cliente inicia cada pago desde Panel → Mis Datos.
+- Las cuentas nuevas reciben 7 días de acceso completo. Las fechas ya otorgadas se mantienen. Cada cobro confirmado agrega 30 días al final de la vigencia. La selección incluye el adicional SUNAT durante ese periodo. El cliente inicia cada pago desde Panel → Mis Datos.
 - Start cuesta S/ 49, Pro S/ 99 y Max S/ 149. El adicional de S/ 25 da totales de S/ 74 y S/ 124. Max ya incluye SUNAT. Configurar el proveedor sigue siendo necesario para emitir.
 - La lista `subscriptions.periods` guarda la fecha de inicio de cada pago. El servidor usa `vf_tier` y `vf_has_sunat` para determinar los derechos actuales. El campo anterior `plan` identifica la modalidad de pago. La prueba y los días de cortesía sin periodo previo tienen los permisos de Max.
 - El cupo incluye al dueño. Si se reduce el plan, conservan acceso el titular y las cuentas activas más antiguas hasta el límite. El titular puede desactivar usuarios para liberar cupos. En Start las variantes existentes se conservan y al alcanzar 1,000 se bloquean nuevas altas. Conviene liquidar reservas y turnos de empleados antes del cambio.

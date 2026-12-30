@@ -22,6 +22,9 @@ createdb vf_trial
 createdb vf_restored
 sql() { psql -X -q -v ON_ERROR_STOP=1 -d "$@"; }
 sql vf_trial -f tests/sql/stubs.sql -f tests/sql/storage_stub.sql -f supabase/Instalacion_Nueva_2_26.sql   -f tests/sql/vf.sql -f tests/sql/consultas_0064.sql -f tests/sql/costos_0063.sql -f tests/sql/planes_0061.sql -f tests/sql/cierre_0068.sql -f tests/sql/promo230.sql -f tests/sql/lectura_0062.sql -f tests/sql/excel_0060.sql -f tests/sql/inicio_0059.sql -f tests/sql/plan_0047.sql   -f tests/sql/billing_0048.sql -f tests/sql/billing_0049.sql -f tests/sql/reservas_0050.sql   -f tests/sql/acceso_0051.sql -f tests/sql/seguridad_0056.sql -f tests/sql/stock_0057.sql   -f tests/sql/salida_0058.sql -f tests/sql/aislamiento_218.sql
+sed "/^create extension if not exists pg_net/d" supabase/migrations/0071_baja_pruebas.sql > "$tmp/vf-close.sql"
+sed "s|/scratch/close.sql|$tmp/vf-close.sql|" tests/sql/baja_0071.sql | sql vf_trial
+rm -f "$tmp/vf-close.sql"
 bash tests/sql/concurrency.sh vf_trial
 sql vf_trial -c "do \$\$ begin
   assert (select paid_until from subscriptions where company_id='bbbbbbbb-0000-0000-0000-000000000003')='2031-02-15 00:00:00+00'::timestamptz;
