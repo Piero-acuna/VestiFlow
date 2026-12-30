@@ -6,7 +6,7 @@ La versión visible sigue siendo v1. El cambio a siete días se aplica únicamen
 
 El proceso de baja es administrativo y exclusivo de Supabase. Está reservado para pruebas vencidas de una sola persona sin pagos, comprobantes electrónicos, perfil de facturación ni permisos de administración de plataforma. Las empresas con empleados, archivos fuera de la carpeta de la empresa o suscripciones activas requieren revisión separada.
 
-El instalador local incluye la 0070. La baja requiere además las migraciones 0071 a 0074 y la función vf-close-trial del proyecto correspondiente. La dirección del servicio en las migraciones 0071 y 0074 corresponde a VestiFlow. No reutilices esa dirección en otras instalaciones.
+El instalador local incluye la 0070. La baja requiere además las migraciones 0071 a 0075 y la función vf-close-trial del proyecto correspondiente. La dirección del servicio en las migraciones 0071, 0074 y 0075 corresponde a VestiFlow. No reutilices esa dirección en otras instalaciones.
 
 ## Vista previa para futuras cuentas
 
@@ -24,16 +24,30 @@ El procedimiento administrativo requiere una confirmación explícita vinculada 
 
 La entrega de una orden no confirma la eliminación. Verifica el resultado de la función, la ausencia de la identidad en Authentication, del perfil en users, de la empresa en companies y de sus objetos en Storage. Las fotos y la base de datos se procesan por separado. Si la baja se interrumpe, el perfil puede quedar inactivo y algunas fotografías pueden haberse retirado. Revisa el estado antes de repetir la operación. Las copias de seguridad previas se gestionan por separado.
 
-## Recuperación desde v1.0.2
+## Órdenes privadas desde v1.0.3
 
-Instala la 0074 con la cola de bajas en reposo y despliega la función de la misma versión. El aviso HTTP solo contiene una referencia aleatoria. La función solicita a PostgreSQL una orden previa, vigente y de un solo uso. La autorización final nunca viaja por la cola. El sistema comprueba las rutas al tomar la orden y la cantidad restante antes de cada lote.
+Aplica la 0075 sin órdenes activas y despliega la función vf-close-trial de esta versión. La cola compartida recibe un aviso vacío. La selección de una orden vigente ocurre en la base. El servicio devuelve 202 sin detalles incluso si la cola está vacía. Consulta el estado privado para comprobar el resultado.
 
-1. Guarda la referencia devuelta en el campo orden. Consulta su progreso desde SQL Editor con el rol administrador.
-2. Si la operación se interrumpe, espera el vencimiento de cinco minutos y verifica que la ejecución anterior terminó. Repite la vista previa para ver el número real de fotos pendientes. El contador de progreso corresponde al último control.
-3. Revisa de nuevo el UUID, el correo y el alcance. Solo con aprobación vigente repite la llamada de vista previa con un tercer argumento de texto formado por ELIMINAR, un espacio y el UUID exacto. La nueva orden sustituye a la caducada y procesa únicamente las fotos restantes. No hay reintentos destructivos automáticos.
-4. Comprueba el estado completada y la ausencia de la cuenta y sus objetos. La reanudación completa la baja, no recupera las fotos ya eliminadas.
+Después de verificar la vista previa y obtener la autorización, usa la misma llamada con el tercer argumento de texto compuesto por ELIMINAR, un espacio y el UUID exacto. Guarda el valor de orden devuelto. Sustituye el UUID de ejemplo por el de la orden, distinto del UUID de cuenta.
 
 ```sql
-select job,stage,remaining,updated_at from vf_trial_admin.progress
+select job,stage,remaining,updated_at,expires from vf_trial_admin.status
 where job='00000000-0000-0000-0000-000000000000'::uuid;
 ```
+
+| Estado | Acción |
+|---|---|
+| pendiente | Aún puede cancelarse. La entrega del aviso no acredita que haya terminado. |
+| archivos, verificando | Procesamiento iniciado. Espera a que termine. |
+| revisar | Cambió el alcance o la elegibilidad. Revisa de nuevo los datos antes de confirmar. |
+| fallida, requiere_confirmacion | Verifica el fin de la ejecución anterior, consulta de nuevo la vista previa y confirma únicamente si la autorización sigue vigente. |
+| cancelada, sustituida | La orden anterior queda sin efecto. |
+| completada | Comprueba la ausencia de la cuenta, de la empresa y de los archivos. |
+
+Para cancelar una orden pendiente, ejecuta la siguiente consulta administrativa con su referencia. Solo el resultado verdadero confirma la cancelación.
+
+```sql
+select vf_trial_admin.cancel_pending('00000000-0000-0000-0000-000000000000'::uuid);
+```
+
+La vista indica el último recuento registrado. La vista previa consulta los archivos que quedan. Una nueva confirmación procesa solo las fotos restantes. Las fotos ya eliminadas no se recuperan al reanudar. Si el servicio no puede registrar el fallo, la orden requiere nueva confirmación al vencer los cinco minutos.

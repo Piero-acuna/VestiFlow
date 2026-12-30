@@ -1,30 +1,38 @@
-// El cuerpo no acepta identificadores de empresas, rutas ni correos.
-// El aviso no autoriza la baja. Solo se procesa una orden administrativa vigente.
 import {createClient} from "npm:@supabase/supabase-js@2.112.3";
+
+// El aviso no contiene identificadores ni criterios de selección.
+// La autorización solo existe en la orden privada aprobada por el administrador.
 Deno.serve(async req=>{
-  const fail=(status:number,stage:string)=>Response.json({stage},{status});
-  const ref=req.headers.get("x-vf-job")||"";
-  if(req.method!=="POST" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(ref)) return fail(403,"unauthorized");
-  let stage="claim";
+  const accepted=()=>new Response(null,{status:202});
+  if(req.method!=="POST" || req.headers.has("x-vf-job") || req.headers.has("x-vf-order"))
+    return new Response(null,{status:400});
+  const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    {auth:{persistSession:false,autoRefreshToken:false}});
+  let session:{p_uid:string,p_token:string}|undefined;
   try {
-    const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      {auth:{persistSession:false,autoRefreshToken:false}});
-    const {data:job,error}=await db.rpc("vf_take_trial_job",{p_job:ref});
-    if(error) return fail(500,stage);
-    if(!job) return fail(403,"unauthorized");
+    const {data:job,error}=await db.rpc("vf_next_trial_job",{});
+    if(error) throw new Error();
+    if(!job) return accepted();
     const {uid,paths,token}=job;
-    if(!/^[a-f0-9]{64}$/.test(token)||!/^[a-f0-9-]{36}$/.test(uid)||!Array.isArray(paths)||
-      !paths.every((p:string)=>p.startsWith(uid+"/") && !p.includes("..") && /^[a-zA-Z0-9_./-]+$/.test(p))) return fail(409,"scope");
-    stage="storage";
+    if(!/^[a-f0-9]{64}$/.test(token)||!/^[a-f0-9-]{36}$/.test(uid)) throw new Error();
+    session={p_uid:uid,p_token:token};
+    if(!Array.isArray(paths)||!paths.every((p:string)=>typeof p==="string" &&
+      p.startsWith(uid+"/") && !p.includes("..") && /^[a-zA-Z0-9_./-]+$/.test(p))) throw new Error();
     for(let n=0;n<paths.length;n+=100){
-      const checkpoint=await db.rpc("vf_trial_checkpoint",{p_uid:uid,p_token:token});
-      if(checkpoint.error||checkpoint.data!==paths.length-n) return fail(409,stage);
-      const {error}=await db.storage.from("product-photos").remove(paths.slice(n,n+100));
-      if(error) return fail(500,stage);
+      const checkpoint=await db.rpc("vf_trial_checkpoint",session);
+      if(checkpoint.error||checkpoint.data!==paths.length-n) throw new Error();
+      const batch=await db.storage.from("product-photos").remove(paths.slice(n,n+100));
+      if(batch.error) throw new Error();
     }
-    stage="verify";
-    const check=await db.rpc("vf_finish_trial_close",{p_uid:uid,p_token:token});
-    if(check.error||check.data!==true) return fail(409,stage);
-    return Response.json({stage:"done"});
-  } catch {return fail(500,stage);}
+    const check=await db.rpc("vf_finish_trial_close",session);
+    if(check.error||check.data!==true) throw new Error();
+  } catch {
+    if(session) {
+      try {
+        const result=await db.rpc("vf_fail_trial_job",session);
+        if(result.error) throw new Error();
+      } catch { console.error("VF75: no se pudo guardar el estado de la operación"); }
+    } else console.error("VF75: no se pudo consultar la cola privada");
+  }
+  return accepted();
 });
