@@ -1,3 +1,4 @@
+import {newRequestId} from "../../utils/requestId";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/services/firestore/apparel.js — tienda de ropa
 //
@@ -19,28 +20,55 @@ const PHOTOS_BUCKET = "product-photos";
 const MAX_PHOTOS = 6;
 
 // ── Fotos ────────────────────────────────────────────────────────────────────
-/**
- * Comprime y sube las fotos a Storage (`<companyId>/<styleId>/<uuid>.jpg`) y
- * devuelve sus URLs públicas EN EL MISMO ORDEN (la primera es la portada).
- * Las que fallen se omiten y se avisan en `failed`.
- */
+// El mapa existe solo durante una operación, sin compartir datos entre tiendas.
+async function photoKey(blob){
+  if(!globalThis.crypto?.subtle || !blob.arrayBuffer) return blob;
+  const hash=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());
+  return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("");
+}
+
 export async function uploadGarmentPhotos(companyId, styleId, files, photosApproved = false) {
-  if (files?.length && photosApproved !== true) throw new Error("Confirma el uso público de las fotos.");
-  const urls = []; const paths = []; let failed = 0;
-  for (const file of (files || []).slice(0, MAX_PHOTOS)) {
-    try {
-      const blob = await compressImage(file);
-      const path = `${companyId}/${styleId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`;
-      const { error } = await supabase.storage.from(PHOTOS_BUCKET).upload(path, blob, { contentType: "image/jpeg", upsert: false });
-      if (error) throw error;
-      const { data } = supabase.storage.from(PHOTOS_BUCKET).getPublicUrl(path);
-      urls.push(data.publicUrl); paths.push(path);
-    } catch (err) {
-      failed += 1;
-      logError("[apparel] uploadGarmentPhotos:", err);
+  return uploadBatch(companyId,styleId,files,photosApproved,new Map());
+}
+
+async function uploadBatch(companyId,styleId,files,photosApproved,uploaded){
+  if(files?.length && photosApproved!==true) throw new Error("Confirma el uso público de las fotos.");
+  const urls=[], paths=[];
+  let failed=0;
+  const input=(files||[]).slice(0,MAX_PHOTOS);
+  async function send(blob){
+    const ext=blob.type==="image/webp"?"webp":"jpg";
+    const path=companyId+"/"+styleId+"/"+newRequestId()+"."+ext;
+    const bucket=supabase.storage.from(PHOTOS_BUCKET);
+    const {error}=await bucket.upload(path,blob,{contentType:blob.type,cacheControl:"86400",upsert:false});
+    if(error) throw error;
+    paths.push(path);
+    return bucket.getPublicUrl(path).data.publicUrl;
+  }
+  async function one(file){
+    const {blob}=await compressImage(file);
+    const key=await photoKey(blob);
+    if(!uploaded.has(key)){
+      const pending=send(blob);
+      uploaded.set(key,pending);
+      pending.catch(()=>uploaded.delete(key));
+    }
+    return uploaded.get(key);
+  }
+  // Dos transferencias como máximo. El orden de selección determina la portada.
+  const parallel=globalThis.navigator?.connection?.saveData?1:2;
+  for(let i=0;i<input.length;i+=parallel){
+    const result=await Promise.allSettled(input.slice(i,i+parallel).map(one));
+    for(const item of result){
+      if(item.status==="fulfilled"){
+        if(!urls.includes(item.value))urls.push(item.value);
+      }else{
+        failed++;
+        logError("[apparel] uploadGarmentPhotos:",item.reason);
+      }
     }
   }
-  return { urls, paths, failed };
+  return {urls,paths,failed};
 }
 
 async function removePhotos(paths) {
@@ -75,13 +103,14 @@ export async function createGarment(companyId, g) {
 
   // Fotos por color. `photoFiles` (lista única, sin colores) solo se usa si no llega
   // `photoFilesByColor` y se aplica a todos los colores (compatibilidad con la importación).
+  const uploaded = new Map();
   const photos = { byColor: {}, paths: [], failed: 0 };
   for (const color of [...new Set(variants.map(v => v.color))]) {
     const reuse = existingPhotosByColor?.[color];
     if (reuse?.length) { photos.byColor[color] = reuse; continue; }          // ya tenía fotos: no se suben de nuevo
     const files = photoFilesByColor ? (photoFilesByColor[color] || []) : (photoFiles || []);
     if (!files.length) continue;
-    const up = await uploadGarmentPhotos(companyId, styleId, files, g.photosApproved);
+    const up = await uploadBatch(companyId, styleId, files, g.photosApproved,uploaded);
     photos.byColor[color] = up.urls; photos.paths.push(...up.paths); photos.failed += up.failed;
   }
   const common = {

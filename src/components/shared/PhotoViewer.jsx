@@ -61,7 +61,7 @@ export function PhotoViewer({ photos, index = 0, title = "", onClose }) {
           {list.map((url, n) => (
             <button key={url} type="button" onClick={() => setI(n)} aria-label={`Ver foto ${n + 1}`}
               className={`w-12 h-16 rounded-md overflow-hidden flex-shrink-0 border-2 transition-colors ${n === i ? "border-amber-400" : "border-transparent opacity-60 hover:opacity-100"}`}>
-              <img src={url} alt="" className="w-full h-full object-cover" />
+              <img decoding="async" loading="lazy" fetchPriority="low" src={url} alt="" className="w-full h-full object-cover" />
             </button>
           ))}
         </div>

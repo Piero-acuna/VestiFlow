@@ -1,2 +1,2 @@
-// compressImage real usa canvas (no existe en jsdom): en pruebas devuelve el mismo archivo.
-export const compressImage = async (file) => file;
+// jsdom no dispone de canvas. El códec real se comprueba en Chromium.
+export const compressImage = async file => ({blob:file,thumb:file});

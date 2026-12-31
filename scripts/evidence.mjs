@@ -40,6 +40,7 @@ export function matches(report, digest) {
   return report?.schema===1 && report.version===version && report.sha256===digest &&
     report.status==="passed" && report.production==="pending" &&
     steps.every(name=>report.results?.[name]?.passed===true) &&
+    report.results["test:db"].recovery===true && report.results["test:db"].count>=43 &&
     ["test:api","test:ui","test:browser","test:db"].every(name=>Number.isSafeInteger(report.results[name].count)&&report.results[name].count>0);
 }
 export function inspectDeploy(files,report) {
@@ -68,7 +69,11 @@ export function summary(name,output,ok) {
     result.count=runs.reduce((n,m)=>n+Number(m[1]),0);
     if (runs.length!==2 || runs.some(m=>m[1]!==m[2] || m[1]==="0")) result.passed=false;
   }
-  if(name==="test:db") result.count=Number(output.match(/Restauración local verificada\. Tablas comparadas\s+(\d+)/)?.[1]||0);
+  if(name==="test:db") {
+    result.recovery=/^VF-RECUPERACION OK 0075$/m.test(output);
+    result.count=Number(output.match(/Restauración local verificada\. Tablas comparadas\s+(\d+)/)?.[1]||0);
+    if(!result.recovery || result.count<43) result.passed=false;
+  }
   if (result.count===0) result.passed=false;
   return result;
 }

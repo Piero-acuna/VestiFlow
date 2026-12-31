@@ -6,6 +6,7 @@ export default function CatalogPhotoNotice({ links = false, pending = false, che
         ? "Usa enlaces públicos permanentes. Se guardan en la ficha y se incluyen en las exportaciones."
         : "Cualquier persona con el enlace podrá verlas sin iniciar sesión."}
       {" "}Evita imágenes internas, documentos y datos personales.
+      {pending && !links && <p className="mt-2 text-emerald-300">Las fotos se comprimen en tu dispositivo. Se subirán al guardar.</p>}
       {pending && (
         <label className="mt-2 flex cursor-pointer items-start gap-2 font-semibold text-slate-100">
           <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="mt-0.5 accent-amber-400" />

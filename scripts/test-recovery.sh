@@ -14,6 +14,7 @@ cleanup() {
   rm -rf -- "$tmp"
 }
 trap cleanup EXIT
+trap 'echo "VF-RECUPERACION: prueba fallida en línea $LINENO. Publicación bloqueada." >&2' ERR
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))" > "$tmp/password"
 export PGPASSWORD="$(cat "$tmp/password")"
 initdb -U postgres -D "$tmp/data" --no-locale -E UTF8 --auth-local=trust --auth-host=scram-sha-256 --pwfile="$tmp/password" >/dev/null
@@ -23,7 +24,7 @@ createdb vf_restored
 sql() { psql -X -q -v ON_ERROR_STOP=1 -d "$@"; }
 sql vf_trial -f tests/sql/stubs.sql -f tests/sql/storage_stub.sql -f supabase/Instalacion_Nueva_2_26.sql   -f tests/sql/vf.sql -f tests/sql/consultas_0064.sql -f tests/sql/costos_0063.sql -f tests/sql/planes_0061.sql -f tests/sql/cierre_0068.sql -f tests/sql/promo230.sql -f tests/sql/lectura_0062.sql -f tests/sql/excel_0060.sql -f tests/sql/inicio_0059.sql -f tests/sql/plan_0047.sql   -f tests/sql/billing_0048.sql -f tests/sql/billing_0049.sql -f tests/sql/reservas_0050.sql   -f tests/sql/acceso_0051.sql -f tests/sql/seguridad_0056.sql -f tests/sql/stock_0057.sql   -f tests/sql/salida_0058.sql -f tests/sql/aislamiento_218.sql
 sed "/^create extension if not exists pg_net/d" supabase/migrations/0071_baja_pruebas.sql > "$tmp/vf-close.sql"
-sed "s|/scratch/close.sql|$tmp/vf-close.sql|" tests/sql/baja_0071.sql | sql vf_trial
+sed "s|/scratch/close.sql|$tmp/vf-close.sql|" tests/sql/baja_0071.sql | sql vf_trial -v vf_recovery_fixture=1
 rm -f "$tmp/vf-close.sql"
 bash tests/sql/concurrency.sh vf_trial
 sql vf_trial -c "do \$\$ begin
@@ -36,7 +37,7 @@ snapshot() {
   sql "$1" -At <<'SQL'
 select format('select %L,count(*),md5(coalesce(string_agg(to_jsonb(t)::text, chr(10) order by to_jsonb(t)::text),'''')) from %I.%I t',
  schemaname||'.'||tablename,schemaname,tablename)
-from pg_tables where schemaname in ('public','auth','storage') order by schemaname,tablename
+from pg_tables where schemaname !~ '^pg_' and schemaname not in ('information_schema','net') order by schemaname,tablename
 \gexec
 SQL
 }
@@ -45,5 +46,7 @@ snapshot vf_restored > "$tmp/after"
 test -s "$tmp/before"
 cmp "$tmp/before" "$tmp/after"
 sql vf_restored -f tests/sql/aislamiento_218.sql -f tests/sql/inicio_0059.sql
+sql vf_restored -f tests/sql/restauracion_0075.sql
+echo "VF-RECUPERACION OK 0075"
 echo "Restauración local verificada. Tablas comparadas $(wc -l < "$tmp/before")"
 bash tests/sql/venta_0067.sh vf_trial

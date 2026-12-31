@@ -1,3 +1,4 @@
+import PhotoPreview from "../shared/PhotoPreview";
 import {catalogWarning} from "../../config/pricing";
 import CatalogPhotoNotice from "../shared/CatalogPhotoNotice";
 import {usePlan} from "../planContext";
@@ -7,7 +8,7 @@ import {usePlan} from "../planContext";
 // fotos POR COLOR (cada color tiene las suyas), y a dónde va el stock (Piso de venta o Almacén).
 // Crea UNA fila por variante (ver services/firestore/apparel.js → createGarment).
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Plus, X, Camera, Upload, Save, Loader2, AlertTriangle, Store, Warehouse } from "lucide-react";
 import { createGarment } from "../../services/firestoreService";
 import { useAuth } from "../../contexts/AuthContext";
@@ -46,7 +47,7 @@ export default function NewGarmentModal({
   }));
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
-  // Fotos POR COLOR: { Negro: [{ file, preview }], Blanco: [...] }. Todas las tallas de un color
+  // Fotos POR COLOR: { Negro: [{ file, key }], Blanco: [...] }. Todas las tallas de un color
   // comparten sus fotos; cada color tiene las suyas.
   const [photosByColor, setPhotosByColor] = useState({});
   const [dragColor, setDragColor] = useState(null);
@@ -54,11 +55,7 @@ export default function NewGarmentModal({
   const camRef = useRef(null);
   const [photosApproved, setPhotosApproved] = useState(false);
   const pickColorRef = useRef("");       // color al que se asignan las fotos elegidas con el selector/cámara
-  const photosRef = useRef(photosByColor);
-  useEffect(() => { photosRef.current = photosByColor; }, [photosByColor]);
-  // Libera las URLs de vista previa al cerrar el modal.
-  useEffect(() => () => Object.values(photosRef.current).flat().forEach(p => URL.revokeObjectURL(p.preview)), []);
-
+  const photoKey = useRef(0);
   const [sizes, setSizes] = useState([]);
   const [extraSizes, setExtraSizes] = useState([]);   // tallas propias agregadas
   const [sizeDraft, setSizeDraft] = useState("");
@@ -81,7 +78,7 @@ export default function NewGarmentModal({
     if (!imgs.length || !color) return;
     setPhotosApproved(false);
     const selected = imgs.slice(0, MAX_PHOTOS - (photosByColor[color]?.length || 0))
-      .map(file => ({ file, preview: URL.createObjectURL(file) }));
+      .map(file => ({ file, key: ++photoKey.current }));
     setPhotosByColor(prev => ({
       ...prev,
       [color]: [...(prev[color] || []), ...selected],
@@ -89,13 +86,11 @@ export default function NewGarmentModal({
   };
   const removePhoto = (color, i) => setPhotosByColor(prev => {
     const list = prev[color] || [];
-    if (list[i]) URL.revokeObjectURL(list[i].preview);
     return { ...prev, [color]: list.filter((_, idx) => idx !== i) };
   });
   const pickFor = (color, ref) => { pickColorRef.current = color; ref.current?.click(); };
   // Al quitar un color también se descartan sus fotos.
   const removeColor = (c) => {
-    (photosByColor[c] || []).forEach(p => URL.revokeObjectURL(p.preview));
     setPhotosByColor(prev => { const n = { ...prev }; delete n[c]; return n; });
     setColors(prev => prev.filter(x => x !== c));
   };
@@ -320,12 +315,12 @@ export default function NewGarmentModal({
                           <div className="flex flex-wrap gap-2 flex-1 min-w-0">
                             {(reused || []).map((url, i) => (
                               <div key={url} className="relative w-12 h-16 rounded-lg overflow-hidden border border-slate-700">
-                                <img src={url} alt={`${c} — foto ${i + 1}`} className="w-full h-full object-cover object-top" />
+                                <img loading="lazy" decoding="async" src={url} alt={`${c} — foto ${i + 1}`} className="w-full h-full object-cover object-top" />
                               </div>
                             ))}
                             {list.map((p, i) => (
-                              <div key={p.preview} className="relative w-12 h-16 rounded-lg overflow-hidden border border-slate-700">
-                                <img src={p.preview} alt={`${c} — foto ${i + 1}`} className="w-full h-full object-cover object-top" />
+                              <div key={p.key} className="relative w-12 h-16 rounded-lg overflow-hidden border border-slate-700">
+                                <PhotoPreview file={p.file} alt={`${c} — foto ${i + 1}`} />
                                 {i === 0 && <span className="absolute bottom-0 inset-x-0 text-[8px] text-center bg-amber-500 text-slate-900 font-bold">Portada</span>}
                                 <button type="button" onClick={() => removePhoto(c, i)} aria-label={`Quitar foto ${i + 1} de ${c}`}
                                   className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={10} /></button>

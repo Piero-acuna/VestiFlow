@@ -24,6 +24,7 @@ try {
     save();
     console.log(name,result.passed?"OK":"REVISAR",result.count??"");
     if (!result.passed) {
+      if(name==="test:db") console.error("VF-RECUPERACION: restauración sin validar. Publicación bloqueada.");
       console.error("Revisa el paso por separado en la copia de pruebas con npm run "+name);
       throw new Error();
     }

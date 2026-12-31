@@ -3,8 +3,8 @@
 import "./setup.mjs";
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
-import { createGarment } from "../../src/services/firestore/apparel.js";
+import { act, render, screen, fireEvent, cleanup, within } from "@testing-library/react";
+import { createGarment, uploadGarmentPhotos } from "../../src/services/firestore/apparel.js";
 import NewGarmentModal from "../../src/components/inventory/NewGarmentModal.jsx";
 
 let inserted, uploads;
@@ -71,11 +71,11 @@ test("formulario: una zona de fotos por cada color y se envían por color", asyn
   // una zona por color, con su botón "Subir"
   fireEvent.click(screen.getByRole("button", { name: "Subir foto de Negro" }));
   const fileInput = container.querySelector('input[type="file"]:not([capture])');
-  fireEvent.change(fileInput, { target: { files: [f("negro")] } });
+  await act(async()=>{fireEvent.change(fileInput, { target: { files: [f("negro")] } });});
   assert.equal(screen.getByRole("button", {name:/Crear|Guardar/}).disabled, true);
   fireEvent.click(screen.getByRole("checkbox", {name:/Confirmo que puedo publicar/}));
   fireEvent.click(screen.getByRole("button", { name: "Subir foto de Blanco" }));
-  fireEvent.change(fileInput, { target: { files: [f("blanco1"), f("blanco2")] } });
+  await act(async()=>{fireEvent.change(fileInput, { target: { files: [f("blanco1"), f("blanco2")] } });});
   assert.ok(screen.getByAltText("Negro — foto 1")); assert.ok(screen.getByAltText("Blanco — foto 2"));
   assert.equal(screen.getByRole("button", {name:/Crear|Guardar/}).disabled, true);
   fireEvent.click(screen.getByRole("checkbox", {name:/Confirmo que puedo publicar/}));
@@ -138,4 +138,35 @@ test("Sin confirmación no se envían imágenes ni se registra la prenda", async
   await assert.rejects(createGarment("c1", { ...base, photosApproved:undefined, variants:[V("S","Rojo")], photoFiles:[f("interna")] }), /uso público/);
   assert.equal(uploads.length,0);
   assert.equal(inserted,null);
+});
+
+test("Misma imagen en varios colores se sube una sola vez por prenda",async()=>{
+ const files=()=>[f("uno"),f("uno")];
+ await createGarment("c1",{...base,variants:[V("S","Negro"),V("L","Azul")],photoFilesByColor:{Negro:files(),Azul:files()}});
+ assert.equal(uploads.length,1);
+ assert.equal(inserted[0].photos.length,1);
+ assert.deepEqual(inserted[0].photos,inserted[1].photos);
+ await uploadGarmentPhotos("c2","st1",files(),true);
+ assert.equal(uploads.length,2);
+});
+test("Las transferencias respetan el orden, el formato, el máximo y la autorización",async()=>{
+ let peak=0,active=0;
+ globalThis.__fakeSupabase.storage.from=()=>({
+   upload:async(path,blob,options)=>{
+     active++;peak=Math.max(active,peak);
+     assert.equal(options.contentType,"image/webp");
+     assert.equal(options.cacheControl,"86400");
+     assert.ok(path.endsWith(".webp"));
+     await new Promise(r=>setTimeout(r,blob.name==="0"?20:1));
+     uploads.push([path,blob.name]);
+     active--;return {};
+   },
+   getPublicUrl:path=>({data:{publicUrl:uploads.find(x=>x[0]===path)[1]}})
+ });
+ const photos=Array.from({length:7},(_,i)=>new File([String(i)],String(i),{type:"image/webp"}));
+ await assert.rejects(uploadGarmentPhotos("c1","style",photos,false));
+ assert.equal(uploads.length,0);
+ const result=await uploadGarmentPhotos("c1","style",photos,true);
+ assert.equal(peak,2);
+ assert.deepEqual(result.urls,["0","1","2","3","4","5"]);
 });

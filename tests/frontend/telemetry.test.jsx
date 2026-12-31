@@ -76,10 +76,10 @@ test("dedupe: el mismo error en menos de 60 s se envía una vez; después de 60 
   assert.equal(m.calls.length, 3);
 });
 
-test("tope por sesión: como máximo 30 envíos (un bucle de errores no inunda al servidor)", () => {
+test("tope por carga: como máximo 10 envíos (un bucle de errores no inunda al servidor)", () => {
   const m = mk(); const d = { enabled: true, fetchFn: m.fetchFn, win: win() };
   let sent = 0; for (let i = 0; i < 100; i++) if (reportClientError(new Error(`distinto ${i}`), {}, d)) sent++;
-  assert.equal(sent, 30); assert.equal(m.calls.length, 30);
+  assert.equal(sent, 10); assert.equal(m.calls.length, 10);
 });
 
 test("identidad: con token se envía Authorization; al limpiar el token, ya no", () => {

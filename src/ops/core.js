@@ -1,3 +1,4 @@
+import {visibleRefresh} from "../utils/visibleRefresh";
 import {timedRequest} from "./recovery";
 import {reportClientError} from "../utils/telemetry";
 import { supabase } from "../lib/supabaseClient";
@@ -66,16 +67,7 @@ export function useOperations(company) {
       if (sequence.current === seq) set({ company, error: e.message });
     }
   }, [company]);
-  useEffect(() => {
-    const t = setTimeout(reload, 0);
-    window.addEventListener("focus", reload);
-    window.addEventListener("online", reload);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("focus", reload);
-      window.removeEventListener("online", reload);
-    };
-  }, [reload]);
+  useEffect(() => visibleRefresh(reload,{initial:false,online:true}),[reload]);
   async function send(action, data) {
     if (busy) return false;
     lock(true);

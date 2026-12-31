@@ -1,3 +1,4 @@
+import {visibleRefresh} from "../utils/visibleRefresh";
 import {usePlan} from "../components/planContext";
 import HistoryReminder from "../components/HistoryReminder";
 import {temporarySession} from "../lib/cashSession";
@@ -194,12 +195,8 @@ const MovementsModule = ({ ctx, initialHoldId,
         if (alive && request === sequence) setSunatStatus({ error: true });
       }
     };
-    check();
-    // Si el Dueño activa la facturación electrónica en el Panel, se refleja al volver a esta pestaña (sin recargar).
-    const onVisible = () => { if (document.visibilityState === "visible") check(); };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", check);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", check); };
+    const stop = visibleRefresh(check,{online:true});
+    return () => { alive = false; stop(); };
   }, [companyId, canSell, checkAttempt]);
 
   const runSunat = async (ids, opts) => {

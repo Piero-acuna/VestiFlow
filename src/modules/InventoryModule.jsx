@@ -1,3 +1,4 @@
+import PhotoPreview from "../components/shared/PhotoPreview";
 import CatalogPhotoNotice from "../components/shared/CatalogPhotoNotice";
 import {requireAdvanced} from "../services/advanced";
 import {usePlan} from "../components/planContext";
@@ -142,13 +143,7 @@ const InventoryModule = ({ held = {},
   // Editar producto
   const [editProd,    setEditProd]    = useState(null);
   const [editForm,    setEditForm]    = useState({});
-  const previews=useRef([]);
-  useEffect(()=>{
-    const next=editProd ? (editForm.newPhotos||[]).map(photo=>photo.preview) : [];
-    for (const url of previews.current) if (!next.includes(url)) URL.revokeObjectURL(url);
-    previews.current=next;
-  },[editProd,editForm.newPhotos]);
-  useEffect(()=>()=>{for (const url of previews.current) URL.revokeObjectURL(url);},[]);
+  const photoKey=useRef(0);
   const closeEditor=()=>{setEditProd(null);setEditForm({});};
 
   const [editSaving,  setEditSaving]  = useState(false);
@@ -949,14 +944,14 @@ const InventoryModule = ({ held = {},
                     <div className="flex flex-wrap gap-2">
                       {editForm.photos.map((url, i) => (
                         <div key={url} className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-700">
-                          <img src={url} alt={`Foto ${i + 1}`} className="w-full h-full object-cover" />
+                          <img loading="lazy" decoding="async" src={url} alt={`Foto ${i + 1}`} className="w-full h-full object-cover" />
                           <button type="button" aria-label={`Quitar foto ${i + 1}`} onClick={() => setEditForm(p => ({ ...p, photos: p.photos.filter(u => u !== url) }))}
                             className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={11} /></button>
                         </div>
                       ))}
                       {editForm.newPhotos.map((ph, i) => (
-                        <div key={ph.preview} className="relative w-14 h-14 rounded-lg overflow-hidden border border-amber-500/60">
-                          <img src={ph.preview} alt="Foto nueva" className="w-full h-full object-cover" />
+                        <div key={ph.key} className="relative w-14 h-14 rounded-lg overflow-hidden border border-amber-500/60">
+                          <PhotoPreview file={ph.file} alt="Foto nueva" />
                           <button type="button" aria-label="Quitar foto nueva" onClick={() => { setEditForm(p => ({ ...p, newPhotos: p.newPhotos.filter((_, k) => k !== i) })); }}
                             className="absolute top-0 right-0 bg-black/70 text-white p-0.5 rounded-bl"><X size={11} /></button>
                         </div>
@@ -967,7 +962,7 @@ const InventoryModule = ({ held = {},
                           <input type="file" accept="image/*" multiple className="hidden" onChange={e => {
                             const imgs = Array.from(e.target.files || []).filter(f => f.type.startsWith("image/"));
                             const selected = imgs.slice(0, 6 - editForm.photos.length - editForm.newPhotos.length)
-                              .map(file => ({ file, preview: URL.createObjectURL(file) }));
+                              .map(file => ({ file, key: ++photoKey.current }));
                             setEditForm(p => ({ ...p, photosApproved:false, newPhotos: [...p.newPhotos, ...selected] }));
                             e.target.value = "";
                           }} />

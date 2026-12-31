@@ -102,4 +102,16 @@ begin
  assert exists(select from public.companies where id='aaaaaaaa-0000-0000-0000-000000000001');
  raise notice 'Baja de prueba verificada';
 end $$;
+-- Conservar únicamente en el clúster desechable de test-recovery.
+\if :{?vf_recovery_fixture}
+do $$
+declare j uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
+begin
+ insert into auth.users(id,email) values(c,'expired-fixture@example.invalid');
+ insert into vf_trial_admin.progress(job,stage,remaining) values(j,'pendiente',0);
+ insert into vf_trial_admin.orders(job,digest,account,expires) values(j,sha256(convert_to('fixture','UTF8')),c,now()-interval '1 hour');
+end $$;
+commit;
+\else
 rollback;
+\endif

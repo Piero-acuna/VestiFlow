@@ -1,3 +1,4 @@
+import {useRef} from "react";
 import HistoryReminder from "./components/HistoryReminder";
 import { temporarySession } from "./lib/cashSession";
 import {PlanContext} from "./components/planContext";
@@ -161,11 +162,17 @@ export default function InventoryApp() {
   const activeTab = visibleTabs.some(t => t.id === requestedTab) ? requestedTab : visibleTabs[0]?.id;
 
   const refreshOperations = ctx.reload;
+  const loadedOperations = useRef(null);
   useEffect(() => {
-    if (!["holds","inventory","movements"].includes(activeTab)) return;
-    const timer = setTimeout(refreshOperations, 0);
+    // Una sola carga al iniciar. También consulta al entrar en módulos que usan operaciones.
+    const key = JSON.stringify([companyId,plan.tier]);
+    if (loadedOperations.current === key && !["holds","inventory","movements","promo","admin"].includes(activeTab)) return;
+    const timer = setTimeout(() => {
+      loadedOperations.current = key;
+      void refreshOperations();
+    }, 0);
     return () => clearTimeout(timer);
-  }, [activeTab, refreshOperations, plan.tier]);
+  }, [companyId, activeTab, refreshOperations, plan.tier]);
 
   async function handleRegisterEmployee({ name, email, password, permissions }) {
     try {

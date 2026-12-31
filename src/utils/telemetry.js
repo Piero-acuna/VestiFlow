@@ -20,14 +20,14 @@
 // SÍ se envían: errores de JavaScript, fallos de red/servidor, y 42501 (RLS/permisos), que
 // indican un bug o un intento de manipulación.
 //
-// LÍMITES: dedupe 60 s, máx. 30 envíos por sesión de navegador; fire-and-forget (jamás lanza,
+// LÍMITES: dedupe 60 s, máx. 10 envíos por carga de la aplicación; fire-and-forget (jamás lanza,
 // jamás bloquea la UI); solo en producción.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ENDPOINT = "/api/client-error";
 const IS_PROD = Boolean(import.meta.env?.PROD);
 const RELEASE = String(import.meta.env?.VITE_APP_RELEASE || "").replace(/[^\w.+-]/g, "").slice(0, 64);
-const SESSION_CAP = 30;
+const SESSION_CAP = 10;
 const DEDUPE_MS = 60_000;
 
 const IGNORED_MESSAGES = [
@@ -103,7 +103,6 @@ export function reportClientError(err, { level = "error", context = "", stackExt
     const t = now();
     if (t - (seen.get(key) || 0) < DEDUPE_MS || sent >= SESSION_CAP) return false;
     seen.set(key, t);
-    if (seen.size > 200) for (const [k, v] of seen) if (t - v > DEDUPE_MS) seen.delete(k);
     sent++;
 
     const headers = { "Content-Type": "application/json" };

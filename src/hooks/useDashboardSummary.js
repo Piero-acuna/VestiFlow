@@ -66,8 +66,9 @@ export function useDashboardTransactionsSummary(companyId) {
 
     let debounceTimer = null;
     const scheduleFetch = () => {
+      if (document.visibilityState === "hidden") return;
       if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(fetchSummary, 300);
+      debounceTimer = setTimeout(() => { if(document.visibilityState !== "hidden") void fetchSummary(); }, 300);
     };
 
     function buildChannel() {
@@ -87,10 +88,12 @@ export function useDashboardTransactionsSummary(companyId) {
     const unsubscribeChannel = subscribeToChannel({ buildChannel, refetch: fetchSummary });
 
     window.addEventListener("focus", scheduleFetch);
+    document.addEventListener("visibilitychange", scheduleFetch);
     const timer = setInterval(() => { if (day() !== lastDay) scheduleFetch(); }, 60000);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", scheduleFetch);
+      document.removeEventListener("visibilitychange", scheduleFetch);
       cancelled = true;
       if (debounceTimer) clearTimeout(debounceTimer);
       unsubscribeChannel();
