@@ -5,7 +5,7 @@ import {filterHistory,negativeFlow} from "../../src/utils/historyFilter";
 import {quotePlan,PLAN_DAYS} from "../../src/config/pricing";
 
 test("Planes mensuales con SUNAT opcional o incluida",()=>{
-  assert.deepEqual([quotePlan("start").amount,quotePlan("start",true).amount,quotePlan("pro").amount,quotePlan("pro",true).amount,quotePlan("max").amount,PLAN_DAYS],[49,74,99,124,149,30]);
+  assert.deepEqual([quotePlan("start").amount,quotePlan("start",true).amount,quotePlan("pro").amount,quotePlan("pro",true).amount,quotePlan("max").amount,PLAN_DAYS],[59.9,89.8,119.9,149.8,189.9,30]);
 });
 test("Almacén distingue costo y referencia, y cuenta cada ubicación una vez",()=>{
   const summary=warehouseSummary([{id:"a",cost:12,unitPrice:20},{id:"b"},{id:"c"}],
@@ -41,7 +41,8 @@ test("Se conserva cada nivel y su adicional hasta el inicio del siguiente",async
  const {planAt}=await import("../../src/config/pricing");
  const sub={periods:[{tier:"start",at:"2027-01-01T00:00Z",addon:true},{tier:"pro",at:"2027-01-31T00:00Z",addon:false}]};
  assert.equal(planAt(sub,Date.parse("2026-12-31")).pending.length,2);
- assert.equal(planAt(sub,Date.parse("2027-01-30T23:59Z")).amount,74);
+ assert.equal(planAt(sub,Date.parse("2027-01-30T23:59Z")).amount,89.80);
+ assert.equal(planAt({...sub,legacyPricing:true},Date.parse("2027-01-30T23:59Z")).amount,74);
  assert.equal(planAt(sub,Date.parse("2027-01-31")).sunat,false);
  assert.equal(planAt(sub,Date.parse("2027-01-31")).users,4);
 });
@@ -55,4 +56,23 @@ test("Start 200, Pro 400 y cuatro usuarios, Max sin tope de variantes",()=>{
  assert.equal(catalogWarning(pro,rows,[],[{sku:"sku-1",destination:"almacen"}]),"");
  assert.match(catalogWarning(pro,rows,[],[{sku:"otra",destination:"almacen"}]),/400/);
  assert.equal(catalogWarning(max,rows,[],rows),"");
+});
+test("Al pasar de Max a Start, el límite y SUNAT cambian al finalizar el periodo pagado",async()=>{
+ const {planAt}=await import("../../src/config/pricing");
+ const sub={periods:[{tier:"max",at:"2027-01-01T05:00Z"},{tier:"start",at:"2027-01-31T05:00Z"}]};
+ const boundary=Date.parse(sub.periods[1].at);
+ const before=planAt(sub,boundary-1), after=planAt(sub,boundary);
+ assert.deepEqual([before.users,before.variants,before.sunat,before.advanced],[10,Infinity,true,true]);
+ assert.deepEqual([after.users,after.variants,after.sunat,after.advanced],[2,200,false,false]);
+});
+
+test("La reposición solo se bloquea por encima del límite e incluye prendas agotadas",async()=>{
+ const {restockWarning}=await import("../../src/config/pricing");
+ const rows=Array.from({length:800},(_,i)=>({sku:"SKU-"+i,stock:0}));
+ assert.match(restockWarning(200,false,rows),/800 variantes.*200/);
+ assert.equal(restockWarning(200,false,rows.slice(0,200),rows),"");
+ assert.equal(restockWarning(400,true,rows.slice(0,400),[{sku:" sku-1 " }]),"");
+ assert.match(restockWarning(400,true,rows.slice(0,400),[{sku:""}]),/401 variantes/);
+ assert.equal(restockWarning(Infinity,true,rows),"");
+ assert.match(catalogWarning(quotePlan("pro"),rows,[],[{sku:"SKU-1",destination:"almacen"}]),/400 variantes/);
 });

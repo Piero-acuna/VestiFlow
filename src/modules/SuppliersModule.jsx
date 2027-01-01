@@ -36,6 +36,7 @@ import { sumTotals } from "../utils/finance";
 // ══════════════════════════════════════════════════════════════════════════════
 // MODULE 3 — SUPPLIERS
 // ══════════════════════════════════════════════════════════════════════════════
+import {usePlan} from "../components/planContext";
 const SuppliersModule = ({
   companyId, userName, canManageSuppliers, canDelete, canViewFinance, canPurchase = false, billing,
   suppliers, loadingSuppliers: loadingSup,
@@ -43,6 +44,7 @@ const SuppliersModule = ({
   warehouseProducts, warehouseStock, warehouseLocations,
   products = [], assortedLots = [],
 }) => {
+  const {restockBlock}=usePlan();
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
   // "suppliers", "supplierSales" y los 3 catálogos de almacén YA NO se
@@ -125,6 +127,7 @@ const SuppliersModule = ({
 
   const handleKnownPurchase = async () => {
     setPError(""); setPMsg("");
+    if(restockBlock) return setPError(restockBlock);
     const f = kForm;
     if (!f.supplier || !f.product || !f.dest) return;
     const qty = Number(f.qty); const cost = Number(f.unitCost);
@@ -174,6 +177,7 @@ const SuppliersModule = ({
 
   const handleAssortedPurchase = async () => {
     setPError(""); setPMsg("");
+    if(restockBlock) return setPError(restockBlock);
     const f = lForm;
     if (!f.supplier || !f.what.trim()) return;
     const qty = Number(f.qty); const cost = Number(f.unitCost);
@@ -213,6 +217,7 @@ const SuppliersModule = ({
   // rows: [{ entry, destination, locationId, qty }] — lanza Error con mensaje
   // legible (LotClassifier lo muestra bajo el panel).
   const handleClassifyLot = async (lot, rows) => {
+    if(restockBlock) throw new Error(restockBlock);
     try {
       const resolved = new Map(); // una sola contraparte por (variante, destino)
       let needsPrice = false;

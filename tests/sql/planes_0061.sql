@@ -8,12 +8,12 @@ begin
  perform apply_subscription_payment(c,'culqi','early',4900,'PEN',30);
  assert vf_tier(c)='max' and vf_has_sunat(c);
  assert (select (periods->0->>'at')::timestamptz=base from subscriptions where company_id=c);
- foreach price in array array[7400,9900,12400,14900,4900] loop
+ foreach price in array array[5990,8980,11990,14980,18990,7400,9900,12400,14900,4900] loop
   update subscriptions set periods='[]',paid_until=now()-interval '1 hour',trial_ends_at=now()-interval '1 day' where company_id=c;
   perform apply_subscription_payment(c,'culqi','plan_'||price,price,'PEN',30);
-  tier:=case when price<9900 then 'start' when price<14900 then 'pro' else 'max' end;
+  tier:=case when price in (4900,7400,5990,8980) then 'start' when price in (9900,12400,11990,14980) then 'pro' else 'max' end;
   assert vf_tier(c)=tier;
-  assert vf_has_sunat(c)=(price in (7400,12400,14900));
+  assert vf_has_sunat(c)=(price in (7400,12400,14900,8980,14980,18990));
   assert vf_seats(c)=(case tier when 'start' then 2 when 'pro' then 4 else 10 end);
  end loop;
  perform apply_subscription_payment(c,'culqi','future',14900,'PEN',30);

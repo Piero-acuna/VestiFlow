@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Check, X, Lock } from "lucide-react";
-import { PLANS } from "../config/pricing";
+import {usePlan} from "./planContext";
+import { PLANS,quotePlan } from "../config/pricing";
 import { MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from "../utils/importExcel";
 
 const features={
@@ -9,13 +10,14 @@ const features={
  max:["Tienda establecida con alto volumen y varios trabajadores.","Todo lo de Pro y variantes ilimitadas","Todos los roles y permisos granulares","Carga inicial asistida en Excel","Soporte prioritario directo por WhatsApp"]
 };
 export function PlanDetails({selected,onSelect}) {
+ const {legacy,extra}=usePlan();
  return <div className="grid gap-3 md:grid-cols-3 text-left w-full">
   {Object.entries(PLANS).map(([id,p])=><article key={id} className={'p-4 rounded-2xl border flex flex-col gap-3 '+((selected||"pro")===id?'border-amber-400 bg-amber-500/5':'border-slate-700 bg-slate-800/50')}>
     <div className="flex flex-wrap gap-2 items-center justify-between"><h3 className="text-lg font-bold text-white">{p.name}</h3>{id==="pro"&&<span className="bg-amber-400 text-slate-950 text-xs px-2 py-1 font-bold rounded-full">Más popular</span>}</div>
     <p className="text-slate-300 text-xs min-h-8">{features[id][0]}</p>
-    <p className="text-2xl text-white font-bold">S/ {p.price}<span className="text-xs text-slate-400"> / mes</span></p>
+    <p className="text-2xl text-white font-bold">S/ {quotePlan(id,false,legacy).price.toFixed(2)}<span className="text-xs text-slate-400"> / mes</span></p>
     {onSelect&&<button type="button" aria-pressed={selected===id} onClick={()=>onSelect(id)} className={'rounded-lg py-2 text-sm font-bold '+(selected===id?'bg-amber-400 text-slate-950':'border border-slate-600 text-white')}>{selected===id?'Seleccionado':'Elegir'} {p.name}</button>}
-    <div className="text-xs text-emerald-300 font-semibold space-y-1"><p>Hasta {p.users} usuarios</p><p>SUNAT {id==="max"?"incluida":"opcional +S/ 25/mes"}</p></div>
+    <div className="text-xs text-emerald-300 font-semibold space-y-1"><p>Hasta {p.users} usuarios</p><p>SUNAT {id==="max"?"incluida":"opcional +S/ "+extra.toFixed(2)+"/mes"}</p></div>
     <ul className="space-y-2 text-xs leading-relaxed text-slate-300">{features[id].slice(1).map(line=><li key={line} className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-400"/>{line}</li>)}</ul>
     {id==="start"&&<p className="text-xs leading-relaxed text-slate-400 border-t border-slate-700 pt-3">Requieren Pro o Max el almacén, proveedores, promociones, reservas, Excel, reposición, impresión directa, equipo compartido, cajas de empleados e historial de turnos.</p>}
   </article>)}

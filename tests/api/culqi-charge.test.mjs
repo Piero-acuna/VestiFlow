@@ -380,3 +380,17 @@ test("Culqi calcula las cinco combinaciones en el servidor e ignora precios del 
    assert.equal(fetchFn.calls.length,0);
  }
 });
+
+test("Tarifas nuevas y rechazo de pantalla antigua antes de cobrar",async()=>{
+ const adminOpts={company:{id:CID,country:"PE",subscriptions:{legacy_pricing:false}}};
+ for(const [tier,addon,amount] of [["start",false,5990],["start",true,8980],["pro",false,11990],["pro",true,14980],["max",false,18990]]){
+   const {res,fetchFn}=await run({adminOpts,fetchOpts:{charge:{status:201,json:{id:"chr_test_1",amount,currency_code:"PEN"}}}},body({tier,addon,expectedCents:amount,legacy:true}));
+   assert.equal(res.statusCode,200,JSON.stringify(res.body));
+   assert.equal(fetchFn.calls[0].body.amount,amount);
+ }
+ for(const expectedCents of [undefined,9900]){
+   const {res,fetchFn}=await run({adminOpts},body({expectedCents}));
+   assert.equal(res.statusCode,409);
+   assert.equal(fetchFn.calls.length,0);
+ }
+});

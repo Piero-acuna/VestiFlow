@@ -42,7 +42,7 @@ export default function TermsPage() {
       <H2>5. Plan, precios y pagos</H2>
       <UL>
         <li>El plan es mensual y cada pago otorga {PLAN_DAYS} días de acceso. Si pagas antes de que venza tu plan, los {PLAN_DAYS} días se suman a los que te queden.</li>
-        <li>Los precios mensuales son Start S/ 49, Pro S/ 99 y Max S/ 149. SUNAT cuesta S/ 25 adicionales en Start y Pro y está incluida en Max. El cambio comienza al finalizar el periodo vigente, sin prorrateo. Puedes pagar por tarjeta o Yape mediante Culqi. El servicio está disponible para empresas registradas en Perú. El monto exacto se muestra en la pantalla de pago antes de confirmar.</li>
+        <li>Las nuevas tiendas pagan S/ 59.90 por Start, S/ 119.90 por Pro o S/ 189.90 por Max cada 30 días. SUNAT cuesta S/ 29.90 adicionales en Start y Pro y está incluida en Max. Las tiendas con tarifa anterior conservan S/ 49, S/ 99 y S/ 149 respectivamente, con SUNAT opcional por S/ 25 en Start y Pro. El cambio comienza al finalizar el periodo vigente, sin prorrateo. Puedes pagar por tarjeta o Yape mediante Culqi. El servicio está disponible para empresas registradas en Perú. El monto exacto se muestra en la pantalla de pago antes de confirmar.</li>
         <li><strong>No hay cargos recurrentes automáticos:</strong> cada pago lo inicias tú. Si no pagas, el plan simplemente vence.</li>
         <li>Los datos de tu tarjeta los procesa directamente la pasarela de pago (Culqi). {LEGAL.brand} no almacena números de tarjeta ni códigos de seguridad.</li>
         <li>Podemos modificar los precios. El cambio aplica a los pagos posteriores a su publicación y nunca a un periodo ya pagado.</li>

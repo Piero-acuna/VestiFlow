@@ -3,7 +3,7 @@ import HistoryReminder from "./components/HistoryReminder";
 import { temporarySession } from "./lib/cashSession";
 import {PlanContext} from "./components/planContext";
 import {Upgrade} from "./components/PlanDetails";
-import {planAt} from "./config/pricing";
+import {planAt,restockWarning} from "./config/pricing";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/InventorySystem.jsx  –  Vestiflow v4.1
 //
@@ -231,10 +231,13 @@ export default function InventoryApp() {
   const [assortedLots] = useCollection(advancedId, "assortedLots", "createdAt", null, accessScope);
   // Alertas inteligentes (stock del piso, almacén, lotes por clasificar, ventas a proveedor
   // pendientes): misma fuente que la tarjeta "Alertas" del Inicio.
+  const restockBlock=useMemo(()=>loadingProducts || (plan.advanced && loadingWarehouse) ? "" :
+    restockWarning(plan.variants,plan.advanced,products,warehouseProducts),
+    [plan.variants,plan.advanced,products,warehouseProducts,loadingProducts,loadingWarehouse]);
   const smartAlerts = useMemo(() => buildSmartAlerts({ perms, products, warehouseProducts, warehouseStock: stock, supplierSales, assortedLots }), [perms, products, warehouseProducts, stock, supplierSales, assortedLots]);
 
   return (
-    <PlanContext.Provider value={plan}><div key={companyId+accessScope+plan.sunat} className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
+    <PlanContext.Provider value={{...plan,restockBlock}}><div key={companyId+accessScope+plan.sunat} className={`vf-shell min-h-screen bg-slate-950 text-slate-100 ${view === "panel" ? "vf-account-view" : ""}`} style={{ fontFamily: "'IBM Plex Sans','DM Sans',system-ui,sans-serif" }}>
       <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6">
           <div className="flex items-center justify-between h-[52px] sm:h-14 gap-2">
@@ -325,6 +328,7 @@ export default function InventoryApp() {
           <div className="vf-layout">
             <ModuleNav tabs={visibleTabs} active={activeTab} onSelect={setActiveTab}/>
             <main id="vf-content" tabIndex={-1} aria-label={visibleTabs.find(t=>t.id===activeTab)?.label} className="min-w-0 outline-none">
+              {restockBlock && <p role="status" className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">{restockBlock}</p>}
             {companyId && isOwner && !temporarySession && activeTab==="dashboard" &&
               <HistoryReminder key={companyId} company={companyId} advanced={plan.advanced} />}
             {ctx.error && <p role="alert" className="text-amber-300 text-sm mb-3">{ctx.error}</p>}

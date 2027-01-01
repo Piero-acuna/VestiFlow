@@ -3,12 +3,13 @@
 // Pestaña "📋 Historial": lista filtrable de todos los movimientos de
 // almacén. Extraído de WarehouseModule.jsx al separar el monolito.
 // ─────────────────────────────────────────────────────────────────────────────
+import { movementTime } from "../../utils/historyRetention";
 import { useState, useMemo } from "react";
 import { Search, History, ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { EmptyState } from "../shared/StatusUI";
 import { MOVEMENT_TYPES, TYPE_CFG } from "./constants";
 
-export default function HistorialTab({ movements }) {
+export default function HistorialTab({ movements=[],loading=false }) {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   // Movimientos expandidos (por clave). Contraídos: producto, tipo, cantidad y fecha.
@@ -20,7 +21,7 @@ export default function HistorialTab({ movements }) {
   const filtered = useMemo(() => movements.filter(m => {
     const matchType = filter === "all" || m.type === filter;
     const q = search.toLowerCase();
-    const matchSearch = !q || m.productName?.toLowerCase().includes(q) || m.fromLocationName?.toLowerCase().includes(q) || m.toLocationName?.toLowerCase().includes(q) || m.storeProductName?.toLowerCase().includes(q) || m.reason?.toLowerCase().includes(q);
+    const matchSearch = !q || m.sku?.toLowerCase().includes(q) || m.productName?.toLowerCase().includes(q) || m.fromLocationName?.toLowerCase().includes(q) || m.toLocationName?.toLowerCase().includes(q) || m.storeProductName?.toLowerCase().includes(q) || m.reason?.toLowerCase().includes(q);
     return matchType && matchSearch;
   }), [movements, filter, search]);
 
@@ -30,7 +31,7 @@ export default function HistorialTab({ movements }) {
       <div className="flex flex-wrap gap-2 items-center">
         <div className="relative flex-1 min-w-36">
           <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"/>
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar…"
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Filtrar resultados por SKU, ubicación o motivo"
             className="w-full pl-8 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"/>
         </div>
         <div className="flex gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700 overflow-x-auto max-w-full">
@@ -55,7 +56,7 @@ export default function HistorialTab({ movements }) {
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState icon={<History size={28}/>} msg="Sin movimientos registrados." />
+        !loading && <EmptyState icon={<History size={28}/>} msg="Sin movimientos para estos filtros." />
       ) : (
         <div className="space-y-2">
           {filtered.map((m, i) => {
@@ -75,7 +76,7 @@ export default function HistorialTab({ movements }) {
                     </div>
                     <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-500">
                       <span className="font-mono font-bold text-amber-400">{m.qty} {m.packName || "und"}</span>
-                      <span>{m.date}{m.time ? ` · ${m.time}` : ""}</span>
+                      <span>{m.date}{movementTime(m) ? ` · ${movementTime(m)}` : ""}</span>
                     </div>
                   </div>
                   <ChevronDown size={14} className={`flex-shrink-0 text-slate-500 transition-transform ${isOpen ? "rotate-180" : ""}`} />

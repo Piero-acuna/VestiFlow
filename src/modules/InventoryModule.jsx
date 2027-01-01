@@ -245,6 +245,7 @@ const InventoryModule = ({ held = {},
     const multiplier = Number(adjustPresentation?.multiplier) || 1;
     const qty = Number(adjustQty) * multiplier;
     if (!adjustQty || qty <= 0) return;
+    if (adjustType==="add" && plan.restockBlock) return setAdjustError(plan.restockBlock);
     setAdjusting(true); setAdjustError("");
     try {
       await adjustProductStock(companyId, selectedProduct.id, { type: adjustType, qty, user: userName });
@@ -345,6 +346,10 @@ const InventoryModule = ({ held = {},
       const minStock = parseFloat(editForm.minStock);
 
       const finalStock = !isNaN(stock) ? stock : editProd.stock;
+      if (finalStock>editProd.stock && plan.restockBlock) {
+        setEditSaving(false);
+        return setEditError(plan.restockBlock);
+      }
       const finalMinStock = !isNaN(minStock) ? minStock : editProd.minStock;
       // BUG QUE ESTO CORRIGE: antes "stock" se guardaba acá mismo, junto con
       // el resto de los campos, en un simple UPDATE — un cambio de stock

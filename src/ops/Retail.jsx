@@ -19,6 +19,11 @@ const modes = [
 ];
 export function Promos({ ctx, products }) {
   const now=useLimaClock();
+  const [past,showPast]=useState(false);
+  const campaigns=ctx.list("promo").filter(p=>p?.data && p.id && p.state!=="deleted")
+    .map(p=>({...p,status:availability(p.data,p.state,now)}));
+  const ended=campaigns.filter(p=>p.status==="Finalizada");
+  const visible=past ? ended : campaigns.filter(p=>p.status!=="Finalizada");
   const [limits,showLimits]=useState(false);
   const [mode, set] = useState("percent");
   const simple = ["2x1", "3x2"].includes(mode),
@@ -169,13 +174,18 @@ export function Promos({ ctx, products }) {
       <PromoCheck company={ctx.company} products={products} revision={ctx.revision} now={now}/>
       <div className="box">
         <h3>Campañas</h3>
-        {ctx.list("promo").filter(p => p?.data && p.id).map(({ data: d, id, state }) => (
+        <div className="flex gap-2 flex-wrap mb-3">
+          <button type="button" aria-pressed={!past} onClick={()=>showPast(false)}>En curso y programadas ({campaigns.length-ended.length})</button>
+          <button type="button" aria-pressed={past} onClick={()=>showPast(true)}>Finalizadas ({ended.length})</button>
+        </div>
+        {!visible.length && <p className="text-sm text-slate-400">{past?"No hay campañas finalizadas.":"No hay campañas vigentes ni programadas."}</p>}
+        {visible.map(({ data: d, id, state,status }) => (
           <div key={id} className="row item">
             <div>
               <b>{d.name || "Promoción sin nombre"}</b> · {modes.find((x) => x[0] === d.mode)?.[1]}{" "}
               {["2x1", "3x2"].includes(d.mode) ? "" : d.value}
               <small>
-                {availability(d,state,now)} · {d.start} — {d.end} · {d.startHour || d.endHour ? (d.startHour||"00:00")+" a "+(d.endHour||"fin del día")+" (Lima)" : "Todo el día"}
+                {status} · {d.start} — {d.end} · {d.startHour || d.endHour ? (d.startHour||"00:00")+" a "+(d.endHour||"fin del día")+" (Lima)" : "Todo el día"}
                 {" · Mín. "}{ruleMinimum(d)} uds. · {money(d.minimum)}
                 {d.limit && Number(d.limit)>0 ? " · Límite de "+d.limit+" tickets" : ""}
                 {d.margin && " · Margen mínimo "+d.margin+"%"}
@@ -184,12 +194,17 @@ export function Promos({ ctx, products }) {
                 {[d.category,d.brand,d.size,d.color].filter(Boolean).map(v=>" · "+v).join("")}
               </small>
             </div>
-            <button
-              disabled={ctx.busy}
-              onClick={() => ctx.send("toggle", { id })}
-            >
-              {state === "active" ? "Pausar" : "Reactivar"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {!past && <button type="button" disabled={ctx.busy} onClick={()=>ctx.send("toggle",{id})}>
+                {state==="active"?"Pausar":"Reactivar"}
+              </button>}
+              <button type="button" className="vf-promo-delete" disabled={ctx.busy}
+                aria-label={"Eliminar promoción "+(d.name || "sin nombre")}
+                onClick={()=>{
+                  if(window.confirm("¿Eliminar la promoción «"+(d.name || "sin nombre")+"»? Las ventas anteriores conservarán sus descuentos."))
+                    void ctx.send("remove_promo",{id});
+                }}>Eliminar</button>
+            </div>
           </div>
         ))}
       </div>

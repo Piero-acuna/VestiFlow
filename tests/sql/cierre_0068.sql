@@ -51,9 +51,9 @@ begin
  end loop;
  insert into platform_admins(user_id) values(c) on conflict do nothing;
  insert into subscription_payments(company_id,gateway,amount_cents,currency_code,status,created_at)
- values(c,'culqi',4900,'PEN','pending',now()-interval '30 minutes') returning id into pay;
+ values(c,'culqi',5990,'PEN','pending',now()-interval '30 minutes') returning id into pay;
  insert into subscription_payments(company_id,gateway,amount_cents,currency_code,status,created_at)
- select c,'culqi',4900,'PEN','pending',now()-interval '1 minute' from generate_series(1,101);
+ select c,'culqi',5990,'PEN','pending',now()-interval '1 minute' from generate_series(1,101);
  r:=vf_ops(c,'admin');
  assert (select (x->>'review')::int from jsonb_array_elements(r->'companies') x where x->>'id'=c::text)=1;
  assert r->'reviewPayments'->0->>'id'=pay::text and jsonb_array_length(r->'reviewPayments')=1;

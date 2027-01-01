@@ -78,7 +78,7 @@ export function useOperations(company) {
     try {
       await ops(company, action, data, request.current.id);
       request.current = null;
-      msg(action === "reserve" ? "Reserva guardada" : "Operación guardada");
+      msg(action === "remove_promo" ? "Promoción eliminada" : action === "reserve" ? "Reserva guardada" : "Operación guardada");
       await reload();
       return true;
     } catch (e) {

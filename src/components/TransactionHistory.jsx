@@ -10,7 +10,7 @@ import { printThermalReceipt } from "../utils/printThermalReceipt";
 import { limaDay, movementTime } from "../utils/historyRetention";
 import { aggregateByPeriod, parseDate } from "../utils/historyPeriods";
 import HistoryFilters from "./HistoryFilters";
-import { filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
+import { saleLabels, filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
 import { useState, useMemo } from "react";
 import {
   ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
@@ -240,7 +240,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
     const rows = filtered.map(t => {
       const base = {
         "Fuente":             t.source,
-        "Promoción": t.raw?.promotionName || "", "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
+        "Promoción": t.raw?.promotionName || "", "Reserva": saleLabels(t.raw).includes("Reserva")?"Sí":"", "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
         "Tipo":               TYPE_LABEL[t.type] || t.type,
         "Fecha":              t.date || "",
         "Hora":               t.time || "",
@@ -579,7 +579,8 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
                       <td className="py-2.5 px-3">
                         <div className="text-slate-200 font-medium">{t.product}</div>
                         <div className="text-slate-500 font-mono">{t.sku}</div>
-                        {canViewFinance && t.raw?.discountAmount>0 && <p className="text-emerald-300">{t.raw.promotionName} · −{formatMoney(t.raw.discountAmount,currencySymbol)}</p>}
+                        {saleLabels(t.raw).map(label=><span key={label} className={`mt-1 mr-1 inline-block rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${label==="Reserva"?"border-sky-500/30 bg-sky-500/10 text-sky-300":"border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>{label}</span>)}
+                        {canViewFinance && t.raw?.discountAmount>0 && <p className="text-emerald-300">−{formatMoney(t.raw.discountAmount,currencySymbol)}</p>}
                         {t.description && <div className="text-slate-500 text-[11px] max-w-xs truncate">{t.description}</div>}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-300">
@@ -599,7 +600,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
                           )}
                         </td>
                       )}
-                      <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}{actorOf(t) && <span className="block text-xs text-slate-400">{actorOf(t)}</span>}</td>
+                      <td className="py-2.5 px-3 hidden md:table-cell text-slate-400">{t.party}{actorOf(t) && actorOf(t)!==t.party && <span className="block text-xs text-slate-400">{actorOf(t)}</span>}</td>
                       <td className="py-2.5 px-3 text-center">
                         {billing?.razonSocial && t.status!=="Cancelado" && ["venta","compra","venta_proveedor"].includes(t.type) && t.amount!=null && canViewFinance && (
                           <div className="flex items-center justify-center gap-1">

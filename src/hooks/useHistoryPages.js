@@ -1,7 +1,7 @@
 import {limaDay} from "../utils/historyRetention";
 import {useEffect, useRef, useState, useMemo} from "react";
 import {supabase, rowsToCamel, subscribeToChannel, uniqueChannelName} from "../services/firestore/shared";
-import {dateWindow} from "../utils/historyFilter";
+import {blankFilters,dateWindow} from "../utils/historyFilter";
 
 const size = 100;
 const localDate = d => d && [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
@@ -62,7 +62,8 @@ export function historyBounds(filters,today){
   return {from,to};
 }
 
-export function useHistoryPages(companyId, filters, canWarehouse, canViewFinance, products) {
+export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, products=[]) {
+  const filters={...blankFilters,...input};
   const [today,setToday]=useState(()=>limaDay(new Date()));
   useEffect(()=>{
     const check=()=>setToday(limaDay(new Date()));
@@ -71,8 +72,8 @@ export function useHistoryPages(companyId, filters, canWarehouse, canViewFinance
     return ()=>{clearInterval(timer);window.removeEventListener("focus",check);};
   },[]);
   const {from,to}=historyBounds(filters,today);
-  const garment=filters.garment.trim();
-  const ids=useMemo(()=>garment ? products.filter(p=>p.name?.toLowerCase().includes(garment.toLowerCase())).map(p=>p.id).join(",") : "",[products,garment]);
+  const garment=(filters.garment || "").trim();
+  const ids=useMemo(()=>garment && filters.source!=="Almacén" ? products.filter(p=>p.name?.toLowerCase().includes(garment.toLowerCase())).map(p=>p.id).join(",") : "",[products,garment,filters.source]);
   const kind = ["compra","venta","devolucion_cliente"].includes(filters.kind) ? filters.kind : "";
   const warehouse = canWarehouse && (!filters.source || filters.source === "Almacén") && !kind;
   const inventory = filters.source !== "Almacén";

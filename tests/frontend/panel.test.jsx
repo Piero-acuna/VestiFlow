@@ -23,7 +23,7 @@ test("Dueño: título, 5 pestañas y datos de Mis Datos", () => {
 
   assert.ok(screen.getByText("Dueño")); assert.ok(screen.getByText("Maya")); assert.ok(screen.getByText("Activo"));
   assert.ok(screen.getByText(/Pagado hasta el/));
-  assert.ok(screen.getByText(/S\/ 149 \/ mes/));
+  assert.ok(screen.getByText(/S\/ 189.90 \/ mes/));
   assert.ok(screen.getByRole("button", { name: "Pagar por adelantado" }));
 });
 
@@ -115,7 +115,7 @@ test("Start conserva los comprobantes internos y restringe equipo, impresora y S
  const {PlanContext}=await import("../../src/components/planContext.js");
  const {quotePlan}=await import("../../src/config/pricing.js");
  render(<PlanContext.Provider value={quotePlan("start")}><PanelPage {...base({billingReady:true,userProfile:{...owner,companyId:"c1"},subscription:{status:"active",paidUntil:future,periods:[{tier:"start",addon:false,at:"2020-01-01"}]}})}/></PlanContext.Provider>);
- assert.match(screen.getByTestId("current-plan").textContent,/Start.*49/);
+ assert.match(screen.getByTestId("current-plan").textContent,/Start.*59.90/);
  fireEvent.click(screen.getByRole("tab",{name:"Equipo"}));
  fireEvent.click(screen.getByRole("button",{name:"Registrar Empleado"}));
  assert.ok(screen.getByText(/Vendedor básico/));

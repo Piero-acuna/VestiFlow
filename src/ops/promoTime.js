@@ -6,11 +6,12 @@ export function ruleMinimum(d){
 }
 export function availability(d,state,now){
   const today=day(now),time=clock.format(now);
+  const end=d.endHour?.length===5 ? d.endHour+":00" : d.endHour;
+  if(today>d.end || (today===d.end && end && time>end)) return "Finalizada";
   if(state!=="active") return "Pausada";
   if(today<d.start) return "Programada";
-  if(today>d.end) return "Finalizada";
   if(d.startHour && time<d.startHour) return "Comienza a las "+d.startHour;
-  if(d.endHour && time>d.endHour.slice(0,5)+":00") return today===d.end?"Finalizada":"Fuera de horario";
+  if(end && time>end) return "Fuera de horario";
   return "En horario";
 }
 export function useLimaClock(){

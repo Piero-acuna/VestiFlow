@@ -29,9 +29,31 @@ import { formatMoney } from "./utils/currency";
 // (`warehouseProducts`) que se gestiona en la pestaña "Mis Productos".
 //
 function WarehouseHistory({companyId}) {
-  const {warehouse_movements:rows,more,loading,error,loadMore} = useHistoryPages(companyId,{source:"Almacén"},true,false);
+  const [filters,setFilters]=useState({garment:"",from:"",to:""});
+  const update=(key,value)=>setFilters(prev=>({...prev,[key]:value}));
+  const invalid=filters.from && filters.to && filters.from>filters.to;
+  const {warehouse_movements:rows,more,loading,error,loadMore}=useHistoryPages(
+    companyId,{...filters,source:"Almacén",period:"Personalizado"},!invalid,false
+  );
   return <>
-    <HistorialTab movements={rows}/>
+    <div className="rounded-xl border border-slate-700 bg-slate-800/50 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-slate-100">Historial de almacén</h3>
+        <button type="button" className="text-sm text-amber-400" onClick={()=>setFilters({garment:"",from:"",to:""})}>Este mes</button>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <label className="text-xs text-slate-300 col-span-2">Nombre de la prenda
+          <input type="search" maxLength={100} value={filters.garment} onChange={e=>update("garment",e.target.value)}
+            placeholder="Buscar en todos los meses" className="mt-1 block w-full rounded-lg bg-slate-900 p-2 text-sm"/>
+        </label>
+        {["from","to"].map(k=><label key={k} className="text-xs text-slate-300">{k==="from"?"Desde":"Hasta"}
+          <input type="date" value={filters[k]} onChange={e=>update(k,e.target.value)} className="mt-1 block w-full min-w-0 rounded-lg bg-slate-900 p-2 text-sm"/>
+        </label>)}
+      </div>
+      {invalid?<p role="alert" className="text-sm text-rose-300">Revisa el orden de las fechas.</p>:
+        <p className="text-xs text-slate-400">Sin filtros se muestra el mes actual. Una fecha busca un día y dos fechas delimitan un periodo.</p>}
+    </div>
+    {!invalid && <HistorialTab movements={rows} loading={loading || error}/>}
     {loading && <p role="status">Cargando movimientos…</p>}
     {error && <p role="alert">No pudimos cargar los movimientos.</p>}
     {more && !loading && <button className="w-full py-3 text-amber-400" onClick={loadMore}>{error ? "Reintentar" : "Cargar movimientos anteriores"}</button>}
@@ -40,7 +62,7 @@ function WarehouseHistory({companyId}) {
 
 export default function WarehouseModule({
   companyId, userName, storeProducts = [], canManage, canViewFinance = false,
-  locations, stock, warehouseProducts, loading,
+  locations = [], stock = [], warehouseProducts = [], loading,
 }) {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;

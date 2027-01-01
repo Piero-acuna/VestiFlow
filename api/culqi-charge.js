@@ -139,9 +139,9 @@ export function createHandler(overrides = {}) {
     if (await d.limit(req, res, { maxHits: 5, windowMs: 60_000, keyPrefix: "culqi-charge:user", identity: caller.id, failOpen: false })) return;
 
     const { token, companyId, tier, addon } = req.body || {};
-    const selected=quotePlan(tier,addon);
-    if (!selected) return res.status(400).json({ok:false,error:"Selecciona un plan vigente antes de pagar."});
-    const amountCents=selected.amount*100;
+    
+    if (!quotePlan(tier,addon)) return res.status(400).json({ok:false,error:"Selecciona un plan vigente antes de pagar."});
+
     if (typeof token !== "string" || !token.trim() || token.length > 200 || typeof companyId !== "string" || !UUID_RE.test(companyId)) {
       return res.status(400).json({ ok: false, error: "Faltan datos del pago." });
     }
@@ -153,7 +153,7 @@ export function createHandler(overrides = {}) {
     // 2. La empresa existe y es de Perú ----------------------------------------
     const { data: company, error: companyErr } = await admin
       .from("companies")
-      .select("id, country")
+      .select("id, country, subscriptions(legacy_pricing)")
       .eq("id", companyId)
       .maybeSingle();
     if (companyErr) {
@@ -169,6 +169,13 @@ export function createHandler(overrides = {}) {
         error: "Vestiflow solo está disponible para empresas registradas en Perú.",
       });
     }
+
+    const sub=Array.isArray(company.subscriptions)?company.subscriptions[0]:company.subscriptions;
+    if(typeof sub?.legacy_pricing!=="boolean") return res.status(503).json({ok:false,error:"No pudimos confirmar tu tarifa. No se realizó ningún cobro."});
+    const selected=quotePlan(tier,addon,sub.legacy_pricing);
+    const amountCents=selected.cents;
+    if ((req.body.expectedCents ?? (sub.legacy_pricing ? amountCents : null)) !== amountCents)
+      return res.status(409).json({ok:false,error:"La tarifa cambió. Recarga la página y revisa el importe antes de pagar."});
 
     // 2b. Tope de intentos desde fuera de Perú: cada intento bloqueado cuesta un cobro + reembolso.
     try {

@@ -23,6 +23,18 @@ export function dateWindow(f, now = new Date()) {
   return [start,end];
 }
 
+export function saleLabels(raw){
+  if(raw?.type!=="venta") return [];
+  const labels=[];
+  if(raw.hasPromotion ?? (raw.promotionName && raw.promotionName!=="Manual")){
+    labels.push("Promoción · "+(raw.promotionName || "Aplicada"));
+  }else if(raw.promotionName==="Manual"){
+    labels.push("Descuento manual");
+  }
+  if(raw.isReservation ?? (Number(raw.paymentSplit?.["Saldo aplicado"])>0 || raw.paymentMethod==="Saldo aplicado")) labels.push("Reserva");
+  return labels;
+}
+
 export function filterHistory(rows, filters, now = new Date()) {
   const f = {...blankFilters,...filters,period:filters.period || "Todo"};
   const [start,end] = dateWindow(f,now);
@@ -40,7 +52,7 @@ export function filterHistory(rows, filters, now = new Date()) {
       d.setHours(0,0,0,0);
       if ((start && d < start) || (end && d > end)) return false;
     }
-    return !q || [t.product,t.sku,t.description,t.party,t.note,actorOf(t),t.raw?.receiptNumber]
+    return !q || [t.product,t.sku,t.description,t.party,t.note,actorOf(t),t.raw?.receiptNumber,...saleLabels(t.raw)]
       .some(v => normalize(v).includes(q));
   });
 }

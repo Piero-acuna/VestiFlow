@@ -29,10 +29,10 @@ export function movementTime(row){
   return stamp && Number.isFinite(Date.parse(stamp)) ? clock.format(new Date(stamp)) : "";
 }
 export function salesCsv(rows){
-  return "\ufeff"+[["Registro","Fecha","Hora","Tipo","SKU","Prenda","Cantidad","Precio unitario","Descuento","Total (S/)","Pago","Promoción","Ticket","ID","Estado"],
+  return "\ufeff"+[["Registro","Fecha","Hora","Tipo","SKU","Prenda","Cantidad","Precio unitario","Descuento","Total (S/)","Pago","Promoción","Reserva","Ticket","ID","Estado"],
     ...rows.map(r=>[limaDay(new Date(r.created_at)),r.date,movementTime(r),
       ({venta:"Venta",compra:"Compra",devolucion_cliente:"Devolución",venta_proveedor:"Venta a proveedor"})[r.type]||r.type,
-      r.sku,r.product,r.qty,r.unit_price,r.discount_amount,r.total,r.payment_method,r.promotion_name,r.ticket_id,r.id,r.status])
+      r.sku,r.product,r.qty,r.unit_price,r.discount_amount,r.total,r.payment_method,r.promotion_name,r.is_reservation?"Sí":"",r.ticket_id,r.id,r.status])
   ].map(line=>line.map(value).join(";")).join("\r\n");
 }
 export async function readSales(client,company,table,from,until,notice=false){

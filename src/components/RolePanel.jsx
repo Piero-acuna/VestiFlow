@@ -420,9 +420,9 @@ function SubscriptionSection({ subscription, isBlocked, trialDaysLeft, companyId
       </div>
       <p className="text-[11px] text-slate-400 mb-2" data-testid="current-plan">
         {subscription?.status==="trial" || (current.pending.length && trialEnd.getTime()>now) ? "Prueba gratis · Acceso completo" :
-          "Plan "+current.name+" · S/ "+current.amount+" / mes"+(current.sunat?" · SUNAT incluida":"")}
+          "Plan "+current.name+" · S/ "+current.amount.toFixed(2)+" / mes"+(current.sunat?" · SUNAT incluida":"")}
       </p>
-      {current.pending.map(p=><p key={p.at} className="text-xs text-emerald-300 mb-2">Desde el {datePE(new Date(p.at))} · {quotePlan(p.tier,p.addon).name}{p.addon?" + SUNAT":""} · S/ {quotePlan(p.tier,p.addon).amount}</p>)}
+      {current.pending.map(p=><p key={p.at} className="text-xs text-emerald-300 mb-2">Desde el {datePE(new Date(p.at))} · {quotePlan(p.tier,p.addon).name}{p.addon?" + SUNAT":""} · S/ {quotePlan(p.tier,p.addon,current.legacy).amount.toFixed(2)}</p>)}
 
       {subscription?.status==="trial" && trialDaysLeft>0 && <div className="rounded-lg bg-emerald-500/10 text-emerald-200 p-3 my-3 text-xs">
         <strong>Paga hoy y conserva tu prueba gratis</strong>

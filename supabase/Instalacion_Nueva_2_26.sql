@@ -11445,3 +11445,176 @@ begin
     raise exception 'Versión no reconocida de create_company. Revisar antes de cambiar la prueba.';
   end if;
 end $trial$;
+-- Conservar los tickets y el nombre pactado en cada venta.
+do $migration$
+declare
+ def text:=pg_get_functiondef('public.vf_ops(uuid,text,jsonb,uuid)'::regprocedure);
+ olddef text;
+ patch record;
+begin
+ if strpos(def,'/* vf0076 */')>0 then return;end if;
+ for patch in select * from (values
+ ($a$'promo','toggle','reserve'$a$,$b$'promo','toggle','remove_promo','reserve'$b$),
+ ($a$kind='promo' and (own or sell)$a$,$b$kind='promo' and state<>'deleted' and (own or sell)$b$),
+ ($a$elsif a='toggle' and own then$a$,$b$elsif a='remove_promo' and own then /* vf0076 */
+    update vf_records set state='deleted' where tenant=c and id=rid and kind='promo' and state in ('active','paused');
+    if not found then raise exception 'La promoción ya no está disponible.'; end if;
+    outp:=jsonb_build_object('removed',true);
+ elsif a='toggle' and own then$b$),
+ ($a$end where id=rid and tenant=c and kind='promo';$a$,$b$end where id=rid and tenant=c and kind='promo' and state in ('active','paused')
+      and ((data->>'end')::date + coalesce(nullif(data->>'endHour','')::time,time '23:59:59.999999')) >= (now() at time zone 'America/Lima');$b$)
+ ) v(src,dst) loop
+  olddef:=def;
+  def:=replace(def,patch.src,patch.dst);
+  if olddef=def then raise exception 'Revisar versión de vf_ops antes de instalar 0076';end if;
+ end loop;
+ execute def;
+end $migration$;
+
+-- Solo dos indicadores, sin exponer información del cliente ni el contenido del ticket.
+create or replace view vf_costos_internos.ticket_flags with (security_barrier=true) as
+ select tenant,id, (data->>'hold' is not null) as is_reservation,
+ (data->>'campaign' is not null) as has_promotion
+ from public.vf_records
+ where kind='ticket' and tenant=(select public.my_company_id())
+ and (select public.is_subscription_active(public.my_company_id()))
+ and ((select public.has_perm(public.my_company_id(),'registrar_ventas'))
+   or (select public.has_perm(public.my_company_id(),'ver_metricas_financieras')));
+revoke all on vf_costos_internos.ticket_flags from public,anon,authenticated;
+grant select on vf_costos_internos.ticket_flags to authenticated;
+do $view$
+declare original text;
+begin
+ if exists(select from pg_attribute where attrelid='public.vf_read_transactions'::regclass and attname='is_reservation' and not attisdropped) then return;end if;
+ original:=rtrim(pg_get_viewdef('public.vf_read_transactions'::regclass),E'; \n\t');
+ execute format($v$create or replace view public.vf_read_transactions with (security_invoker=true,security_barrier=true) as
+ select t.*, flags.is_reservation,flags.has_promotion from (%s) t
+ left join lateral (
+  select f.is_reservation,f.has_promotion from vf_costos_internos.ticket_flags f
+  where t.type='venta' and f.tenant=t.company_id and f.id=t.ticket_id offset 0
+ ) flags on true$v$,original);
+end $view$;
+notify pgrst,'reload schema';
+-- Las suscripciones existentes conservan su tarifa incluso al cambiar de nivel.
+alter table public.subscriptions add column if not exists legacy_pricing boolean not null default true;
+alter table public.subscriptions alter column legacy_pricing set default false;
+alter table public.subscription_payments drop constraint vf_pending_price;
+alter table public.subscription_payments add constraint vf_pending_price check
+(status<>'pending' or (amount_cents is not null and amount_cents in
+(4900,7400,9900,12400,14900,5990,8980,11990,14980,18990))) not valid;
+
+-- Evita nuevos cobros de una versión anterior con una tarifa incompatible.
+create or replace function public.vf_check_price() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.status='pending' and (new.amount_cents in (4900,7400,9900,12400,14900))
+   is distinct from (select legacy_pricing from public.subscriptions where company_id=new.company_id)
+ then raise exception 'Tarifa desactualizada. Actualiza la página antes de pagar.' using errcode='23514'; end if;
+ return new;
+end $$;
+revoke all on function public.vf_check_price() from public,anon,authenticated;
+drop trigger if exists vf_check_price on public.subscription_payments;
+create trigger vf_check_price before insert on public.subscription_payments for each row execute function public.vf_check_price();
+
+do $patch$
+declare
+ f text:=pg_get_functiondef('public.apply_subscription_payment(uuid,text,text,integer,text,integer,uuid)'::regprocedure);
+ a text:=pg_get_functiondef('public.vf_ops(uuid,text,jsonb,uuid)'::regprocedure);
+begin
+ if strpos(f,'18990')=0 then
+ f:=replace(f,'4900,7400,9900,12400,14900','4900,7400,9900,12400,14900,5990,8980,11990,14980,18990');
+ f:=replace(replace(replace(f,'(4900,7400)','(4900,7400,5990,8980)'),'(9900,12400)','(9900,12400,11990,14980)'),'(7400,12400)','(7400,12400,8980,14980)');
+ if strpos(f,'18990')=0 or strpos(f,'7400,12400,8980')=0 or strpos(f,'7400,5990')=0 or strpos(f,'12400,11990')=0 then raise exception 'Revisar versión de pagos'; end if;
+ execute f;
+ end if;
+ if strpos(a,'s.legacy_pricing')=0 then
+ a:=replace(a,'s.status,s.periods,s.paid_until','s.status,s.periods,s.legacy_pricing,s.paid_until');
+ if strpos(a,'s.legacy_pricing')=0 then raise exception 'Revisar versión de administración'; end if;
+ execute a;
+ end if;
+end $patch$;
+notify pgrst,'reload schema';
+-- La cuota limita variantes. En el límite exacto aún se permite reponer.
+create or replace function vf_costos_internos.exceso_catalogo(c uuid)
+returns boolean language plpgsql stable security definer set search_path='' as $$
+declare tier text:=public.vf_tier(c);
+begin
+ if tier='max' then return false; end if;
+ if tier='start' then
+  return exists(select 1 from public.products where company_id=c offset 200 limit 1);
+ end if;
+ -- La mayoría de tiendas no requiere agrupar SKU. Acotar los escaneos por lado.
+ if exists(select 1 from public.products where company_id=c offset 400 limit 1)
+ or exists(select 1 from public.warehouse_products where company_id=c offset 400 limit 1)
+ then return true; end if;
+ return (with items as (
+   select nullif(lower(btrim(sku)),'') k,true piso from public.products where company_id=c
+   union all
+   select nullif(lower(btrim(sku)),''),false from public.warehouse_products where company_id=c
+ ), grupos as (
+   select case when k is null then count(*) else greatest(count(*) filter(where piso),count(*) filter(where not piso)) end n
+   from items group by k
+ ) select coalesce(sum(n),0)>400 from grupos);
+end $$;
+revoke all on function vf_costos_internos.exceso_catalogo(uuid) from public,anon,authenticated;
+
+-- Autorización privada de un solo uso. Se crea y consume dentro de la misma
+-- transacción de devolución. No se aceptan banderas enviadas por el navegador.
+create table if not exists vf_costos_internos.retorno_stock(
+ operacion xid8 primary key, empresa uuid not null, producto uuid not null, cantidad numeric not null check(cantidad>0)
+);
+revoke all on vf_costos_internos.retorno_stock from public,anon,authenticated;
+alter table vf_costos_internos.retorno_stock enable row level security;
+
+create or replace function vf_costos_internos.validar_reposicion()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if not vf_costos_internos.exceso_catalogo(new.company_id) then return new; end if;
+ if tg_table_name='products' and tg_op='UPDATE' then
+  delete from vf_costos_internos.retorno_stock where operacion=pg_current_xact_id()
+   and empresa=new.company_id and producto=new.id and cantidad=new.stock-old.stock;
+  if found then return new; end if;
+ end if;
+ raise exception 'Superaste el límite de variantes. Puedes vender y registrar devoluciones. Para reponer, reduce el catálogo o mejora tu plan.';
+end $$;
+revoke all on function vf_costos_internos.validar_reposicion() from public,anon,authenticated;
+drop trigger if exists vf_reponer on public.products;
+create trigger vf_reponer after update on public.products for each row
+ when(new.stock>coalesce(old.stock,0)) execute function vf_costos_internos.validar_reposicion();
+-- AFTER evita tratar la rama UPDATE de un UPSERT como una entrada.
+drop trigger if exists vf_reponer on public.warehouse_stock;
+create trigger vf_reponer after update on public.warehouse_stock for each row
+ when(new.qty>coalesce(old.qty,0)) execute function vf_costos_internos.validar_reposicion();
+drop trigger if exists vf_entrada on public.warehouse_stock;
+create trigger vf_entrada after insert on public.warehouse_stock for each row
+ when(new.qty>0) execute function vf_costos_internos.validar_reposicion();
+
+do $patch$
+declare
+ f text:=pg_get_functiondef('public.record_customer_return(uuid,uuid,numeric,boolean,text,text,text,date,text,uuid)'::regprocedure);
+ cap text:=pg_get_functiondef('public.vf_limits()'::regprocedure);
+begin
+ if strpos(f,'/* vf0078 */')=0 then
+ f:=replace(f,'v_new := v_stock + p_qty;', $return$
+    v_new := v_stock + p_qty;
+    /* vf0078 */
+    if vf_costos_internos.exceso_catalogo(p_company) then
+      insert into vf_costos_internos.retorno_stock values(pg_current_xact_id(),p_company,v_product_id,p_qty);
+    end if;$return$);
+ if strpos(f,'/* vf0078 */')=0 then raise exception 'Revisar versión de devoluciones'; end if;
+ execute f;
+ end if;
+ if strpos(cap,'/* vf0078 */')=0 then
+ cap:=replace(cap,'if used>=400 and new_delta=1', $cap$
+     /* vf0078 */ if used>400 and (tg_op='INSERT' or old.company_id<>c) then
+       raise exception 'Superaste las 400 variantes de Pro. Reduce tu catálogo o mejora a Max.';
+     end if;
+     if used>=400 and new_delta=1$cap$);
+ if strpos(cap,'/* vf0078 */')=0 then raise exception 'Revisar versión del catálogo'; end if;
+ execute cap;
+ end if;
+end $patch$;
+
+-- Los lotes sin clasificar ya representan una compra, aunque aún no tengan SKU.
+drop trigger if exists vf_entrada_lote on public.assorted_lots;
+create trigger vf_entrada_lote after insert on public.assorted_lots for each row
+ execute function vf_costos_internos.validar_reposicion();

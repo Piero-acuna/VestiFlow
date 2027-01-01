@@ -168,7 +168,7 @@ export default function BillingTab({ billing, onSave, companyId, companyName }) 
       )}
 
       </fieldset>
-      {!plan.sunat && <Upgrade>Para emitir comprobantes electrónicos, agrega SUNAT por S/ 25 al mes o elige Max. Los comprobantes internos siguen disponibles.</Upgrade>}
+      {!plan.sunat && <Upgrade>Para emitir comprobantes electrónicos, agrega SUNAT por S/ {plan.extra.toFixed(2)} al mes o elige Max. Los comprobantes internos siguen disponibles.</Upgrade>}
       {companyId && plan.sunat && <EinvoiceSettings key={companyId} companyName={companyName} companyId={companyId} />}
       {companyId && plan.sunat && <EinvoiceDocuments owner companyId={companyId} />}
     </div>

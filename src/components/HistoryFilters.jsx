@@ -44,7 +44,7 @@ export default function HistoryFilters({rows, filters, onChange, labels, onExpor
       <div className="hh-controls">
         <label className="hh-field col-span-2 lg:col-span-1">Filtrar resultados
           <span className="relative block"><Search size={16} className="absolute left-3 top-3 text-slate-400"/>
-          <input type="search" style={{paddingLeft:36}} placeholder="Producto, SKU o cliente" value={filters.search} onChange={e=>set("search",e.target.value)}/></span>
+          <input type="search" style={{paddingLeft:36}} placeholder="Prenda, SKU, cliente, reserva o promoción" value={filters.search} onChange={e=>set("search",e.target.value)}/></span>
         </label>
         {select("source","Fuente", plan.advanced ? ["Inventario","Almacén","Proveedores"] : ["Inventario"])}
         {select("kind","Operación",[...options(t=>t.type),"venta","compra","devolucion_cliente","cancel"])}

@@ -20,7 +20,7 @@ export const makeReq = (body, method = "POST", headers = {}) => ({ method, heade
 export function makeAdmin(o = {}) {
   const st = {
     payments: new Map(), tokens: new Set(), updates: [], rpc: [], applyCalls: 0,
-    company: "company" in o ? o.company : { id: CID, country: "PE" },
+    company: "company" in o ? o.company : { id: CID, country: "PE", subscriptions:{legacy_pricing:true} },
   };
   class Q {
     constructor(table) { this.table = table; this.filters = {}; }

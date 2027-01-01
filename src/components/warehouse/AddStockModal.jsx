@@ -10,6 +10,7 @@ import { addWarehouseMovement } from "../../services/firestoreService";
 import { logAndGetErrorMessage } from "../../utils/errors";
 import { calcUnitsFromPacks } from "../../utils/packaging";
 
+import {usePlan} from "../planContext";
 export default function AddStockModal({ product, locations, companyId, userName, onClose }) {
   const [locationId, setLocationId] = useState("");
   const [packCount,   setPackCount]  = useState("");
@@ -17,7 +18,9 @@ export default function AddStockModal({ product, locations, companyId, userName,
   const [saving,       setSaving]    = useState(false);
   const [error,        setError]     = useState("");
 
+  const {restockBlock}=usePlan();
   async function handleAdd() {
+    if(restockBlock) return setError(restockBlock);
     if (!locationId) { setError("Selecciona una ubicación."); return; }
     if (!packCount || Number(packCount) <= 0) { setError(product.unitType === "peso" ? "Ingresa una cantidad de Kg válida." : "Ingresa una cantidad de empaques válida."); return; }
     setError(""); setSaving(true);

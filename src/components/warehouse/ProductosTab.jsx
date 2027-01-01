@@ -25,6 +25,7 @@ import AddStockModal from "./AddStockModal";
 import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
 
+import {usePlan} from "../planContext";
 export default function ProductosTab({ canViewFinance = false, warehouseProducts, stockByProduct, locations, userName, companyId }) {
   const { companyCurrency } = useAuth();
   const currencySymbol = companyCurrency.currencySymbol;
@@ -81,6 +82,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
 
   async function handleSave() {
     if (!form.name.trim())              { setError("El nombre es obligatorio."); return; }
+    if(!editItem && restockBlock) return setError(restockBlock);
     const isGarment = !!editItem?.styleId;
     if (isGarment) {
       // Prenda con variantes: solo identidad, código y precio (empaque fijo "Prenda ×1").
@@ -146,7 +148,9 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
     try { await deleteWarehouseProduct(companyId, p.id); } catch (e) { alert(logAndGetErrorMessage(e, "Error al eliminar producto de almacén:", "No se pudo eliminar el producto.")); }
   }
 
+  const {restockBlock}=usePlan();
   async function handleMoveLocation(p, stockRow) {
+    if(restockBlock) return setError(restockBlock);
     if (!moveTarget || moveTarget === stockRow.locationId) return;
     const targetLoc = locations.find(l => l.id === moveTarget);
     setSaving(true); setError("");

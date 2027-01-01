@@ -16,6 +16,7 @@ import { Lock, CreditCard, Loader2, AlertCircle, CheckCircle2 } from "lucide-rea
 import { logAndGetErrorMessage, parseJsonResponse } from "../utils/errors";
 
 import { PlanDetails,PlanLink } from "./PlanDetails";
+import {usePlan} from "./planContext";
 import { quotePlan } from "../config/pricing";
 
 const CULQI_SCRIPT_URL = "https://checkout.culqi.com/js/v4";
@@ -36,7 +37,8 @@ function loadCulqiScript() {
 export default function PaywallScreen({ isOwner, companyId, companyName, getIdToken, reason, embedded = false, initial }) {
   const [tier,choose]=useState(initial?.tier || "pro");
   const [addon,setAddon]=useState(initial?.addon || false);
-  const plan=quotePlan(tier,addon);
+  const active=usePlan();
+  const plan=quotePlan(tier,addon,active.legacy);
   const [status, setStatus] = useState("idle"); // idle | loading-widget | charging | review | error | success
   const [errorMsg, setErrorMsg] = useState("");
   const callbackRef = useRef(null);
@@ -72,7 +74,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
       window.Culqi.settings({
         title: companyName || "Vestiflow",
         currency: "PEN",
-        amount: plan.amount*100,
+        amount: plan.cents,
       });
       window.Culqi.options({
         lang: "auto",
@@ -93,7 +95,7 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
           const res = await fetch("/api/culqi-charge", {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({ token, companyId,tier,addon }),
+            body: JSON.stringify({ token, companyId,tier,addon,expectedCents:plan.cents }),
           });
           const data = await parseJsonResponse(res);
           if (res.status === 502 && data.reference) {
@@ -129,9 +131,10 @@ export default function PaywallScreen({ isOwner, companyId, companyName, getIdTo
   const selector=!["success","charging"].includes(status)&&<fieldset disabled={status==="review"||status==="loading-widget"} className="min-w-0 w-full max-w-5xl mb-4 space-y-3 text-sm">
     <legend className="font-semibold mb-3 text-white">Elige tu próximo periodo de 30 días</legend>
     <PlanDetails selected={tier} onSelect={value=>{choose(value);setAddon(false);}}/>
-    {tier!=="max"&&<label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={addon} onChange={e=>setAddon(e.target.checked)}/>Agregar facturación electrónica SUNAT por S/ 25 al mes</label>}
-    <p className="text-slate-300">Plan {plan.name}{plan.sunat?" con SUNAT":""} · S/ {plan.amount} por 30 días. El cambio se activa al terminar los días vigentes, sin prorrateo.</p>
-    {tier!=="max"&&<p className="text-xs text-slate-400">Si hay más usuarios que cupos, conservan acceso el dueño y los empleados activos más antiguos. {tier==="start"&&"Antes del cambio, resuelve las reservas y los turnos pendientes. "}Si alcanzas las {plan.variants} variantes, podrás vender las existentes. Para añadir otras, libera cupos o mejora tu plan.</p>}
+    {tier!=="max"&&<label className="flex items-center gap-2 text-amber-200"><input type="checkbox" checked={addon} onChange={e=>setAddon(e.target.checked)}/>Agregar facturación electrónica SUNAT por S/ {plan.extra.toFixed(2)} al mes</label>}
+    <p className="text-slate-300">Plan {plan.name}{plan.sunat?" con SUNAT":""} · S/ {plan.amount.toFixed(2)} por 30 días. El cambio se activa al terminar los días vigentes, sin prorrateo.</p>
+    {plan.legacy && <p className="text-sm text-emerald-300">Conservas tu tarifa anterior al renovar o cambiar de plan.</p>}
+    {tier!=="max"&&<p className="text-xs text-slate-400">Se conservan tus datos. Si hay más usuarios que cupos, conservan acceso el dueño y los empleados activos más antiguos. {tier==="start"&&"Antes del cambio, resuelve las reservas y los turnos pendientes. Almacén, proveedores, promociones y reservas quedarán bloqueados. "}Si superas las {plan.variants} variantes, podrás vender y registrar devoluciones. Para reponer stock, reduce el catálogo a {plan.variants} variantes o mejora tu plan. Las prendas agotadas también cuentan. {!plan.sunat && "Sin el adicional SUNAT no podrás emitir comprobantes electrónicos."}</p>}
   </fieldset>;
   if (embedded) {
     if (!isOwner) {
