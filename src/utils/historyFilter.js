@@ -23,12 +23,20 @@ export function dateWindow(f, now = new Date()) {
   return [start,end];
 }
 
+export function linePromotion(row){
+  const discount=row?.discountAmount ?? row?.discount_amount;
+  if(discount!=null && !(Number(discount)>0)) return "";
+  return row?.promotionName || row?.promotion_name || "";
+}
+
 export function saleLabels(raw){
   if(raw?.type!=="venta") return [];
   const labels=[];
-  if(raw.hasPromotion ?? (raw.promotionName && raw.promotionName!=="Manual")){
-    labels.push("Promoción · "+(raw.promotionName || "Aplicada"));
-  }else if(raw.promotionName==="Manual"){
+  const name=linePromotion(raw);
+  const discounted=raw.discountAmount==null || Number(raw.discountAmount)>0;
+  if(discounted && (raw.hasPromotion ?? (name && name!=="Manual"))){
+    labels.push("Promoción · "+(name || "Aplicada"));
+  }else if(name==="Manual"){
     labels.push("Descuento manual");
   }
   if(raw.isReservation ?? (Number(raw.paymentSplit?.["Saldo aplicado"])>0 || raw.paymentMethod==="Saldo aplicado")) labels.push("Reserva");

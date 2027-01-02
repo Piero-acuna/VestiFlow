@@ -10,7 +10,7 @@ import { printThermalReceipt } from "../utils/printThermalReceipt";
 import { limaDay, movementTime } from "../utils/historyRetention";
 import { aggregateByPeriod, parseDate } from "../utils/historyPeriods";
 import HistoryFilters from "./HistoryFilters";
-import { saleLabels, filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
+import { linePromotion, saleLabels, filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
 import { useState, useMemo } from "react";
 import {
   ArrowUpCircle, ArrowDownCircle, BarChart2, TrendingUp,
@@ -240,7 +240,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
     const rows = filtered.map(t => {
       const base = {
         "Fuente":             t.source,
-        "Promoción": t.raw?.promotionName || "", "Reserva": saleLabels(t.raw).includes("Reserva")?"Sí":"", "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
+        "Promoción": linePromotion(t.raw), "Reserva": saleLabels(t.raw).includes("Reserva")?"Sí":"", "Responsable": actorOf(t), "Pago": methodOf(t), "Estado": t.status || "",
         "Tipo":               TYPE_LABEL[t.type] || t.type,
         "Fecha":              t.date || "",
         "Hora":               t.time || "",

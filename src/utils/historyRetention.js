@@ -1,3 +1,4 @@
+import {linePromotion} from "./historyFilter.js";
 const lima = new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Lima"});
 export const limaDay = time => lima.format(time);
 const iso = d=>d.toISOString().slice(0,10);
@@ -24,15 +25,20 @@ const value = v => {
 const clock=new Intl.DateTimeFormat("es-PE",{timeZone:"America/Lima",hourCycle:"h23",hour:"2-digit",minute:"2-digit"});
 export function movementTime(row){
   const time=String(row.time??"").trim();
-  if(time) return /^([01]\d|2[0-3]):[0-5]\d(:\d\d(\.\d+)?)?$/.test(time)?time.slice(0,5):time;
   const stamp=row.createdAt ?? row.created_at;
+  // Las devoluciones antiguas podían guardar la hora UTC junto con la fecha de Lima.
+  if(row.type==="devolucion_cliente" && stamp && Number.isFinite(Date.parse(stamp))){
+    const created=new Date(stamp);
+    if(time.slice(0,5)===created.toISOString().slice(11,16) && (!row.date || row.date===limaDay(created))) return clock.format(created);
+  }
+  if(time) return /^([01]\d|2[0-3]):[0-5]\d(:\d\d(\.\d+)?)?$/.test(time)?time.slice(0,5):time;
   return stamp && Number.isFinite(Date.parse(stamp)) ? clock.format(new Date(stamp)) : "";
 }
 export function salesCsv(rows){
   return "\ufeff"+[["Registro","Fecha","Hora","Tipo","SKU","Prenda","Cantidad","Precio unitario","Descuento","Total (S/)","Pago","Promoción","Reserva","Ticket","ID","Estado"],
     ...rows.map(r=>[limaDay(new Date(r.created_at)),r.date,movementTime(r),
       ({venta:"Venta",compra:"Compra",devolucion_cliente:"Devolución",venta_proveedor:"Venta a proveedor"})[r.type]||r.type,
-      r.sku,r.product,r.qty,r.unit_price,r.discount_amount,r.total,r.payment_method,r.promotion_name,r.is_reservation?"Sí":"",r.ticket_id,r.id,r.status])
+      r.sku,r.product,r.qty,r.unit_price,r.discount_amount,r.total,r.payment_method,linePromotion(r),r.is_reservation?"Sí":"",r.ticket_id,r.id,r.status])
   ].map(line=>line.map(value).join(";")).join("\r\n");
 }
 export async function readSales(client,company,table,from,until,notice=false){

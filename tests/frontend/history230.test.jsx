@@ -130,3 +130,20 @@ test("La pantalla cambia a consulta histórica y vuelve al mes actual al limpiar
   fireEvent.click(screen.getByText("Limpiar filtros"));
   assert.deepEqual(historyBounds(filters,"2026-12-28"),{from:"2026-12-01",to:"2026-12-28"});
 });
+
+test("La oferta solo identifica la prenda con descuento y conserva la reserva",async()=>{
+ const {saleLabels,linePromotion}=await import("../../src/utils/historyFilter");
+ const raw={type:"venta",hasPromotion:true,promotionName:"Oferta",discountAmount:0,isReservation:true};
+ assert.deepEqual(saleLabels(raw),["Reserva"]);
+ assert.deepEqual(saleLabels({...raw,discountAmount:50}),["Promoción · Oferta","Reserva"]);
+ assert.equal(linePromotion(raw),"");
+ assert.equal(filterHistory([{raw}],{search:"Oferta"}).length,0);
+ assert.equal(salesCsv([{type:"venta",created_at:"2027-01-02T03:14:00Z",discount_amount:0,promotion_name:"Oferta"}]).includes("Oferta"),false);
+});
+test("Hora de devolución en Lima, sin restar dos veces ni alterar horas elegidas",()=>{
+ const row={type:"devolucion_cliente",date:"2027-01-01",createdAt:"2027-01-02T03:14:00Z"};
+ assert.equal(movementTime({...row,time:"03:14"}),"22:14");
+ assert.equal(movementTime({...row,time:"22:14"}),"22:14");
+ assert.equal(movementTime({...row,time:"10:30"}),"10:30");
+ assert.equal(movementTime({...row,type:"compra",time:"03:14"}),"03:14");
+});
