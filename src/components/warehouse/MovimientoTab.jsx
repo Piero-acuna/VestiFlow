@@ -1,4 +1,4 @@
-// Movimientos manuales de almacén. Las entradas se registran en Mis productos.
+// Movimientos manuales de almacén. Las entradas se registran en Mis variantes.
 import { createPortal } from "react-dom";
 import NewGarmentModal from "../inventory/NewGarmentModal";
 import { useState, useRef } from "react";
@@ -243,7 +243,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
                 </div>
               )}
               {form.productSearch && !form.product && filtered.length === 0 && (
-                <p className="text-[11px] text-slate-500 mt-1.5">Sin resultados. Crea el producto primero en "Mis Productos".</p>
+                <p className="text-[11px] text-slate-500 mt-1.5">Sin resultados. Crea la variante primero en "Mis variantes".</p>
               )}
             </div>
           </div>

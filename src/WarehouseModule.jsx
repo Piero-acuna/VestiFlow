@@ -7,7 +7,7 @@ import { exportToExcel } from "./utils/exportExcel";
 import WarehouseValues from "./components/WarehouseValues";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/WarehouseModule.jsx
-// Módulo completo de Almacén: orquesta las 4 pestañas (Mapa, Mis Productos,
+// Módulo completo de Almacén: orquesta las 4 pestañas (Mapa, Mis variantes,
 // Registrar Movimiento, Historial), cada una en su propio archivo bajo
 // src/components/warehouse/. Este archivo solo se encarga de: cargar los
 // datos en tiempo real (useWarehouseData), agrupar el stock por ubicación y
@@ -27,7 +27,7 @@ import { formatMoney } from "./utils/currency";
 // `storeProducts` = catálogo de la TIENDA (colección "products"). El almacén
 // solo lo usa como lista de destino posible en "Enviar a Tienda" — nunca para
 // elegir qué hay en el almacén. El almacén tiene su propio catálogo
-// (`warehouseProducts`) que se gestiona en la pestaña "Mis Productos".
+// (`warehouseProducts`) que se gestiona en la pestaña "Mis variantes".
 //
 function WarehouseHistory({companyId}) {
   const [filters,setFilters]=useState({garment:"",from:"",to:""});
@@ -89,7 +89,7 @@ export default function WarehouseModule({
     [warehouseProducts, stockByProduct, locations]);
   const INNER_TABS = [
     { id: "mapa", label: "Mapa del almacén", icon: <Map size={15}/> },
-    { id: "productos", label: "Mis productos", icon: <Boxes size={15}/>, hide: !canManage },
+    { id: "productos", label: "Mis variantes", icon: <Boxes size={15}/>, hide: !canManage },
     { id: "movimiento", label: "Registrar movimiento", icon: <ArrowLeftRight size={15}/>, hide: !canManage },
     { id: "historial", label: "Historial", icon: <History size={15}/> },
   ].filter(t => !t.hide);
@@ -123,7 +123,7 @@ export default function WarehouseModule({
         <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-3 flex items-center gap-2.5">
           <div className="p-2 rounded-lg bg-amber-500/10 text-amber-400"><Boxes size={16} /></div>
           <div className="min-w-0">
-            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Productos</p>
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Variantes</p>
             <p className="text-sm font-bold text-white break-words">{summary.total}</p>
           </div>
         </div>

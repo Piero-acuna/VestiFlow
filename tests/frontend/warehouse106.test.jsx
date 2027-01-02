@@ -21,7 +21,9 @@ test("Almacén · pestañas, mes local, fecha y búsqueda de meses anteriores",a
   }
  };
  render(<WarehouseModule companyId="a" canManage canViewFinance warehouseProducts={[{id:"p",name:"Vestido",sku:"V1",unitPrice:50,cost:20}]} locations={[{id:"l",name:"Zona A"}]} stock={[{id:"s",locationId:"l",productId:"p",qty:2}]}/>);
- for(const name of ["Mis productos","Registrar movimiento","Mapa del almacén","Historial"])fireEvent.click(screen.getByRole("button",{name}));
+ assert.equal(screen.getByText("Variantes").nextElementSibling.textContent,"1");
+ assert.ok(screen.getByText("1 variante"));
+ for(const name of ["Mis variantes","Registrar movimiento","Mapa del almacén","Historial"])fireEvent.click(screen.getByRole("button",{name}));
  assert.ok(await screen.findByText("Vestido midi"));
  assert.equal(calls[0].table,"warehouse_movements");
  assert.match(calls[0].from,/-01$/);

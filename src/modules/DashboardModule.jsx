@@ -249,7 +249,7 @@ export default function DashboardModule({
         {perms.verAlmacen && (
           <ModuleCard title="Almacén" icon={<Warehouse size={16} />} onOpen={() => onNavigate("warehouse")}>
             <MiniStat label="Ubicaciones" value={wh.locations} />
-            <MiniStat label="Productos" value={wh.total} />
+            <MiniStat label="Variantes" value={wh.total} />
             <MiniStat label="Sin stock" value={wh.outCount} color={wh.outCount > 0 ? "text-amber-400" : undefined} />
           </ModuleCard>
         )}

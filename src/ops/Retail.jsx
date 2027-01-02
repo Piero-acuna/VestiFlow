@@ -1,5 +1,6 @@
 import {PromoCheck} from "./PromoCheck";
-import {useLimaClock,availability,ruleMinimum,campaignWindow} from "./promoTime";
+import {getSellablePresentations} from "../utils/packaging";
+import {useCampaignWindow,useLimaClock,availability,ruleMinimum,campaignWindow} from "./promoTime";
 import { useQuote } from "./useQuote";
 import CajaTurno from "../components/CajaTurno";
 import { useState,useEffect } from "react";
@@ -232,18 +233,25 @@ export function Promos({ ctx, products }) {
     </>
   );
 }
-function ReservationForm({ ctx, products, turno }) {
+function reserveUnit(product) {
+  if (!product) return;
+  const unit = getSellablePresentations(product).find(p => Number(p.multiplier) === 1);
+  if (unit?.id && unit.id !== "legacy_pack" && Number(unit.price) > 0) return unit;
+}
+
+function ReservationForm({ ctx, products, turno, windowKey }) {
   const [product, setProduct] = useState("");
   const [qty, setQty] = useState("1");
   const [advance, setAdvance] = useState("");
   const selected = products.find(p => p.id === product);
-  const total = Math.round(Number(selected?.price || 0) * Number(qty) * 100);
+  const unit = reserveUnit(selected);
+  const total = Math.round(Number(unit?.price || 0) * Number(qty) * 100);
   const paid = Math.round(Number(advance) * 100);
-  const validQty = selected && Number.isInteger(Number(qty)) && Number(qty) > 0;
-  const pricing = useQuote(ctx.company, validQty ? [{ id: product, qty: Number(qty) }] : [],
-    { revision: JSON.stringify([ctx.revision, selected?.price, ctx.list("promo").map(p => [p.id, p.state])]) });
+  const validQty = unit && Number.isInteger(Number(qty)) && Number(qty) > 0;
+  const pricing = useQuote(ctx.company, validQty ? [{ id: product, qty: Number(qty), presentationId: unit.id }] : [],
+    { revision: JSON.stringify([ctx.revision, windowKey, unit?.price, ctx.list("promo").map(p => [p.id, p.state])]) });
   const discount = Math.round(Number(pricing.quote?.discount || 0) * 100);
-  const estimate = discount > 0 ? Math.round(pricing.quote.total * 100) : total;
+  const estimate = pricing.quote ? Math.round(pricing.quote.total * 100) : total;
   const waiting = validQty && paid > 0 && !pricing.quote && !pricing.error;
   const blocked = paid > 0 && !!pricing.error;
   const needsShift = paid > 0 && !turno;
@@ -260,7 +268,7 @@ function ReservationForm({ ctx, products, turno }) {
     data.name = data.name.trim();
     data.phone = data.phone.replace(/[ ()-]/g, "");
     data.amount = advance || "0";
-    if (waiting || blocked || needsShift || exceeds || !(await ctx.send("reserve", data))) return;
+    if (!validQty || waiting || blocked || needsShift || exceeds || !(await ctx.send("reserve", data))) return;
     form.reset();
     setProduct("");
     setQty("1");
@@ -281,8 +289,8 @@ function ReservationForm({ ctx, products, turno }) {
           <select required name="product" value={product} onChange={e => setProduct(e.target.value)}>
             <option value="">Selecciona…</option>
             {products.map(p => (
-              <option key={p.id} value={p.id} disabled={available(p) < 1}>
-                {[p.name, p.size, p.color, p.sku].filter((v,i) => v && (!i || !p.name.split(" · ").includes(v))).join(" · ")} · {available(p)} disp.
+              <option key={p.id} value={p.id} disabled={available(p) < 1 || !reserveUnit(p)}>
+                {[p.name, p.size, p.color, p.sku].filter((v,i) => v && (!i || !p.name.split(" · ").includes(v))).join(" · ")} · {available(p)} disp.{!reserveUnit(p) && " · Revisa el precio unitario"}
               </option>
             ))}
           </select>
@@ -306,7 +314,7 @@ function ReservationForm({ ctx, products, turno }) {
         {pricing.error && <p className="hint w-full">No se pudo consultar la promoción. Actualiza antes de recibir dinero.</p>}
         {exceeds ? <p role="alert" className="text-rose-300 text-sm">El adelanto supera el total de la reserva.</p>
           : <p className="hint">{needsShift ? "Abre tu turno arriba para registrar el adelanto. Los datos se conservarán." : "El adelanto se descontará al cobrar la venta."}</p>}
-        <button type="submit" className="gold" disabled={ctx.busy || exceeds || needsShift || waiting || blocked}>
+        <button type="submit" className="gold" disabled={ctx.busy || !validQty || exceeds || needsShift || waiting || blocked}>
           {waiting ? "Consultando precio…" : paid > 0 ? "Reservar y registrar adelanto" : "Reservar"}
         </button>
       </div>
@@ -314,16 +322,36 @@ function ReservationForm({ ctx, products, turno }) {
   );
 }
 
-function HoldBalance({ ctx, id, data, product, turno }) {
-  const pricing = useQuote(ctx.company, product ? [{id: data.product, qty: Number(data.qty)}] : [],
-    {revision: JSON.stringify([product?.price, ctx.revision])});
-  const cents = Math.round(Number(pricing.quote?.total) * 100) - Math.round(Number(data.paid) * 100);
+function useBalances(ctx, products) {
+  const holds = ctx.list("hold").filter(h => h.state === "active");
+  const windowKey = useCampaignWindow(ctx.list("promo"), !!(ctx.canReserve || ctx.closeOnly));
+  const [response, setResponse] = useState({});
+  const company = ctx.company;
+  const byId = new Map(products.map(p => [p.id,p]));
+  const key = holds.length && (ctx.canReserve || ctx.closeOnly) ? JSON.stringify([
+    company, ctx.revision, windowKey, holds.map(({id,data}) =>
+      [id,data.product,data.qty,reserveUnit(byId.get(data.product))?.price])
+  ]) : "";
+  useEffect(() => {
+    if (!key || !company) return;
+    let active = true;
+    ops(company,"read",{scope:"hold_totals"}).then(result => {
+      if (active) setResponse({key, totals:result?.totals || {}});
+    }).catch(() => { if (active) setResponse({key, totals:{}}); });
+    return () => {active = false;};
+  },[company,key]);
+  return {holds, byId, windowKey, totals:key && response.key === key ? response.totals : undefined};
+}
+
+function HoldBalance({ ctx, id, data, product, turno, totals }) {
+  const total = totals?.[data.product + ":" + data.qty];
+  const cents = Math.round(Number(total ?? NaN) * 100) - Math.round(Number(data.paid) * 100);
   const excess = -cents / 100;
   return <>
     <p className={data.due < day() ? "text-rose-300" : "text-slate-300"}>
       {data.due} · Pagado {money(data.paid)} · {Number.isFinite(cents)
-        ? <>Total de hoy {money(pricing.quote.total)} · Saldo {money(Math.max(cents,0)/100)}</>
-        : pricing.error || !product ? "Saldo no disponible. Pulsa Actualizar." : "Consultando saldo…"}
+        ? <>Total de hoy {money(total)} · Saldo {money(Math.max(cents,0)/100)}</>
+        : totals || !product ? "Saldo no disponible. Pulsa Actualizar." : "Consultando saldo…"}
     </p>
     {!ctx.closeOnly && cents > 0 && turno && <Form ctx={ctx} action="deposit" extra={{id}} button="Registrar adelanto">
       <Field name="amount" label="Nuevo adelanto (S/)" max={(cents/100).toFixed(2)} type="number" min=".01" />
@@ -332,12 +360,13 @@ function HoldBalance({ ctx, id, data, product, turno }) {
       if (confirm("¿Registrar la devolución en efectivo de " + money(excess) + " a " + data.reference + " y mantener la reserva?"))
         ctx.send("refund_excess", {id,amount:excess.toFixed(2)});
     }}>Devolver exceso de {money(excess)}</button>}
-    {!turno && Number.isFinite(cents) && cents !== 0 && <p className="hint">Abre tu turno para recibir o devolver efectivo.</p>}
+    {!turno && (Number(data.paid) > 0 || cents > 0) && <p className="hint">Abre tu turno para recibir o devolver efectivo.</p>}
   </>;
 }
 
 export function Holds({ ctx, products, go }) {
   const [turno, setTurno] = useState(undefined);
+  const {holds,byId,windowKey,totals} = useBalances(ctx,products);
   if (typeof ctx.canReserve !== "boolean") return <p role="alert">Esta base no reconoce las reservas actuales. Verifica la conexión de VestiFlow y la versión de vf_ops antes de recibir dinero.</p>;
   if (ctx.canReserve === false && !ctx.closeOnly) return <p role="alert">Pide al dueño que active Registrar ventas en Panel → Equipo.</p>;
   return (
@@ -345,29 +374,26 @@ export function Holds({ ctx, products, go }) {
       <div className="mb-4">
         <CajaTurno companyId={ctx.company} isOwner={ctx.owner} turno={turno} setTurno={setTurno} reservas />
       </div>
-      {ctx.closeOnly ? <p className="mb-4 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">En Start puedes cobrar o cancelar tus reservas anteriores. Para crear reservas o recibir nuevos adelantos, cambia a Pro o Max.</p> : <ReservationForm ctx={ctx} products={products} turno={turno} />}
+      {ctx.closeOnly ? <p className="mb-4 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">En Start puedes cobrar o cancelar tus reservas anteriores. Para crear reservas o recibir nuevos adelantos, cambia a Pro o Max.</p> : <ReservationForm windowKey={windowKey} ctx={ctx} products={products} turno={turno} />}
       <div className="box">
         <h3>Reservas abiertas</h3>
         <p className="hint">
           Pulsa «Ir a venta» para cargar la prenda, la cantidad y el adelanto. Las vencidas conservan el stock hasta liquidarlas o
           cancelarlas. Los adelantos y su reembolso se registran en efectivo.
         </p>
-        {ctx
-          .list("hold")
-          .filter((x) => x.state === "active")
-          .map(({ id, data: d }) => {
-            const p = products.find((p) => p.id === d.product);
+        {holds.map(({ id, data: d }) => {
+            const p = byId.get(d.product);
             return (
               <div key={id} className="item">
                 <b>
                   {d.reference} {d.phone && <a className="text-amber-300 underline" href={`tel:${d.phone}`}>{d.phone}</a>} ·{" "}
                   {p?.name} × {d.qty}
                 </b>
-                <HoldBalance ctx={ctx} id={id} data={d} product={p} turno={turno} />
+                <HoldBalance totals={totals} ctx={ctx} id={id} data={d} product={p} turno={turno} />
                 <div className="row">
-                  <button disabled={!p || p.stock < Number(d.qty)} onClick={() => go("movements", id)}>Ir a venta</button>
+                  <button disabled={!reserveUnit(p) || p.stock < Number(d.qty)} onClick={() => go("movements", id)}>Ir a venta</button>
                   <button
-                    disabled={ctx.busy}
+                    disabled={ctx.busy || (!turno && Number(d.paid) > 0)}
                     onClick={() =>
                       confirm(
                         "¿Liberar stock y devolver en efectivo " +

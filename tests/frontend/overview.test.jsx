@@ -76,3 +76,16 @@ test("La reposición solo se bloquea por encima del límite e incluye prendas ag
  assert.equal(restockWarning(Infinity,true,rows),"");
  assert.match(catalogWarning(quotePlan("pro"),rows,[],[{sku:"SKU-1",destination:"almacen"}]),/400 variantes/);
 });
+
+test("Almacén cuenta variantes del mismo modelo una vez por ID, incluso sin stock",()=>{
+  const polo={styleId:"polo",name:"Polo",cost:10,unitPrice:15};
+  const red={...polo,id:"r",size:"S",color:"Rojo"};
+  const summary=warehouseSummary([red,{...red},{...polo,id:"m",size:"M",color:"Rojo"},
+    {...polo,id:"b",size:"S",color:"Azul"}],
+    {r:[{qty:3,locationId:"A"},{qty:4,locationId:"B"}],m:[{qty:1,locationId:"A"}]},
+    [{id:"A"},{id:"B"}]);
+  assert.equal(summary.total,3);
+  assert.equal(summary.outCount,1);
+  assert.equal(summary.value,80);
+  assert.equal(summary.reference,120);
+});

@@ -26,7 +26,7 @@ export default function WarehouseValues({ summary: s, symbol }) {
       </dl>
       <p className="text-xs text-slate-400">
         {s.missing || s.unpriced
-          ? `Productos con stock sin costo: ${s.missing} · sin precio: ${s.unpriced}. Estimación incompleta.`
+          ? `Variantes con stock sin costo: ${s.missing} · sin precio: ${s.unpriced}. Estimación incompleta.`
           : "Se usa el precio por unidad o kg. La estimación no se suma al valor al costo."}
       </p>
     </section>

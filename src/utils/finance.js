@@ -87,7 +87,12 @@ export function calcInventoryValue(products) {
 export function warehouseSummary(products, stockByProduct, locations) {
   let value = 0, reference = 0, missing = 0, unpriced = 0, outCount = 0;
   const occupied = new Set();
+  // Cada fila de warehouse_products identifica una variante, aunque comparta
+  // modelo con otras tallas o tenga existencias repartidas en varias zonas.
+  const variantIds = new Set();
   for (const p of products) {
+    if (variantIds.has(p.id)) continue;
+    variantIds.add(p.id);
     const qty = (stockByProduct[p.id] || []).reduce((sum, item) => {
       const n = Number(item.qty) || 0;
       if (n > 0 && item.locationId) occupied.add(item.locationId);
@@ -103,6 +108,6 @@ export function warehouseSummary(products, stockByProduct, locations) {
   const profit = missing || unpriced ? null : round(round(reference) - round(value));
   const margin = profit == null || round(reference)<=0 ? null : profit * 100 / round(reference);
   return { value: round(value), reference: round(reference), profit, margin, missing, unpriced, outCount,
-    total: products.length, locations: locations.length,
+    total: variantIds.size, locations: locations.length,
     occupied: locations.filter(l => occupied.has(l.id)).length };
 }

@@ -3,7 +3,7 @@ import { BarcodeScanner } from "../BarcodeUI";
 import { ScanBarcode } from "lucide-react";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/warehouse/ProductosTab.jsx
-// Pestaña "📦 Mis Productos" (catálogo propio del almacén). Aquí se EDITA lo
+// Pestaña "📦 Mis variantes" (catálogo propio del almacén). Aquí se EDITA lo
 // que ya existe (nombre, empaque, precio, stock) y se gestiona. Los
 // productos NUEVOS se crean desde Inventario → "Nuevo Producto" → destino
 // "📦 Almacén" — es un catálogo independiente del de tienda (Inventario),
@@ -168,7 +168,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
         qty: stockRow.qty,
         fromLocationId: stockRow.locationId, fromLocationName: stockRow.locationName,
         toLocationId: moveTarget, toLocationName: targetLoc?.name || "",
-        reason: "Cambio de ubicación (desde Mis Productos)",
+        reason: "Cambio de ubicación (desde Mis variantes)",
         userName,
         packName: p.packName, packQty: p.packQty,
       });
@@ -395,7 +395,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
       )}
 
       {filtered.length === 0 ? (
-        <EmptyState icon={<Boxes size={28}/>} msg={warehouseProducts.length === 0 ? "Aún no hay productos en el almacén." : "Sin resultados para tu búsqueda."} sub={warehouseProducts.length === 0 ? "Créalos desde Inventario → Nuevo Producto → destino \"📦 Almacén\"." : ""} />
+        <EmptyState icon={<Boxes size={28}/>} msg={warehouseProducts.length === 0 ? "Aún no hay variantes en el almacén." : "Sin resultados para tu búsqueda."} sub={warehouseProducts.length === 0 ? "Créalas desde Inventario → Nueva Prenda → destino \"📦 Almacén\"." : ""} />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
           {filtered.slice(0,visibleCount).map(p => {

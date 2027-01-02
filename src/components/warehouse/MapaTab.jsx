@@ -82,7 +82,7 @@ export default function MapaTab({ canViewFinance, locations, stockByLocation, st
         <div className="flex gap-1 bg-slate-800 p-1 rounded-lg border border-slate-700">
           <button onClick={() => setView("ubicaciones")} title="Ver por ubicación" aria-label="Ver por ubicación"
             className={`p-1.5 rounded ${view === "ubicaciones" ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}><MapPin size={13}/></button>
-          <button onClick={() => setView("productos")} title="Ver por producto" aria-label="Ver por producto"
+          <button onClick={() => setView("productos")} title="Ver por variante" aria-label="Ver por variante"
             className={`p-1.5 rounded ${view === "productos" ? "bg-amber-500 text-slate-900" : "text-slate-400 hover:text-slate-200"}`}><Package size={13}/></button>
         </div>
         {canManage && (
@@ -146,6 +146,7 @@ export default function MapaTab({ canViewFinance, locations, stockByLocation, st
               const items      = stockByLocation[loc.id] || [];
               const withStock  = items.filter(i => i.qty > 0);
               const totalQty   = withStock.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+              const variants = new Set(withStock.map(item => item.productId)).size;
               const isOccupied = withStock.length > 0;
               return (
                 <div key={loc.id} className={`bg-slate-800/60 border rounded-xl p-4 space-y-3 ${isOccupied ? "border-slate-600" : "border-slate-700/40"}`}>
@@ -228,7 +229,7 @@ export default function MapaTab({ canViewFinance, locations, stockByLocation, st
 
                   {/* Footer */}
                   <div className="flex items-center justify-between text-[11px] border-t border-slate-700/50 pt-2">
-                    <span className="text-slate-500">{withStock.length} {withStock.length === 1 ? "producto" : "productos"}</span>
+                    <span className="text-slate-500">{variants} {variants === 1 ? "variante" : "variantes"}</span>
                     {totalQty > 0 && <span className="font-mono font-bold text-amber-400">{totalQty} en stock</span>}
                   </div>
                 </div>
@@ -241,7 +242,7 @@ export default function MapaTab({ canViewFinance, locations, stockByLocation, st
       {/* Vista por Producto */}
       {view === "productos" && (
         filteredProducts.length === 0 ? (
-          <EmptyState icon={<Package size={28}/>} msg="No hay productos con stock registrado en el almacén." sub="Registra una entrada de mercancía en la pestaña Registrar Movimiento." />
+          <EmptyState icon={<Package size={28}/>} msg="No hay variantes con stock registrado en el almacén." sub="Registra una entrada de mercancía en la pestaña Registrar Movimiento." />
         ) : (
           <div className="space-y-2">
             {filteredProducts.map(p => {
