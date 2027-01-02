@@ -186,7 +186,7 @@ export async function createGarment(companyId, g) {
       stockErrors.push(row.name);
     }
   }
-  return { created: rows.length, photosFailed: photos.failed, stockErrors };
+  return { created: rows.length, createdRows: rows, photosFailed: photos.failed, stockErrors };
 }
 
 // ── Compras ──────────────────────────────────────────────────────────────────

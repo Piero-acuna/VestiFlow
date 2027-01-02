@@ -61,7 +61,7 @@ function WarehouseHistory({companyId}) {
 }
 
 export default function WarehouseModule({
-  companyId, userName, storeProducts = [], canManage, canViewFinance = false,
+  companyId, userName, storeProducts = [], canManage, canCreate = false, canViewFinance = false,
   locations = [], stock = [], warehouseProducts = [], loading,
 }) {
   const { companyCurrency } = useAuth();
@@ -180,7 +180,7 @@ export default function WarehouseModule({
         />
       )}
       {wTab === "movimiento" && canManage && (
-        <MovimientoTab
+        <MovimientoTab canCreate={canCreate} canViewFinance={canViewFinance}
           locations={locations} warehouseProducts={warehouseProducts} storeProducts={storeProducts}
           companyId={companyId} userName={userName} stockByProduct={stockByProduct}
         />

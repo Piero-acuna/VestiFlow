@@ -7,9 +7,11 @@
 // el botón "Agregar Stock"). Extraído de WarehouseModule.jsx al separar el
 // monolito por componentes.
 // ─────────────────────────────────────────────────────────────────────────────
+import { createPortal } from "react-dom";
+import NewGarmentModal from "../inventory/NewGarmentModal";
 import { useState, useRef } from "react";
 import {
-  Warehouse, X, Package, RefreshCw, CheckCircle, AlertTriangle, Store, MapPin,
+  Warehouse, Plus, X, Package, RefreshCw, CheckCircle, AlertTriangle, Store, MapPin,
 } from "lucide-react";
 import { addWarehouseMovement, sendWarehouseToInventory } from "../../services/firestoreService";
 import { logAndGetErrorMessage } from "../../utils/errors";
@@ -19,7 +21,16 @@ import { useDropdownPlacement } from "../../hooks/useDropdownPlacement";
 
 import {validStock} from "../../utils/stockQuantity";
 import {usePlan} from "../planContext";
-export default function MovimientoTab({ locations, warehouseProducts, storeProducts, companyId, userName, stockByProduct }) {
+const normalize=value=>String(value || "").trim().toLowerCase();
+function counterpart(source,products){
+  if(!source) return null;
+  const sku=normalize(source.sku);
+  if(sku) return products.find(p=>normalize(p.sku)===sku);
+  const matches=products.filter(p=>normalize(p.name)===normalize(source.name));
+  return matches.length===1 ? matches[0] : null;
+}
+
+export default function MovimientoTab({ canCreate=false, canViewFinance=false, locations, warehouseProducts, storeProducts, companyId, userName, stockByProduct }) {
   const EMPTY = {
     type: "traslado", productSearch: "", product: null,
     qty: "", reason: "", fromLocationId: "", toLocationId: "",
@@ -31,6 +42,25 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
   const [success, setSuccess] = useState(false);
   const [error,   setError]   = useState("");
 
+  const [creating,setCreating]=useState(false);
+  const [recent,setRecent]=useState(null);
+  const inventory=recent && !storeProducts.some(p=>p.id===recent.id) ? [...storeProducts,recent] : storeProducts;
+  const existing=counterpart(form.product,inventory);
+  function selectProduct(product,type=form.type){
+    const destination=type==="envio_inventario" ? counterpart(product,inventory) : null;
+    setError("");
+    setForm(prev=>({...prev,type,product,productSearch:product?.name || "",
+      storeProduct:destination || null,storeProductSearch:destination?.name || product?.name || ""}));
+  }
+  function created({createdRows,photosFailed}){
+    setCreating(false);
+    const row=createdRows?.[0];
+    if(!row?.id) return setError("Actualiza el inventario y selecciona la nueva prenda.");
+    const destination={...row,stock:0,unitType:"unidad",barcode:form.product.barcode};
+    setRecent(destination);
+    setForm(prev=>({...prev,storeProduct:destination,storeProductSearch:row.name}));
+    setError(photosFailed ? "Prenda creada. Revisa las fotos pendientes en Inventario." : "");
+  }
   const isEnvio = form.type === "envio_inventario";
   const packName = form.product?.packName || "empaque";
   const packQty  = Number(form.product?.packQty) || 1;
@@ -45,7 +75,7 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
 
   // Buscador del producto de TIENDA destino — solo aplica en "Enviar a Tienda"
   const storeFiltered = isEnvio && form.storeProductSearch && !form.storeProduct
-    ? storeProducts.filter(p => p.name?.toLowerCase().includes(form.storeProductSearch.toLowerCase()) || p.sku?.toLowerCase().includes(form.storeProductSearch.toLowerCase()))
+    ? inventory.filter(p => p.name?.toLowerCase().includes(form.storeProductSearch.toLowerCase()) || p.sku?.toLowerCase().includes(form.storeProductSearch.toLowerCase()))
     : [];
   const storeAnchorRef = useRef(null);
   const storeDropdown = useDropdownPlacement(storeAnchorRef, storeFiltered.length > 0 && !form.storeProduct);
@@ -130,10 +160,16 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
     setSaving(false);
   }
 
+  const canAdd=canCreate && isEnvio && form.product && form.product.unitType!=="peso" && !restockBlock;
   const typeInfo = TYPE_CFG[form.type];
 
   return (
     <div className="max-w-5xl grid lg:grid-cols-5 gap-5 items-start">
+      {creating && canAdd && createPortal(
+        <NewGarmentModal source={form.product} companyId={companyId} userName={userName}
+          products={inventory} warehouseProducts={warehouseProducts} locations={locations}
+          canViewFinance={canViewFinance} canManageWarehouse={false}
+          onClose={()=>setCreating(false)} onCreated={created}/>,document.body)}
       <div className="lg:col-span-3 bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 space-y-4">
         <h3 className="text-sm font-bold text-white flex items-center gap-2">
           <Warehouse size={15} className="text-amber-400" /> Registrar Movimiento de Almacén
@@ -156,14 +192,14 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
             <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Tipo de movimiento</label>
             <div className="grid grid-cols-2 gap-2">
               {SELECTABLE_MOVEMENT_TYPES.map(t => (
-                <button key={t.id} onClick={() => setF("type", t.id)}
+                <button key={t.id} onClick={() => { if(t.id!==form.type) selectProduct(form.product,t.id); }}
                   className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-xl border transition-all ${form.type === t.id ? `${t.bg} ${t.color}` : "border-slate-700 text-slate-500 hover:border-slate-600"}`}>
                   {t.icon}{t.label}
                 </button>
               ))}
             </div>
             {isEnvio && (
-              <p className="text-[11px] text-amber-400/80 mt-1.5">Descuenta del almacén y suma stock a un producto que ya existe en la tienda.</p>
+              <p className="text-[11px] text-amber-400/80 mt-1.5">El stock pasará de Almacén a Inventario al confirmar el envío.</p>
             )}
           </div>
 
@@ -172,7 +208,7 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
             <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Producto de almacén *</label>
             <div className="relative" ref={productAnchorRef}>
               <input value={form.productSearch}
-                onChange={e => setF("productSearch", e.target.value) || setF("product", null)}
+                onChange={e => {const value=e.target.value;setForm(prev=>({...prev,productSearch:value,product:null,storeProduct:null,storeProductSearch:""}));}}
                 placeholder="Buscar por nombre o SKU…"
                 className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
               {form.product && (
@@ -180,7 +216,7 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
                   <Package size={13} className="text-amber-400 flex-shrink-0" />
                   <span className="text-sm text-amber-400 font-medium truncate">{form.product.name}</span>
                   <span className="text-xs font-mono text-slate-500 ml-1">{form.product.sku}</span>
-                  <button onClick={() => { setF("product", null); setF("productSearch", ""); }} aria-label="Quitar producto seleccionado" className="ml-auto"><X size={13} className="text-slate-500" /></button>
+                  <button onClick={() => { selectProduct(null); }} aria-label="Quitar producto seleccionado" className="ml-auto"><X size={13} className="text-slate-500" /></button>
                 </div>
               )}
               {form.product?.description && (
@@ -195,16 +231,7 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
                     const totalQty = (stockByProduct[p.id] || []).reduce((s, i) => s + (i.qty || 0), 0);
                     return (
                       <button key={p.id} onClick={() => {
-                        setF("product", p); setF("productSearch", p.name);
-                        if (isEnvio) {
-                          // Ayuda a que el nombre coincida con el de Inventario:
-                          // precargamos la búsqueda de tienda con el mismo
-                          // nombre, y si hay una coincidencia exacta la
-                          // seleccionamos de una vez.
-                          const exact = storeProducts.find(sp => sp.name?.trim().toLowerCase() === p.name?.trim().toLowerCase());
-                          setF("storeProductSearch", p.name);
-                          setF("storeProduct", exact || null);
-                        }
+                        selectProduct(p);
                       }}
                         className="w-full text-left px-3 py-2.5 hover:bg-slate-700 flex items-center justify-between gap-2 border-b border-slate-700/50 last:border-0">
                         <div className="min-w-0">
@@ -278,7 +305,7 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
                 )}
                 {storeFiltered.length > 0 && !form.storeProduct && (
                   <div
-                    className={`absolute z-20 w-full bg-slate-800 border border-slate-700 rounded-xl shadow-2xl overflow-y-auto ${storeDropdown.openUp ? "bottom-full mb-1" : "mt-1"}`}
+                    className="relative z-20 mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl shadow-2xl overflow-y-auto"
                     style={{ maxHeight: storeDropdown.maxHeight }}
                   >
                     {storeFiltered.slice(0, 6).map(p => {
@@ -296,10 +323,19 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
                     })}
                   </div>
                 )}
-                {form.storeProductSearch && !form.storeProduct && storeFiltered.length === 0 && (
-                  <p className="text-[11px] text-slate-500 mt-1.5">Sin resultados. El producto debe existir primero en Inventario.</p>
-                )}
               </div>
+              {form.product && !form.storeProduct && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                  {existing ? <button type="button" className="text-amber-300 underline" onClick={()=>selectProduct(form.product)}>Usar {existing.name} de Inventario</button>
+                  : canAdd ? <>
+                    <span>¿Falta esta variante en Inventario?</span>
+                    <button type="button" disabled={saving} onClick={()=>setCreating(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 font-bold text-slate-950 hover:bg-amber-400">
+                      <Plus size={15}/>Nueva Prenda
+                    </button>
+                  </> : !storeFiltered.length && <span>{restockBlock || "Selecciona una prenda existente o solicita su registro en Inventario."}</span>}
+                </div>
+              )}
             </div>
           )}
 

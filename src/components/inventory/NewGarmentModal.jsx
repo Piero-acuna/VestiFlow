@@ -15,7 +15,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { formatMoney } from "../../utils/currency";
 import { logAndGetErrorMessage } from "../../utils/errors";
 import {
-  SIZE_PRESETS, COLOR_SUGGESTIONS, CATEGORY_SUGGESTIONS,
+  SIZE_PRESETS, COLOR_SUGGESTIONS, CATEGORY_SUGGESTIONS, NO_SIZE, NO_COLOR, variantKey,
   normalizeSize, normalizeColor, addUnique,
   buildVariantMatrix, buildVariantSkus, nextStyleSku, newStyleId,
 } from "../../utils/apparel";
@@ -31,13 +31,21 @@ export default function NewGarmentModal({
   // minStock, sku (base), photosByColor:{ Color: urls[] }, existingKeys:Set<variantKey> }. El nombre y
   // SKU base son los de la prenda; las tallas/colores que ya existen no se vuelven a crear, y un color
   // que ya tiene fotos las reutiliza (un color nuevo sube las suyas).
-  base = null,
+  base = null, source = null,
 }) {
   const plan=usePlan();
   const { companyCurrency } = useAuth();
   const sym = companyCurrency.currencySymbol;
 
-  const [form, setForm] = useState(() => (base ? {
+  const initialSize=source?.size || NO_SIZE;
+  const initialColor=source?.color || NO_COLOR;
+  const reusedPhotos=source ? { [initialColor]:source.photos?.length ? source.photos : undefined } : base?.photosByColor;
+  const [form, setForm] = useState(() => (source ? {
+    name:source.baseName || source.name, category:source.category || "", brand:source.brand || "",
+    description:source.description || "", sku:source.sku?.trim() || nextStyleSku(products,warehouseProducts),
+    price:source.unitPrice ? String(source.unitPrice) : "", cost:canViewFinance ? String(source.cost ?? "") : "",
+    minStock:String(source.minStock ?? 2),
+  } : base ? {
     name: base.baseName, category: base.category || "", brand: base.brand || "", description: base.description || "",
     sku: base.sku, price: base.price ? String(base.price) : "", cost: "", minStock: String(base.minStock ?? 2),
   } : {
@@ -56,10 +64,10 @@ export default function NewGarmentModal({
   const [photosApproved, setPhotosApproved] = useState(false);
   const pickColorRef = useRef("");       // color al que se asignan las fotos elegidas con el selector/cámara
   const photoKey = useRef(0);
-  const [sizes, setSizes] = useState([]);
+  const [sizes, setSizes] = useState(source ? [initialSize] : []);
   const [extraSizes, setExtraSizes] = useState([]);   // tallas propias agregadas
   const [sizeDraft, setSizeDraft] = useState("");
-  const [colors, setColors] = useState([]);
+  const [colors, setColors] = useState(source ? [initialColor] : []);
   const hasNewPhotos = colors.some(c => photosByColor[c]?.length);
   const [colorOpen, setColorOpen] = useState(false);
   const [colorDraft, setColorDraft] = useState("");
@@ -114,8 +122,8 @@ export default function NewGarmentModal({
 
   // ── Variantes ──────────────────────────────────────────────────────────
   const fullMatrix = useMemo(
-    () => (sizes.length && colors.length ? buildVariantMatrix(sizes, colors) : []),
-    [sizes, colors]
+    () => (source ? [{key:variantKey(sizes[0],colors[0]),size:sizes[0],color:colors[0],barcode:source.barcode}] : sizes.length && colors.length ? buildVariantMatrix(sizes, colors) : []),
+    [sizes, colors, source]
   );
   // En modo "agregar variantes" se omiten las combinaciones que la prenda ya tiene.
   const matrix = useMemo(
@@ -123,7 +131,7 @@ export default function NewGarmentModal({
     [fullMatrix, base]
   );
   const alreadyThere = fullMatrix.length - matrix.length;
-  const skuByKey = useMemo(() => buildVariantSkus(form.sku, matrix), [form.sku, matrix]);
+  const skuByKey = useMemo(() => source ? {[matrix[0].key]:form.sku.trim()} : buildVariantSkus(form.sku, matrix), [form.sku, matrix, source]);
   const qtyOf = (key) => Math.max(0, Math.floor(Number(qtyByKey[key]) || 0));
   const totalQty = matrix.reduce((s, v) => s + qtyOf(v.key), 0);
   const canEnterCost = canViewFinance || (canPurchase && destination === "piso");
@@ -140,6 +148,9 @@ export default function NewGarmentModal({
     setError("");
     if (hasNewPhotos && !photosApproved) return setError("Confirma el uso público de las fotos.");
     const name = form.name.trim();
+    if(saving) return;
+    if(source?.barcode && products.some(p=>p.barcode===source.barcode || p.presentations?.some(x=>x.barcode===source.barcode)))
+      return setError("Ya existe una prenda con este código de barras en Inventario.");
     const warning=catalogWarning(plan,products,warehouseProducts,matrix.map(v=>({sku:skuByKey[v.key],destination})));
     if(warning) return setError(warning);
     if (!name) return setError("Escribe el nombre de la prenda.");
@@ -153,7 +164,7 @@ export default function NewGarmentModal({
     }
     // SKU único por catálogo: dos prendas con el mismo código se confunden al
     // vender, escanear o comprar. Se revisa contra el catálogo de destino.
-    const taken = new Set((destination === "piso" ? products : warehouseProducts).map(p => (p.sku || "").toLowerCase()));
+    const taken = new Set((destination === "piso" ? products : warehouseProducts).map(p => (p.sku || "").trim().toLowerCase()));
     const clashes = matrix.map(v => skuByKey[v.key]).filter(sku => taken.has(sku.toLowerCase()));
     if (clashes.length) return setError(`Estos SKU ya existen: ${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? "…" : ""}. Cambia el SKU base.`);
     if (!Number.isFinite(cost) || cost < 0) return setError("El costo debe ser un número positivo o cero.");
@@ -164,7 +175,7 @@ export default function NewGarmentModal({
     try {
       const loc = locations.find(l => l.id === locationId);
       const result = await createGarment(companyId, {
-        styleId: base?.styleId || newStyleId(),
+        styleId: source?.styleId || base?.styleId || newStyleId(),
         baseName: name, description: form.description.trim(),
         category: form.category.trim(), brand: form.brand.trim(),
         price: form.price, cost, minStock: form.minStock,
@@ -173,7 +184,7 @@ export default function NewGarmentModal({
         registerAsPurchase: canRecordPurchase && (!canViewFinance || registerAsPurchase),
         photosApproved,
         photoFilesByColor: Object.fromEntries(colors.map(c => [c, (photosByColor[c] || []).map(p => p.file)])),
-        existingPhotosByColor: base?.photosByColor,
+        existingPhotosByColor: reusedPhotos,
         userName,
       });
       onCreated?.({ name, destination, ...result });
@@ -215,8 +226,8 @@ export default function NewGarmentModal({
               </div>
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">SKU</label>
-                <p className="text-[10px] text-slate-500 mb-1">Automático — el de cada talla/color se arma a partir de este</p>
-                <input type="text" value={form.sku} onChange={e => set("sku", e.target.value)} disabled={!!base} className={`${INPUT} font-mono sm:max-w-[200px] disabled:opacity-60`} />
+                <p className="text-[10px] text-slate-500 mb-1">{source ? "Se usará el mismo SKU de Almacén." : "Automático — el de cada talla/color se arma a partir de este"}</p>
+                <input type="text" value={form.sku} onChange={e => set("sku", e.target.value)} disabled={!!base || !!source?.sku?.trim()} className={`${INPUT} font-mono sm:max-w-[200px] disabled:opacity-60`} />
               </div>
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">Descripción</label>
@@ -257,6 +268,10 @@ export default function NewGarmentModal({
               </label>
             </div>
 
+            {source ? <div className="mb-3 flex flex-wrap gap-2 text-sm">
+              <span className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-300">Talla · {sizes[0]}</span>
+              <span className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-300">Color · {colors[0]}</span>
+            </div> : <>
             <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5">Tallas disponibles</p>
             <div className="flex flex-wrap gap-1.5 mb-3">
               {sizeOptions.map(s => (
@@ -295,6 +310,7 @@ export default function NewGarmentModal({
                 </button>
               )}
             </div>
+            </>}
 
             {colors.length > 0 && (
               <div className="mb-3">
@@ -303,7 +319,7 @@ export default function NewGarmentModal({
                 <div className="space-y-2">
                   {colors.map(c => {
                     const list = photosByColor[c] || [];
-                    const reused = base?.photosByColor?.[c];
+                    const reused = reusedPhotos?.[c];
                     return (
                       <div key={c}
                         onDragOver={e => { if (!reused) { e.preventDefault(); setDragColor(c); } }}
@@ -354,6 +370,7 @@ export default function NewGarmentModal({
             {alreadyThere > 0 && (
               <p className="text-[11px] text-slate-500 mb-2">{alreadyThere} combinación{alreadyThere === 1 ? "" : "es"} ya existe{alreadyThere === 1 ? "" : "n"} en la prenda y se omite{alreadyThere === 1 ? "" : "n"}.</p>
             )}
+            {!source && <>
             {matrix.length === 0 ? (
               <div className="p-3 bg-slate-800/50 border border-slate-700/60 rounded-lg text-center text-xs text-slate-500">
                 Elige al menos una talla y un color para armar las variantes.
@@ -391,8 +408,12 @@ export default function NewGarmentModal({
                 </p>
               </div>
             )}
+            </>}
           </div>
 
+          {source ? <p className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-sm text-sky-200">
+            Se creará en Inventario con stock cero. Confirma «Enviar a Tienda» para trasladar las unidades.
+          </p> : <>
           {/* ¿Dónde va este stock? */}
           <div>
             <p className={SECTION}>¿Dónde va este stock?</p>
@@ -429,6 +450,7 @@ export default function NewGarmentModal({
               </label>
             )}
           </div>
+          </>}
 
           {error && (
             <div className="flex items-start gap-2 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-400" role="alert">

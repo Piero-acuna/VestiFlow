@@ -365,7 +365,7 @@ export default function InventoryApp() {
                     />
                 )}
                 {activeTab === "warehouse" && (
-                  <WarehouseModule canViewFinance={perms.verMetricas} companyId={companyId} userName={userName}
+                  <WarehouseModule canCreate={perms.crearProductos && perms.verInventario && !loadingProducts} canViewFinance={perms.verMetricas} companyId={companyId} userName={userName}
                     canManage={perms.gestionarAlmacen}
                     storeProducts={products}
                     locations={locations} stock={stock}
