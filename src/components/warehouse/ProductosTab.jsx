@@ -1,3 +1,4 @@
+import {useMovementRequest} from "./transfer";
 import { BarcodeScanner } from "../BarcodeUI";
 import { ScanBarcode } from "lucide-react";
 // ─────────────────────────────────────────────────────────────────────────────
@@ -58,7 +59,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
     const packsPerCase = p.packsPerCase ?? 1;
     setForm({
       ...EMPTY_FORM, name: p.styleId ? (p.baseName || p.name || "") : (p.name || ""),
-      size: p.size || "", color: p.color || "", sku: p.sku || "", description: p.description || "",
+      size: p.size || "", color: p.color || "", sku: p.sku || "", barcode:p.barcode || "", description: p.description || "",
       category: p.category || "", brand: p.brand || "",
       packName: p.packName || "",
       unitType: p.unitType || "unidad",
@@ -83,6 +84,11 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
   async function handleSave() {
     if (!form.name.trim())              { setError("El nombre es obligatorio."); return; }
     if(!editItem && restockBlock) return setError(restockBlock);
+    const barcode=form.barcode.trim();
+    const sku=form.sku.trim().toLowerCase();
+    if(editItem.barcode && !barcode) return setError("Para corregir el código de barras, ingresa el de la etiqueta.");
+    if(warehouseProducts.some(p=>p.id!==editItem.id && ((barcode && p.barcode?.trim().toLowerCase()===barcode.toLowerCase()) || (sku && p.sku?.trim().toLowerCase()===sku))))
+      return setError("Otra prenda de almacén ya utiliza ese SKU o código de barras.");
     const isGarment = !!editItem?.styleId;
     if (isGarment) {
       // Prenda con variantes: solo identidad, código y precio (empaque fijo "Prenda ×1").
@@ -93,7 +99,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
           baseName: form.name, size: form.size, color: form.color,
           category: form.category.trim(), brand: form.brand.trim(), description: form.description.trim(),
         });
-        await updateWarehouseProduct(companyId, editItem.id, { sku: form.sku.trim(), unitPrice: form.unitPrice ? Number(form.unitPrice) : null });
+        await updateWarehouseProduct(companyId, editItem.id, { sku: form.sku.trim(), barcode:barcode || null, unitPrice: form.unitPrice ? Number(form.unitPrice) : null });
         if (res.failed.length) { setError(`Guardado, pero no se pudo actualizar el nombre en: ${res.failed.join(", ")}.`); setSaving(false); return; }
         setShowForm(false); setEditItem(null); setForm(EMPTY_FORM);
       } catch (e) { setError(logAndGetErrorMessage(e, "Error al guardar prenda de almacén:", "Error al guardar la prenda.")); }
@@ -116,7 +122,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
       const unitsPerPack = isPeso ? 1 : Number(form.unitsPerPack);
       const payload = {
         name: form.name.trim(),
-        sku: form.sku.trim(),
+        sku: form.sku.trim(), barcode:barcode || null,
         description: form.description.trim(),
         category: form.category.trim() || null,
         brand: form.brand.trim() || null,
@@ -141,7 +147,7 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
     if (totalQty > 0) {
       const detalle = rows.filter(s => s.qty > 0).map(s => `${s.qty} en ${s.locationName || "ubicación desconocida"}`).join(", ");
       const valorPerdido = canViewFinance && p.unitPrice ? ` (valor aprox.: ${formatMoney(totalQty * p.unitPrice, currencySymbol)})` : "";
-      if (!confirm(`"${p.name}" todavía tiene stock: ${detalle}${valorPerdido}.\n\nSi lo eliminas, ese stock desaparece del sistema (no queda como venta ni movimiento). ¿Eliminar de todas formas?`)) return;
+      return alert(`"${p.name}" tiene stock: ${detalle}${valorPerdido}. Traslada las unidades a tienda o registra una baja antes de eliminar.`);
     } else {
       if (!confirm(`¿Eliminar "${p.name}" del catálogo de almacén?`)) return;
     }
@@ -149,13 +155,14 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
   }
 
   const {restockBlock}=usePlan();
+  const submit=useMovementRequest();
   async function handleMoveLocation(p, stockRow) {
     if(restockBlock) return setError(restockBlock);
     if (!moveTarget || moveTarget === stockRow.locationId) return;
     const targetLoc = locations.find(l => l.id === moveTarget);
     setSaving(true); setError("");
     try {
-      await addWarehouseMovement(companyId, {
+      await submit(addWarehouseMovement,companyId, {
         type: "traslado",
         productId: p.id, productName: p.name, sku: p.sku,
         qty: stockRow.qty,
@@ -216,10 +223,15 @@ export default function ProductosTab({ canViewFinance = false, warehouseProducts
                 className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"/>
             </div>
             <div>
-              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 block">Código</label>
+              <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 block">SKU</label>
               <input value={form.sku} onChange={e => setF("sku", e.target.value)} placeholder="Opcional"
                 className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors"/>
             </div>
+            <label className="col-span-2 text-xs text-slate-300">Código de barras de la etiqueta
+              <input value={form.barcode} onChange={e=>setF("barcode",e.target.value)} maxLength={80}
+                className="mt-1 w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-slate-200"/>
+              <span className="text-slate-400">Comprueba modelo, talla y color antes de cambiarlo.</span>
+            </label>
             <div>
               <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1 block">Categoría <span className="normal-case font-normal">(opcional)</span></label>
               <input value={form.category} onChange={e => setF("category", e.target.value)} placeholder="Ej: Polos"

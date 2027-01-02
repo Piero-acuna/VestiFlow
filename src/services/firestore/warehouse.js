@@ -54,14 +54,7 @@ export async function updateWarehouseProduct(companyId, productId, data) {
   assertNoError(error, "updateWarehouseProduct");
 }
 
-/**
- * Borra un producto de almacén Y su stock en todas las ubicaciones, en un
- * solo paso atómico — ver 0017_delete_warehouse_product_rpc.sql. Antes esto
- * era un DELETE directo del cliente solo contra `warehouse_products`, que
- * dejaba filas huérfanas en `warehouse_stock` (esa tabla exige el permiso
- * 'eliminar_registros' para borrarse, distinto al 'gestionar_almacen' que
- * ya alcanza para ver/editar el resto de "Mis Productos").
- */
+// La base rechaza el borrado si queda stock en cualquier ubicación.
 export async function deleteWarehouseProduct(companyId, productId) {
   const { error } = await supabase.rpc("delete_warehouse_product", {
     p_company: companyId,
@@ -71,13 +64,24 @@ export async function deleteWarehouseProduct(companyId, productId) {
 }
 
 /** Registra un movimiento y ajusta stock — todo en una sola RPC atómica. */
+async function recordMovement(companyId,requestId,type,product,origin,destination,qty,reason,user){
+  const {data,error}=await supabase.rpc("vf_movimiento_almacen",{
+    p_company:companyId,p_request:requestId,p_type:type,p_product:product,p_origin:origin || null,
+    p_destination:destination || null,p_qty:qty,p_reason:reason?.trim() || "",p_user:user || null
+  });
+  assertNoError(error,"recordMovement");
+  return data;
+}
+
 export async function addWarehouseMovement(companyId, {
+  requestId,
   type, productId, productName, sku, qty,
   fromLocationId, fromLocationName,
   toLocationId, toLocationName,
   reason, userName,
   packName, packQty, packPrice,
 }) {
+  if(requestId) return recordMovement(companyId,requestId,type,productId,fromLocationId,toLocationId,qty,reason,userName);
   const { clientDate, clientTime } = getLocalDateTimeParams();
   const { data, error } = await supabase.rpc("add_warehouse_movement", {
     p_company: companyId,
@@ -103,34 +107,7 @@ export async function addWarehouseMovement(companyId, {
 }
 
 export async function sendWarehouseToInventory(companyId, {
-  warehouseProductId, warehouseProductName, sku,
-  locationId, locationName,
-  packCount, packName,
-  unitQty,
-  storeProductId, storeProductName,
-  reason, userName,
+  requestId, warehouseProductId, locationId, packCount, storeProductId, reason, userName,
 }) {
-  const { clientDate, clientTime } = getLocalDateTimeParams();
-  const { data, error } = await supabase.rpc("send_warehouse_to_inventory", {
-    p_company: companyId,
-    p_warehouse_product_id: warehouseProductId,
-    p_warehouse_product_name: warehouseProductName,
-    p_sku: sku,
-    p_location_id: locationId,
-    p_location_name: locationName,
-    p_pack_count: packCount,
-    p_pack_name: packName,
-    // p_unit_qty ya no se usa server-side (se recalcula ahí con el pack_qty
-    // real del producto — ver 0013_fix_dates_and_server_side_totals.sql) —
-    // se sigue mandando solo para no romper la firma de la RPC.
-    p_unit_qty: unitQty,
-    p_store_product_id: storeProductId,
-    p_store_product_name: storeProductName,
-    p_reason: reason || "",
-    p_user_name: userName,
-    p_client_date: clientDate,
-    p_client_time: clientTime,
-  });
-  assertNoError(error, "sendWarehouseToInventory");
-  return data; // id del movimiento
+  return recordMovement(companyId,requestId,"envio_inventario",warehouseProductId,locationId,storeProductId,packCount,reason,userName);
 }

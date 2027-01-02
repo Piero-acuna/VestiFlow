@@ -1,3 +1,4 @@
+import {useMovementRequest} from "./transfer";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/warehouse/AddStockModal.jsx
 // Modal: Agregar Stock a un producto de almacén existente. Siempre se cuenta
@@ -20,6 +21,7 @@ export default function AddStockModal({ product, locations, companyId, userName,
   const [error,        setError]     = useState("");
 
   const {restockBlock}=usePlan();
+  const submit=useMovementRequest();
   async function handleAdd() {
     if(restockBlock) return setError(restockBlock);
     if (!locationId) { setError("Selecciona una ubicación."); return; }
@@ -28,7 +30,7 @@ export default function AddStockModal({ product, locations, companyId, userName,
     setError(""); setSaving(true);
     try {
       const loc = locations.find(l => l.id === locationId);
-      await addWarehouseMovement(companyId, {
+      await submit(addWarehouseMovement,companyId, {
         type: "entrada",
         productId: product.id, productName: product.name, sku: product.sku || "",
         qty: Number(packCount),

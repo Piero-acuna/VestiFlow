@@ -37,12 +37,13 @@ export default function NewGarmentModal({
   const { companyCurrency } = useAuth();
   const sym = companyCurrency.currencySymbol;
 
+  const skuTaken=source?.sku?.trim() && products.some(p=>p.sku?.trim().toLowerCase()===source.sku.trim().toLowerCase());
   const initialSize=source?.size || NO_SIZE;
   const initialColor=source?.color || NO_COLOR;
   const reusedPhotos=source ? { [initialColor]:source.photos?.length ? source.photos : undefined } : base?.photosByColor;
   const [form, setForm] = useState(() => (source ? {
     name:source.baseName || source.name, category:source.category || "", brand:source.brand || "",
-    description:source.description || "", sku:source.sku?.trim() || nextStyleSku(products,warehouseProducts),
+    description:source.description || "", sku:(!skuTaken && source.sku?.trim()) || nextStyleSku(products,warehouseProducts),
     price:source.unitPrice ? String(source.unitPrice) : "", cost:canViewFinance ? String(source.cost ?? "") : "",
     minStock:String(source.minStock ?? 2),
   } : base ? {
@@ -212,7 +213,7 @@ export default function NewGarmentModal({
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">Nombre de la prenda *</label>
-                <input type="text" value={form.name} onChange={e => set("name", e.target.value)} placeholder="Ej: Polo Oversize Algodón" disabled={!!base} className={`${INPUT} disabled:opacity-60`} />
+                <input type="text" value={form.name} onChange={e => set("name", e.target.value)} placeholder="Ej: Polo Oversize Algodón" disabled={!!base || !!source} className={`${INPUT} disabled:opacity-60`} />
               </div>
               <div>
                 <label className="text-xs text-slate-400 mb-1 block">Categoría</label>
@@ -226,7 +227,7 @@ export default function NewGarmentModal({
               </div>
               <div className="col-span-2">
                 <label className="text-xs text-slate-400 mb-1 block">SKU</label>
-                <p className="text-[10px] text-slate-500 mb-1">{source ? "Se usará el mismo SKU de Almacén." : "Automático — el de cada talla/color se arma a partir de este"}</p>
+                <p className="text-[10px] text-slate-500 mb-1">{skuTaken ? "El SKU de almacén pertenece a otro producto en tienda. Se propone uno libre." : source ? "SKU de la variante en tienda." : "Automático — el de cada talla/color se arma a partir de este"}</p>
                 <input type="text" value={form.sku} onChange={e => set("sku", e.target.value)} disabled={!!base || !!source?.sku?.trim()} className={`${INPUT} font-mono sm:max-w-[200px] disabled:opacity-60`} />
               </div>
               <div className="col-span-2">

@@ -40,9 +40,30 @@ test("Nueva Prenda crea sin unidades y conserva el traslado para confirmación",
  assert.equal(sends[0].locationId,"l");
  assert.equal(sends[0].packCount,2);
 });
-test("SKU existente con otro nombre se selecciona sin duplicar",()=>{
+test("SKU ocupado por otro modelo propone uno libre",()=>{
  open([{id:"x",name:"Otro nombre",sku:"ves-m-neg",stock:4}]);
- assert.ok(screen.getByDisplayValue("Otro nombre"));
+ assert.equal(screen.queryByDisplayValue("Otro nombre"),null);
+ fireEvent.click(screen.getByText("Nueva Prenda"));
+ assert.ok(screen.getByDisplayValue("001"));
+});
+test("Códigos contradictorios no se vinculan ni crean duplicados",()=>{
+ open([{...wh,id:"x",barcode:"56789"}]);
+ assert.ok(screen.getByRole("alert"));
+ assert.equal(screen.queryByText("Nueva Prenda"),null);
+});
+test("Se elige una variante compatible y se conserva la solicitud al reintentar",async()=>{
+ const attempts=[];
+ globalThis.__svc={sendWarehouseToInventory:async(_,data)=>{attempts.push(data.requestId);if(attempts.length===1) throw new Error("Sin conexión");}};
+ open([{...wh,id:"x",stock:0}]);
+ fireEvent.change(screen.getByRole("combobox"),{target:{value:"l"}});
+ fireEvent.change(screen.getByPlaceholderText("Ej: 3"),{target:{value:"2"}});
+ const send=screen.getByRole("button",{name:/Registrar Enviar/});
+ fireEvent.click(send);
+ await waitFor(()=>assert.equal(send.disabled,false));
+ fireEvent.click(send);
+ await waitFor(()=>assert.equal(attempts.length,2));
+ assert.ok(attempts[0]);
+ assert.equal(attempts[0],attempts[1]);
  assert.equal(screen.queryByText("Nueva Prenda"),null);
 });
 test("Sin permiso de creación no se ofrece el alta",()=>{

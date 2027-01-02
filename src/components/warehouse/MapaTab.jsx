@@ -43,7 +43,8 @@ export default function MapaTab({ canViewFinance, locations, stockByLocation, st
   }
 
   async function handleDeleteLoc(loc) {
-    if (!confirm(`¿Eliminar la ubicación "${loc.name}"? El stock registrado aquí se perderá.`)) return;
+    if ((stockByLocation[loc.id] || []).some(row=>row.qty>0)) return alert("Traslada las existencias o registra una baja antes de eliminar esta ubicación.");
+    if (!confirm(`¿Eliminar la ubicación vacía "${loc.name}"?`)) return;
     try { await deleteLocation(companyId, loc.id); } catch (e) { alert(logAndGetErrorMessage(e, "Error al eliminar ubicación:", "No se pudo eliminar la ubicación.")); }
   }
 

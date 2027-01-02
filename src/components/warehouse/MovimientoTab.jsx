@@ -1,12 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// src/components/warehouse/MovimientoTab.jsx
-// Pestaña "🔁 Registrar Movimiento". Solo quedan dos tipos: Traslado (mover
-// entre ubicaciones del almacén) y Enviar a Tienda (descontar del almacén y
-// sumar a un producto de tienda). El ingreso de stock nuevo al almacén ya NO
-// se hace aquí — se hace desde "Mis Productos" (al crear el producto o con
-// el botón "Agregar Stock"). Extraído de WarehouseModule.jsx al separar el
-// monolito por componentes.
-// ─────────────────────────────────────────────────────────────────────────────
+// Movimientos manuales de almacén. Las entradas se registran en Mis productos.
 import { createPortal } from "react-dom";
 import NewGarmentModal from "../inventory/NewGarmentModal";
 import { useState, useRef } from "react";
@@ -21,16 +13,10 @@ import { useDropdownPlacement } from "../../hooks/useDropdownPlacement";
 
 import {validStock} from "../../utils/stockQuantity";
 import {usePlan} from "../planContext";
-const normalize=value=>String(value || "").trim().toLowerCase();
-function counterpart(source,products){
-  if(!source) return null;
-  const sku=normalize(source.sku);
-  if(sku) return products.find(p=>normalize(p.sku)===sku);
-  const matches=products.filter(p=>normalize(p.name)===normalize(source.name));
-  return matches.length===1 ? matches[0] : null;
-}
+import {compatible,counterpart,normalize,useMovementRequest} from "./transfer";
 
 export default function MovimientoTab({ canCreate=false, canViewFinance=false, locations, warehouseProducts, storeProducts, companyId, userName, stockByProduct }) {
+  const submit=useMovementRequest();
   const EMPTY = {
     type: "traslado", productSearch: "", product: null,
     qty: "", reason: "", fromLocationId: "", toLocationId: "",
@@ -56,7 +42,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
     setCreating(false);
     const row=createdRows?.[0];
     if(!row?.id) return setError("Actualiza el inventario y selecciona la nueva prenda.");
-    const destination={...row,stock:0,unitType:"unidad",barcode:form.product.barcode};
+    const destination={...form.product,...row,stock:0,unitType:"unidad",barcode:form.product.barcode};
     setRecent(destination);
     setForm(prev=>({...prev,storeProduct:destination,storeProductSearch:row.name}));
     setError(photosFailed ? "Prenda creada. Revisa las fotos pendientes en Inventario." : "");
@@ -75,7 +61,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
 
   // Buscador del producto de TIENDA destino — solo aplica en "Enviar a Tienda"
   const storeFiltered = isEnvio && form.storeProductSearch && !form.storeProduct
-    ? inventory.filter(p => p.name?.toLowerCase().includes(form.storeProductSearch.toLowerCase()) || p.sku?.toLowerCase().includes(form.storeProductSearch.toLowerCase()))
+    ? inventory.filter(p=>compatible(form.product,p)).filter(p => p.name?.toLowerCase().includes(form.storeProductSearch.toLowerCase()) || p.sku?.toLowerCase().includes(form.storeProductSearch.toLowerCase()))
     : [];
   const storeAnchorRef = useRef(null);
   const storeDropdown = useDropdownPlacement(storeAnchorRef, storeFiltered.length > 0 && !form.storeProduct);
@@ -106,7 +92,8 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
 
   const {restockBlock}=usePlan();
   async function handleSubmit() {
-    if(restockBlock) return setError(restockBlock);
+    if(saving) return;
+    if(restockBlock && form.type!=="salida") return setError(restockBlock);
     setError("");
     if (!form.product) return setError("Selecciona un producto de almacén.");
     if (!validStock(form.qty, form.product.unitType)) return setError("Revisa la cantidad. Las prendas solo admiten unidades enteras.");
@@ -117,13 +104,18 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
     if (fromStock && packCount > fromStock.qty) return setError(`Solo hay ${fromStock.qty} ${packName} disponibles en esa ubicación.`);
     if (isEnvio && !form.storeProduct) return setError("Selecciona a qué producto de la tienda se envía.");
 
+    if(isEnvio && !compatible(form.product,form.storeProduct)) return setError("Selecciona la misma variante en Inventario.");
+    if(form.type==="salida"){
+      if(!form.reason.trim()) return setError("Escribe el motivo de la baja.");
+      if(!confirm(`¿Dar de baja ${packCount} de ${form.product.name}? Se descontará el stock y quedará registrado el motivo.`)) return;
+    }
     setSaving(true);
     try {
       const fromLoc = locations.find(l => l.id === form.fromLocationId);
       const toLoc   = locations.find(l => l.id === form.toLocationId);
 
       if (isEnvio) {
-        await sendWarehouseToInventory(companyId, {
+        await submit(sendWarehouseToInventory,companyId, {
           warehouseProductId:   form.product.id,
           warehouseProductName: form.product.name,
           sku:                  form.product.sku || "",
@@ -137,15 +129,15 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
           userName,
         });
       } else {
-        await addWarehouseMovement(companyId, {
-          type:             "traslado",
+        await submit(addWarehouseMovement,companyId, {
+          type:             form.type,
           productId:        form.product.id,
           productName:      form.product.name,
           sku:              form.product.sku || "",
           qty:              packCount,
           fromLocationId:   form.fromLocationId,
           fromLocationName: fromLoc?.name || null,
-          toLocationId:     form.toLocationId,
+          toLocationId:     form.type==="traslado" ? form.toLocationId : null,
           toLocationName:   toLoc?.name   || null,
           reason:           form.reason,
           userName,
@@ -160,7 +152,11 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
     setSaving(false);
   }
 
-  const canAdd=canCreate && isEnvio && form.product && form.product.unitType!=="peso" && !restockBlock;
+  const conflict=isEnvio && form.product && !existing && inventory.find(p=>
+    normalize(p.name)===normalize(form.product.name) ||
+    (form.product.barcode && p.barcode===form.product.barcode) ||
+    (!form.product.styleId && !form.product.barcode && normalize(form.product.sku) && normalize(p.sku)===normalize(form.product.sku)));
+  const canAdd=!conflict && canCreate && isEnvio && form.product && form.product.unitType!=="peso" && !restockBlock;
   const typeInfo = TYPE_CFG[form.type];
 
   return (
@@ -190,7 +186,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
           {/* Tipo */}
           <div>
             <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Tipo de movimiento</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               {SELECTABLE_MOVEMENT_TYPES.map(t => (
                 <button key={t.id} onClick={() => { if(t.id!==form.type) selectProduct(form.product,t.id); }}
                   className={`flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold rounded-xl border transition-all ${form.type === t.id ? `${t.bg} ${t.color}` : "border-slate-700 text-slate-500 hover:border-slate-600"}`}>
@@ -198,6 +194,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
                 </button>
               ))}
             </div>
+            {form.type==="salida" && <p className="text-xs text-red-300 mt-2">Indica el motivo de la baja. Se descontarán unidades sin generar una venta.</p>}
             {isEnvio && (
               <p className="text-[11px] text-amber-400/80 mt-1.5">El stock pasará de Almacén a Inventario al confirmar el envío.</p>
             )}
@@ -327,6 +324,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
               {form.product && !form.storeProduct && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                   {existing ? <button type="button" className="text-amber-300 underline" onClick={()=>selectProduct(form.product)}>Usar {existing.name} de Inventario</button>
+                  : conflict ? <span role="alert" className="text-amber-300">Revisa «{conflict.name}» en Inventario. Comprueba el SKU, el código de barras, la talla y el color antes de enviar.</span>
                   : canAdd ? <>
                     <span>¿Falta esta variante en Inventario?</span>
                     <button type="button" disabled={saving} onClick={()=>setCreating(true)}
@@ -358,7 +356,7 @@ export default function MovimientoTab({ canCreate=false, canViewFinance=false, l
             </div>
             <div>
               <label className="text-[10px] text-slate-500 uppercase tracking-wider mb-1.5 block">Motivo</label>
-              <input value={form.reason} onChange={e => setF("reason", e.target.value)} placeholder={isEnvio ? "Ej: Reposición semanal de tienda" : "Ej: Reordenar almacén"}
+              <input value={form.reason} onChange={e => setF("reason", e.target.value)} placeholder={form.type==="salida" ? "Ej: Prenda dañada" : isEnvio ? "Ej: Reposición semanal de tienda" : "Ej: Reordenar almacén"}
                 className="w-full px-3 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors" />
             </div>
           </div>
