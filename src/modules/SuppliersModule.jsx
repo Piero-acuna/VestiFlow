@@ -22,7 +22,7 @@ import { emitReceiptDocument } from "../utils/emitReceiptDocument";
 import { logAndGetErrorMessage } from "../utils/errors";
 import { buildVariantIndex, matchesGarmentSearch, extraCostLabel } from "../utils/apparel";
 import { useRequestKey, isRequestIdConflict } from "../utils/requestId";
-import { useCollection } from "../hooks/useCollection";
+import {compatible} from "../utils/variantMatch";
 import SupplierListTab from "../components/suppliers/SupplierListTab";
 import SupplierSaleTab from "../components/suppliers/SupplierSaleTab";
 import SupplierPurchaseTab from "../components/suppliers/SupplierPurchaseTab";
@@ -52,14 +52,6 @@ const SuppliersModule = ({
   // almacén se comparten también con WarehouseModule.jsx y
   // MovementsModule.jsx), en vez de que este módulo abra 5 suscripciones
   // independientes a exactamente los mismos datos.
-  // "transactions" se deja SIN límite a propósito acá: `supplierOrders` más
-  // abajo muestra el historial COMPLETO de compras con un proveedor
-  // específico (no solo lo reciente) — capar esto truncaría silenciosamente
-  // compras viejas de proveedores con relación larga. (Compárese con
-  // MovementsModule.jsx, que sí puede capar su propia copia porque ahí solo
-  // alimenta un gráfico de "últimos N períodos".)
-  const [transactions]              = useCollection(companyId, "purchases",  "createdAt");
-
   const stockByProduct = useMemo(() => {
     const map = {};
     warehouseStock.forEach(s => {
@@ -83,6 +75,29 @@ const SuppliersModule = ({
   const [ssSaving,  setSsSaving]  = useState(false);
   const [ssSuccess, setSsSuccess] = useState(false);
   const [ssError,   setSsError]   = useState("");
+  const variantIndex = useMemo(
+    () => buildVariantIndex(products, warehouseProducts, warehouseStock),
+    [products, warehouseProducts, warehouseStock]
+  );
+  const linkedSuppliers=useMemo(()=>new Set([...supplierSales,...assortedLots].map(row=>row.supplierId)),[supplierSales,assortedLots]);
+  const activeSuppliers=useMemo(()=>suppliers.filter(s=>s.status!=="Inactivo"),[suppliers]);
+  const [purchaseRevision,refreshPurchases]=useState(0);
+  function resolveSupplier(id){
+    const supplier=activeSuppliers.find(s=>s.id===id);
+    if(!supplier) throw new Error("Elige un proveedor activo.");
+    return supplier;
+  }
+  async function resolveVariant(entry,destination){
+    const src=entry.floor || entry.wh;
+    const catalog=destination==="piso"?products:warehouseProducts;
+    const matches=catalog.filter(p=>compatible(destination==="piso"?src:p,destination==="piso"?p:src));
+    if(matches.length===1) return {row:matches[0]};
+    const norm=v=>String(v||"").trim().toLowerCase();
+    if(matches.length || catalog.some(p=>(norm(src.sku)&&norm(src.sku)===norm(p.sku)) ||
+        (src.barcode && src.barcode===p.barcode) || norm(src.name)===norm(p.name)))
+      throw new Error("Revisa la prenda de destino. Hay una coincidencia de nombre o código que requiere verificación.");
+    return ensureVariantInCatalog(companyId,entry,destination);
+  }
   // Devolución: se busca en AMBOS catálogos (variantIndex) y solo entre prendas
   // con stock en algún lado. `ssForm.locationId` es el ORIGEN: "piso" o el id
   // de una ubicación de almacén.
@@ -99,12 +114,6 @@ const SuppliersModule = ({
   // Dos modos: "known" (una variante ya en el catálogo → Piso de venta o
   // Almacén) y "lot" (lote surtido sin clasificar). Los lotes pendientes se
   // clasifican de a poco (ver SupplierPurchaseTab → LotClassifier).
-  const variantIndex = useMemo(
-    () => buildVariantIndex(products, warehouseProducts, warehouseStock),
-    [products, warehouseProducts, warehouseStock]
-  );
-  const purchases = useMemo(() => transactions.filter(t => t.type === "compra"), [transactions]);
-
   // extraType/extraAmount = viáticos o envío (opcional; extraAmount "" = sin costo extra).
   const EMPTY_KNOWN = { supplier: "", product: null, dest: "", qty: "", unitCost: "", payment: "Efectivo", note: "", extraType: "viaticos", extraAmount: "" };
   const EMPTY_LOT   = { supplier: "", what: "", qty: "", unitCost: "", payment: "Efectivo", note: "", extraType: "viaticos", extraAmount: "" };
@@ -121,6 +130,7 @@ const SuppliersModule = ({
   const [pMsg,    setPMsg]    = useState("");
 
   const flashPurchase = (message) => {
+    refreshPurchases(v=>v+1);
     setPSuccess(true); setPMsg(message);
     setTimeout(() => { setPSuccess(false); setPMsg(""); }, 6000);
   };
@@ -137,19 +147,19 @@ const SuppliersModule = ({
     if (!(extra >= 0)) { setPError("El monto de viáticos o envío no es válido."); return; }
     setPSaving(true);
     try {
-      const sup = suppliers.find(s => s.name === f.supplier);
+      const sup = resolveSupplier(f.supplier);
       const destination = f.dest === "piso" ? "piso" : "almacen";
       const loc = destination === "almacen" ? warehouseLocations.find(l => l.id === f.dest) : null;
       let row = destination === "piso" ? f.product.floor : f.product.wh;
       let warning = "";
       if (!row) {
         // La prenda existe en el otro catálogo: se crea la contraparte (stock 0).
-        const created = await ensureVariantInCatalog(companyId, f.product, destination);
+        const created = await resolveVariant(f.product,destination);
         row = created.row;
         if (created.needsPrice) warning = " ⚠️ Se creó la prenda en el piso de venta con precio 0: ponle su precio en Inventario antes de venderla.";
       }
       const res = await recordGarmentPurchase(companyId, {
-        supplierId: sup?.id || "", supplierName: f.supplier, destination,
+        supplierId: sup.id, supplierName: sup.name, destination,
         productId: row.id, locationId: loc?.id || null, locationName: loc?.name || "",
         qty, unitCost: cost, paymentMethod: f.payment, note: f.note, userName, requestId: kReq.get(),
         extraCost: extra, extraType: f.extraType,
@@ -160,7 +170,7 @@ const SuppliersModule = ({
       flashPurchase(`${warning ? "⚠️ " : ""}Compra registrada: ${qty} × "${f.product.name}" a ${formatMoney(cost, currencySymbol)} c/u${extraMsg} (${destination === "piso" ? "piso de venta" : `almacén · ${loc?.name}`}).${warning.replace("⚠️", "")}`);
       setKForm(prev => ({ ...EMPTY_KNOWN, supplier: prev.supplier, dest: prev.dest, payment: prev.payment }));
       await emitInvoice({
-        partyName: f.supplier,
+        partyName: sup.name,
         items: [
           { name: f.product.name, description: "", qty, unitPrice: cost, total: qty * cost },
           ...(extra > 0 ? [{ name: extraCostLabel(f.extraType), description: "", qty: 1, unitPrice: extra, total: extra }] : []),
@@ -187,9 +197,9 @@ const SuppliersModule = ({
     if (!(extra >= 0)) { setPError("El monto de viáticos o envío no es válido."); return; }
     setPSaving(true);
     try {
-      const sup = suppliers.find(s => s.name === f.supplier);
+      const sup = resolveSupplier(f.supplier);
       const res = await recordAssortedPurchase(companyId, {
-        supplierId: sup?.id || "", supplierName: f.supplier, description: f.what.trim(),
+        supplierId: sup.id, supplierName: sup.name, description: f.what.trim(),
         qty, unitCost: cost, paymentMethod: f.payment, note: f.note, userName, requestId: lReq.get(),
         extraCost: extra, extraType: f.extraType,
       });
@@ -199,7 +209,7 @@ const SuppliersModule = ({
       flashPurchase(`Lote registrado: ${qty} prendas a ${formatMoney(cost, currencySymbol)} c/u${extraMsg}. El gasto ya está contado; clasifícalo más abajo a medida que lo desempaques.`);
       setLForm(prev => ({ ...EMPTY_LOT, supplier: prev.supplier, payment: prev.payment }));
       await emitInvoice({
-        partyName: f.supplier,
+        partyName: sup.name,
         items: [
           { name: `Lote surtido: ${f.what.trim()}`, description: "", qty, unitPrice: cost, total: qty * cost },
           ...(extra > 0 ? [{ name: extraCostLabel(f.extraType), description: "", qty: 1, unitPrice: extra, total: extra }] : []),
@@ -216,7 +226,7 @@ const SuppliersModule = ({
 
   // rows: [{ entry, destination, locationId, qty }] — lanza Error con mensaje
   // legible (LotClassifier lo muestra bajo el panel).
-  const handleClassifyLot = async (lot, rows) => {
+  const handleClassifyLot = async (lot, rows, lotReq) => {
     if(restockBlock) throw new Error(restockBlock);
     try {
       const resolved = new Map(); // una sola contraparte por (variante, destino)
@@ -227,7 +237,7 @@ const SuppliersModule = ({
         let row = r.destination === "piso" ? r.entry.floor : r.entry.wh;
         if (!row) {
           if (!resolved.has(cacheKey)) {
-            const created = await ensureVariantInCatalog(companyId, r.entry, r.destination);
+            const created = await resolveVariant(r.entry,r.destination);
             needsPrice = needsPrice || created.needsPrice;
             resolved.set(cacheKey, created.row);
           }
@@ -235,10 +245,12 @@ const SuppliersModule = ({
         }
         items.push({ destination: r.destination, productId: row.id, locationId: r.locationId, qty: r.qty });
       }
-      const res = await classifyAssortedLot(companyId, lot.id, items, userName);
+      const res = await classifyAssortedLot(companyId, lot.id, items, userName, lotReq.get(), lot.qtyClassified);
+      lotReq.reset();
       const n = items.reduce((s, i) => s + i.qty, 0);
       flashPurchase(`${needsPrice ? "⚠️ " : ""}Clasificadas ${n} prendas del lote "${lot.description}". Quedan ${res.remaining} por clasificar.${needsPrice ? " Se crearon prendas en el piso de venta con precio 0: ponles precio en Inventario." : ""}`);
     } catch (err) {
+      if(isRequestIdConflict(err)) lotReq.reset();
       throw new Error(logAndGetErrorMessage(err, "Error al clasificar lote:", "No se pudo clasificar el lote."));
     }
   };
@@ -253,7 +265,9 @@ const SuppliersModule = ({
   };
 
   const handleSaveSupplier = async () => {
-    if (!form.name || !form.contact) return;
+    if (!form.name.trim() || !form.contact.trim()) return setSaveError("Indica nombre y contacto.");
+    if(form.ruc.trim() && suppliers.some(s=>s.id!==editSupplier?.id && s.ruc?.trim()===form.ruc.trim()))
+      return setSaveError("Ya existe un proveedor con ese documento. Revisa también los inactivos.");
     setSaveError("");
     setSaving(true);
     try {
@@ -264,12 +278,12 @@ const SuppliersModule = ({
       if (editSupplier) {
         if (!editSupplier.id) throw new Error("ID del proveedor no encontrado");
         await updateSupplier(companyId, editSupplier.id, {
-          name: form.name, ruc: form.ruc, contact: form.contact, phone: form.phone,
+          name: form.name.trim(), ruc: form.ruc.trim(), contact: form.contact.trim(), phone: form.phone,
           address: form.address, products: selectedProducts, status: form.status,
         });
       } else {
         await addSupplier(companyId, {
-          name: form.name, ruc: form.ruc, contact: form.contact, phone: form.phone,
+          name: form.name.trim(), ruc: form.ruc.trim(), contact: form.contact.trim(), phone: form.phone,
           address: form.address, products: selectedProducts, status: "Activo",
         });
       }
@@ -312,6 +326,8 @@ const SuppliersModule = ({
   const [deleteSupplierTarget, setDeleteSupplierTarget] = useState(null);
   const handleDeleteSupplier = (supplier) => {
     if (!supplier) return;
+    if(supplier.totalOrders>0 || linkedSuppliers.has(supplier.id))
+      return alert("Este proveedor tiene historial. Para retirarlo de las nuevas operaciones, cambia su estado a Inactivo.");
     setDeleteSupplierTarget(supplier);
   };
   async function confirmDeleteSupplier() {
@@ -326,30 +342,33 @@ const SuppliersModule = ({
     setSsError("");
     if (!ssForm.supplier || !ssForm.product || !ssForm.locationId || !ssForm.qty || !ssForm.unitPrice) return;
     const qty = Number(ssForm.qty);
+    if(!Number.isInteger(qty) || qty<=0 || !Number.isFinite(Number(ssForm.unitPrice)) || Number(ssForm.unitPrice)<0)
+      return setSsError("Revisa el monto y la cantidad entera de prendas.");
+    if(!ssFromStock) return setSsError("Selecciona un origen con existencias.");
     if (ssFromStock && qty > ssFromStock.qty) {
       setSsError(`Solo hay ${ssFromStock.qty} prendas disponibles en ese origen.`);
       return;
     }
     setSsSaving(true);
     try {
-      const sup = suppliers.find(s => s.name === ssForm.supplier);
+      const sup = resolveSupplier(ssForm.supplier);
       const entry = ssForm.product;
       let saleId;
       if (ssForm.locationId === "piso") {
         saleId = await returnFloorToSupplier(companyId, {
           productId: entry.floor.id, qty, unitPrice: Number(ssForm.unitPrice),
-          supplierId: sup?.id || "", supplierName: ssForm.supplier,
+          supplierId: sup.id, supplierName: sup.name,
           note: ssForm.note, userName, status: ssForm.status, requestId: rReq.get(),
         });
         rReq.reset();
       } else {
         const loc = warehouseLocations.find(l => l.id === ssForm.locationId);
         saleId = await sellWarehouseToSupplier(companyId, {
-          warehouseProductId: entry.wh.id, warehouseProductName: entry.name, sku: entry.sku || "",
+          warehouseProductId: entry.wh.id, warehouseProductName: entry.wh.name, sku: entry.wh.sku || "",
           description: entry.wh.description || "",
           locationId: ssForm.locationId, locationName: loc?.name || "",
           packCount: qty, packName: entry.wh.packName || "Prenda", packQty: entry.wh.packQty || 1,
-          unitPricePerPack: Number(ssForm.unitPrice), supplierId: sup?.id || "", supplierName: ssForm.supplier,
+          unitPricePerPack: Number(ssForm.unitPrice), supplierId: sup.id, supplierName: sup.name,
           note: ssForm.note, userName, status: ssForm.status, requestId: rReq.get(),
         });
         rReq.reset();
@@ -357,7 +376,7 @@ const SuppliersModule = ({
       setSsSuccess(true);
       if (ssForm.status === "Entregado") {
         await emitInvoice({
-          partyName: ssForm.supplier,
+          partyName: sup.name,
           items: [{ name: ssForm.product.name, description: "", qty, unitPrice: Number(ssForm.unitPrice), total: qty * Number(ssForm.unitPrice) }],
           total: qty * Number(ssForm.unitPrice),
           note: ssForm.note, operationType: "venta",
@@ -372,7 +391,9 @@ const SuppliersModule = ({
     setSsSaving(false);
   };
 
-  const totalSales   = sumTotals(supplierSales);
+  const totalSales = sumTotals(supplierSales.filter(s=>s.status==="Entregado"));
+  const pendingAmount=sumTotals(supplierSales.filter(s=>s.status==="Pendiente"));
+  const cancelledAmount=sumTotals(supplierSales.filter(s=>s.status==="Cancelado"));
   const pendingCnt   = supplierSales.filter(r => r.status === "Pendiente").length;
   const deliveredCnt = supplierSales.filter(r => r.status === "Entregado").length;
   const cancelledCnt = supplierSales.filter(r => r.status === "Cancelado").length;
@@ -423,16 +444,15 @@ const SuppliersModule = ({
   }
 
   async function handleCancelSale(sale) {
-    const hasReturn = sale.warehouseProductId && sale.locationId;
-    const confirmMsg = hasReturn
-      ? `¿Cancelar esta venta? Se devolverán ${sale.qty} ${sale.packName || "empaque(s)"} de "${sale.product}" al almacén (${sale.locationName}).`
-      : `¿Cancelar esta venta? Esta venta es de antes de esta función y no tiene datos de almacén guardados, así que el stock NO se devolverá automáticamente — tendrás que agregarlo tú manualmente si corresponde.`;
-    if (!confirm(confirmMsg)) return;
+    const origin=sale.productId ? "el piso de venta" :
+      sale.warehouseProductId && sale.locationId ? "Almacén · "+(sale.locationName || "ubicación original") : null;
+    if(!origin) return alert("Falta el origen de esta devolución. Revisa el historial antes de cancelar.");
+    if(!confirm(`¿Cancelar la devolución de ${sale.qty} de «${sale.product}»? Las unidades volverán a ${origin}.`)) return;
     try {
       await cancelSupplierSale(companyId, sale, userName);
-      alert(hasReturn ? "Venta cancelada. El stock volvió al almacén." : "Venta marcada como cancelada. Recuerda ajustar el stock manualmente.");
+      alert(`Devolución cancelada. El stock se repuso en ${origin}. No agregues las unidades manualmente.`);
     } catch (err) {
-      alert(logAndGetErrorMessage(err, "Error al cancelar venta a proveedor:", "Ocurrió un error al cancelar la venta."));
+      alert(logAndGetErrorMessage(err, "Error al cancelar devolución a proveedor:", "No se pudo confirmar la cancelación. Revisa el estado y el origen de la devolución."));
     }
   }
 
@@ -460,27 +480,17 @@ const SuppliersModule = ({
     }
   }
 
-  // Emparejar por supplierId cuando la fila ya lo tiene (compras/ventas
-  // hechas después de 0024, o backfillada porque el nombre coincidía) — así
-  // renombrar un proveedor no le "borra" su historial. Las filas viejas que
-  // el backfill no pudo resolver (nombre ya distinto al de hoy) siguen
-  // cayendo al match por nombre, igual que antes de este arreglo.
-  const supplierOrders = selSupplier
-    ? transactions.filter(t => t.type === "compra" && (t.supplierId ? t.supplierId === selSupplier.id : t.supplier === selSupplier.name))
-    : [];
-  const supplierSalesHistory = selSupplier
-    ? supplierSales.filter(sale => sale.supplierId ? sale.supplierId === selSupplier.id : sale.supplier === selSupplier.name)
-    : [];
-  const totalVendido = sumTotals(supplierSalesHistory);
+  const supplierSalesHistory = selSupplier ? supplierSales.filter(s=>s.supplierId===selSupplier.id) : [];
+  const totalVendido=sumTotals(supplierSalesHistory.filter(s=>s.status==="Entregado"));
 
   function closeSupplierDetail() {
     setSelSupplier(null);
     setDetailTab("ventas");
   }
 
-  function goToPurchaseTabFor(supplierName) {
-    setKForm(f => ({ ...f, supplier: supplierName }));
-    setLForm(f => ({ ...f, supplier: supplierName }));
+  function goToPurchaseTabFor(supplierId) {
+    setKForm(f => ({ ...f, supplier: supplierId }));
+    setLForm(f => ({ ...f, supplier: supplierId }));
     setSupTab("purchase");
     setSelSupplier(null);
   }
@@ -522,12 +532,12 @@ const SuppliersModule = ({
 
       {supTab === "sales" && (
         <SupplierSaleTab
-          suppliers={suppliers} warehouseLocations={warehouseLocations} stockByProduct={stockByProduct}
+          suppliers={activeSuppliers} warehouseLocations={warehouseLocations} stockByProduct={stockByProduct}
           ssForm={ssForm} setSsForm={setSsForm} ssSaving={ssSaving} ssSuccess={ssSuccess} ssError={ssError}
           ssFiltered={ssFiltered} ssFromStock={ssFromStock}
           onSubmit={handleSupplierSale} canManageSuppliers={canManageSuppliers} canViewFinance={canViewFinance}
           supplierSales={supplierSales} loadingSS={loadingSS}
-          totalSales={totalSales} pendingCnt={pendingCnt} deliveredCnt={deliveredCnt} cancelledCnt={cancelledCnt}
+          totalSales={totalSales} pendingAmount={pendingAmount} cancelledAmount={cancelledAmount} pendingCnt={pendingCnt} deliveredCnt={deliveredCnt} cancelledCnt={cancelledCnt}
           invoiceMsgSupplier={invoiceMsgSupplier}
           onMarkDelivered={handleMarkDelivered} onCancelSale={handleCancelSale}
           onExport={handleExportSupplierSales}
@@ -536,8 +546,8 @@ const SuppliersModule = ({
 
       {supTab === "purchase" && (
         <SupplierPurchaseTab
-          suppliers={suppliers} warehouseLocations={warehouseLocations}
-          variantIndex={variantIndex} purchases={purchases} lots={assortedLots}
+          suppliers={activeSuppliers} warehouseLocations={warehouseLocations}
+          variantIndex={variantIndex} companyId={companyId} revision={purchaseRevision} lots={assortedLots}
           mode={pMode} setMode={setPMode}
           kForm={kForm} setKForm={setKForm} lForm={lForm} setLForm={setLForm}
           saving={pSaving} success={pSuccess} error={pError} msg={pMsg}
@@ -549,11 +559,11 @@ const SuppliersModule = ({
       <SupplierDetailModal
         supplier={selSupplier} onClose={closeSupplierDetail}
         detailTab={detailTab} setDetailTab={setDetailTab}
-        supplierOrders={supplierOrders} supplierSalesHistory={supplierSalesHistory} totalVendido={totalVendido}
+        companyId={companyId} supplierSalesHistory={supplierSalesHistory} totalVendido={totalVendido}
         canViewFinance={canViewFinance} canManageSuppliers={canManageSuppliers} canPurchase={canPurchase}
         invoiceMsgSupplier={invoiceMsgSupplier}
         onMarkDelivered={handleMarkDelivered} onCancelSale={handleCancelSale}
-        onGoToPurchaseTab={() => goToPurchaseTabFor(selSupplier?.name)}
+        onGoToPurchaseTab={() => goToPurchaseTabFor(selSupplier?.id)}
       />
 
       <SupplierFormModal
@@ -565,7 +575,7 @@ const SuppliersModule = ({
       <ConfirmDialog
         open={!!deleteSupplierTarget}
         title="Eliminar proveedor"
-        message={`¿Estás seguro de que quieres eliminar al proveedor "${deleteSupplierTarget?.name}"? Esta acción no se puede deshacer.`}
+        message={`¿Estás seguro de que quieres eliminar al proveedor "${deleteSupplierTarget?.name}"? Solo se pueden eliminar proveedores sin historial. Si tiene operaciones, desactívalo desde su tarjeta.`}
         confirmLabel="Eliminar"
         destructive
         onConfirm={confirmDeleteSupplier}

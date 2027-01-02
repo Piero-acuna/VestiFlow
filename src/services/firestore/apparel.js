@@ -249,9 +249,10 @@ export async function recordAssortedPurchase(companyId, {
  * Pasa unidades de un lote a variantes existentes.
  * items: [{ destination: 'piso'|'almacen', productId, locationId?, qty }]
  */
-export async function classifyAssortedLot(companyId, lotId, items, userName) {
+export async function classifyAssortedLot(companyId, lotId, items, userName, requestId, expected) {
   const { clientDate, clientTime } = getLocalDateTimeParams();
-  const { data, error } = await supabase.rpc("classify_assorted_lot", {
+  const { data, error } = await supabase.rpc("vf_classify_lot", {
+    p_request_id:requestId, p_expected:expected,
     p_company: companyId,
     p_lot_id: lotId,
     p_items: items.map(i => ({

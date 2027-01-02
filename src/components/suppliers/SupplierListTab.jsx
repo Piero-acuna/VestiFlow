@@ -12,6 +12,8 @@ export default function SupplierListTab({
   canManageSuppliers, canDelete,
   onSelectSupplier, onToggleStatus, onEditSupplier, onDeleteSupplier,
 }) {
+  const counts=new Map();
+  for(const row of supplierSales) counts.set(row.supplierId,(counts.get(row.supplierId)||0)+1);
   if (loadingSup) return <Spinner />;
 
   return (
@@ -61,7 +63,7 @@ export default function SupplierListTab({
             ) : <p className="text-xs text-slate-600 italic">Sin productos asignados</p>}
           </div>
           <div className="flex items-center justify-end">
-            <div className="text-right"><p className="text-xs text-slate-500">Ventas</p><p className="text-sm font-mono font-bold text-slate-300">{supplierSales.filter(sale => sale.supplier === s.name).length}</p></div>
+            <div className="text-right"><p className="text-xs text-slate-500">Devoluciones</p><p className="text-sm font-mono font-bold text-slate-300">{counts.get(s.id)||0}</p></div>
           </div>
           <div className="flex gap-2 mt-auto pt-2 border-t border-slate-700/50">
             <button onClick={() => onSelectSupplier(s)}

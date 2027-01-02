@@ -1,3 +1,5 @@
+import {useRequestKey} from "../../utils/requestId";
+import PurchasePage from "./PurchasePage";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/suppliers/SupplierPurchaseTab.jsx
 // Pestaña "Compra" (tienda de ropa). Dos modos:
@@ -167,6 +169,7 @@ function StatusLine({ error, msg }) {
 
 /** Panel para pasar unidades de un lote a prendas concretas. */
 function LotClassifier({ lot, index, locations, onClassify }) {
+  const lotReq=useRequestKey();
   const remaining = lot.qtyTotal - lot.qtyClassified;
   const blank = () => ({ id: Math.random().toString(36).slice(2), entry: null, dest: "piso", qty: "" });
   const [rows, setRows] = useState(() => [blank()]);
@@ -179,7 +182,7 @@ function LotClassifier({ lot, index, locations, onClassify }) {
   const submit = async () => {
     setErr(""); setSaving(true);
     try {
-      await onClassify(lot, rows.map(r => ({ entry: r.entry, destination: r.dest === "piso" ? "piso" : "almacen", locationId: r.dest === "piso" ? null : r.dest, qty: Number(r.qty) })));
+      await onClassify(lot, rows.map(r => ({ entry: r.entry, destination: r.dest === "piso" ? "piso" : "almacen", locationId: r.dest === "piso" ? null : r.dest, qty: Number(r.qty) })),lotReq);
       setRows([blank()]);
     } catch (e) { setErr(e.message || "No se pudo clasificar."); }
     setSaving(false);
@@ -244,7 +247,7 @@ function CancelLot({ lot, onCancelLot, canViewFinance }) {
 }
 
 export default function SupplierPurchaseTab({
-  suppliers, warehouseLocations, variantIndex, purchases, lots,
+  suppliers, warehouseLocations, variantIndex, purchases, companyId, revision, lots,
   mode, setMode, kForm, setKForm, lForm, setLForm,
   saving, success, error, msg,
   onSubmitKnown, onSubmitLot, onClassify, onCancelLot, canDelete,
@@ -270,7 +273,7 @@ export default function SupplierPurchaseTab({
       <label className={LABEL}>Proveedor *</label>
       <select value={value} onChange={e => onChange(e.target.value)} className={INPUT}>
         <option value="">Elegir…</option>
-        {suppliers.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+        {suppliers.map(s => <option key={s.id} value={s.id}>{s.name} · {s.ruc || s.contact || s.phone || "Proveedor"} · {s.id.slice(-6)}</option>)}
       </select>
     </div>
   );
@@ -380,12 +383,13 @@ export default function SupplierPurchaseTab({
         <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-5 flex flex-col">
           <h3 className="text-sm font-bold text-white mb-4 flex items-center gap-2"><History size={15} className="text-amber-400" />Últimas compras</h3>
           <div className="flex-1 space-y-2 overflow-y-auto max-h-[520px]">
-            {purchases.length === 0 ? (
+            <PurchasePage key={revision} companyId={companyId} initialRows={purchases}>{rows=>
+              rows.length === 0 ? (
               <div className="text-center py-10 text-slate-500">
                 <Truck size={28} className="mx-auto mb-2 opacity-30" />
                 <p className="text-xs">Sin compras registradas todavía.</p>
               </div>
-            ) : purchases.slice(0, 25).map(t => (
+            ) : rows.map(t => (
               <div key={t.id} className="p-3 bg-slate-900/40 border border-slate-700/40 rounded-xl">
                 <div className="flex items-start justify-between gap-2 mb-1">
                   <p className="text-sm font-semibold text-slate-200 truncate">{t.product}</p>
@@ -408,7 +412,7 @@ export default function SupplierPurchaseTab({
                 </div>
                 {canViewFinance && t.note && <p className="text-xs text-slate-500 mt-1 italic">{t.note}</p>}
               </div>
-            ))}
+            ))}</PurchasePage>
           </div>
         </div>
       </div>
@@ -435,7 +439,7 @@ export default function SupplierPurchaseTab({
                   </button>
                   {isOpen && canManageSuppliers && (
                     <>
-                      <LotClassifier lot={lot} index={variantIndex} locations={warehouseLocations} onClassify={onClassify} />
+                      <LotClassifier key={lot.id+"-"+lot.qtyClassified} lot={lot} index={variantIndex} locations={warehouseLocations} onClassify={onClassify} />
                       {canDelete && lot.qtyClassified === 0 && <CancelLot canViewFinance={canViewFinance} lot={lot} onCancelLot={onCancelLot} />}
                     </>
                   )}

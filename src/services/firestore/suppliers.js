@@ -15,11 +15,11 @@ export async function updateSupplier(companyId, supplierId, data) {
     .from("suppliers")
     .update(paramsToSnake(data))
     .eq("id", supplierId)
-    .eq("company_id", companyId);
+    .eq("company_id", companyId).select("id").single();
   assertNoError(error, "updateSupplier");
 }
 
 export async function deleteSupplier(companyId, supplierId) {
-  const { error } = await supabase.from("suppliers").delete().eq("id", supplierId).eq("company_id", companyId);
+  const { error } = await supabase.from("suppliers").delete().eq("id", supplierId).eq("company_id", companyId).select("id").single();
   assertNoError(error, "deleteSupplier");
 }

@@ -1,3 +1,4 @@
+import PurchasePage from "./PurchasePage";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/components/suppliers/SupplierDetailModal.jsx
 // Modal de detalle al hacer clic en "Ver Historial" de un proveedor: sus
@@ -15,7 +16,7 @@ import { formatMoney } from "../../utils/currency";
 export default function SupplierDetailModal({
   supplier, onClose,
   detailTab, setDetailTab,
-  supplierOrders, supplierSalesHistory, totalVendido,
+  companyId, supplierSalesHistory, totalVendido,
   canViewFinance, canManageSuppliers, canPurchase = false,
   invoiceMsgSupplier, onMarkDelivered, onCancelSale, onGoToPurchaseTab,
 }) {
@@ -41,8 +42,8 @@ export default function SupplierDetailModal({
         <div className="grid grid-cols-3 gap-2 px-4 sm:px-5 pt-4 flex-shrink-0">
           {[
             { label: "Devoluciones", value: supplierSalesHistory.length },
-            ...(canViewFinance ? [{ label: "Total Vendido", value: `${formatMoney(totalVendido, currencySymbol)}` }] : []),
-            { label: "Órdenes", value: supplierOrders.length },
+            ...(canViewFinance ? [{ label: "Importe entregado", value: `${formatMoney(totalVendido, currencySymbol)}` }] : []),
+            { label: "Órdenes", value: supplier.totalOrders ?? 0 },
           ].map((s, i) => (
             <div key={i} className="bg-slate-800 rounded-xl p-2.5 text-center border border-slate-700/50">
               <p className="text-[10px] text-slate-400 mb-0.5 uppercase tracking-wider">{s.label}</p>
@@ -55,7 +56,7 @@ export default function SupplierDetailModal({
         <div className="flex border-b border-slate-800 px-4 sm:px-5 mt-4 flex-shrink-0 overflow-x-auto">
           {[
             { id: "ventas",  label: `Devoluciones (${supplierSalesHistory.length})` },
-            { id: "ordenes", label: `Órdenes (${supplierOrders.length})` },
+            { id: "ordenes", label: `Órdenes (${supplier.totalOrders ?? 0})` },
             { id: "info", label: "Info" },
           ].map(t => (
             <button key={t.id} onClick={() => setDetailTab(t.id)}
@@ -90,7 +91,7 @@ export default function SupplierDetailModal({
                   <div className="flex items-center justify-between text-xs text-slate-500">
                     <span className="flex items-center gap-1"><Calendar size={10}/>{sale.date}{sale.time ? ` · ${sale.time}` : ""}</span>
                     <span>x{sale.qty} {sale.packName || ""}</span>
-                    {canViewFinance && <span className="font-bold font-mono text-emerald-400">+ {formatMoney(sale.total, currencySymbol)}</span>}
+                    {canViewFinance && <span className={sale.status==="Cancelado"?"line-through text-slate-400":sale.status==="Pendiente"?"text-amber-300":"font-bold text-emerald-400"}>{formatMoney(sale.total, currencySymbol)}</span>}
                   </div>
                   {sale.description && <p className="text-xs text-slate-500 mt-1">{sale.description}</p>}
                   {canViewFinance && sale.note && <p className="text-xs text-slate-500 mt-1 italic">{sale.note}</p>}
@@ -115,11 +116,11 @@ export default function SupplierDetailModal({
           {/* ── Órdenes de Compra ── */}
           {detailTab === "ordenes" && (
             <div className="space-y-2">
-              {supplierOrders.length === 0 ? (
+              <PurchasePage companyId={companyId} supplierId={supplier.id}>{supplierOrders=>supplierOrders.length === 0 ? (
                 <div className="text-center py-10 text-slate-500">
                   <Truck size={28} className="mx-auto mb-2 opacity-30" />
                   <p className="text-sm">Sin órdenes de compra registradas.</p>
-                  {canManageSuppliers && canPurchase && (
+                  {canManageSuppliers && supplier.status!=="Inactivo" && canPurchase && (
                     <button onClick={onGoToPurchaseTab}
                       className="mt-3 text-xs text-amber-400 hover:text-amber-300">
                       + Registrar primera compra
@@ -149,7 +150,7 @@ export default function SupplierDetailModal({
                     {canViewFinance && order.note && <p className="text-xs text-slate-600 mt-1 italic">{order.note}</p>}
                   </div>
                 ))
-              )}
+              )}</PurchasePage>
             </div>
           )}
 

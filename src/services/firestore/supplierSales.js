@@ -42,7 +42,8 @@ export async function updateSupplierSaleStatus(companyId, saleId, status) {
     .from("supplier_sales")
     .update({ status })
     .eq("id", saleId)
-    .eq("company_id", companyId);
+    .eq("company_id", companyId)
+    .eq("status", "Pendiente").select("id").single();
   assertNoError(error, "updateSupplierSaleStatus");
 }
 

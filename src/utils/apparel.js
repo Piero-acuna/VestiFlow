@@ -1,3 +1,4 @@
+import {compatible} from "./variantMatch";
 // ─────────────────────────────────────────────────────────────────────────────
 // src/utils/apparel.js
 // Helpers puros (sin React ni red) para tienda de ropa: tallas/colores, SKU
@@ -204,7 +205,9 @@ export function buildVariantIndex(products, warehouseProducts, warehouseStock) {
   const map = new Map();
   const keyOf = (p, tag) => (p.styleId ? `${p.styleId}|${p.size || ""}|${p.color || ""}` : `legacy:${tag}:${p.id}`);
   const ensure = (p, tag) => {
-    const key = keyOf(p, tag);
+    let key = keyOf(p, tag);
+    const prior=map.get(key);
+    if(prior && (tag==="p" || prior.wh || !compatible(p,prior.floor))) key+="|"+tag+":"+p.id;
     if (!map.has(key)) {
       map.set(key, {
         key, name: p.name, baseName: p.baseName || p.name, sku: p.sku || "",

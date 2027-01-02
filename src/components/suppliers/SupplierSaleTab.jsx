@@ -19,7 +19,7 @@ export default function SupplierSaleTab({
   suppliers, warehouseLocations, stockByProduct,
   ssForm, setSsForm, ssSaving, ssSuccess, ssError, ssFiltered, ssFromStock,
   onSubmit, canManageSuppliers, canViewFinance,
-  supplierSales, loadingSS, totalSales, pendingCnt, deliveredCnt, cancelledCnt,
+  supplierSales, loadingSS, totalSales, pendingAmount, cancelledAmount, pendingCnt, deliveredCnt, cancelledCnt,
   invoiceMsgSupplier, onMarkDelivered, onCancelSale, onExport,
 }) {
   const { companyCurrency } = useAuth();
@@ -28,10 +28,14 @@ export default function SupplierSaleTab({
   const productDropdown = useDropdownPlacement(productAnchorRef, ssFiltered.length > 0 && !ssForm.product);
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {[
           { label: "Total Devoluciones", value: supplierSales.length,          color: "text-blue-400",  icon: <Receipt size={16} /> },
-          ...(canViewFinance ? [{ label: "Monto Total", value: `${formatMoney(totalSales, currencySymbol)}`, color: "text-amber-400", icon: <TrendingUp size={16} /> }] : []),
+          ...(canViewFinance ? [{ label: "Importe entregado", value: `${formatMoney(totalSales, currencySymbol)}`, color: "text-amber-400", icon: <TrendingUp size={16} /> }] : []),
+          ...(canViewFinance ? [
+            {label:"Importe pendiente",value:formatMoney(pendingAmount,currencySymbol),color:"text-amber-300",icon:<Clock size={16}/>},
+            {label:"Importe cancelado",value:formatMoney(cancelledAmount,currencySymbol),color:"text-slate-400",icon:<Receipt size={16}/>}
+          ] : []),
           { label: "Pendientes",   value: pendingCnt,                    color: "text-amber-400", icon: <Clock size={16} /> },
         ].map((s, i) => (
           <div key={i} className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4 flex items-center gap-3">
@@ -58,7 +62,7 @@ export default function SupplierSaleTab({
               <select value={ssForm.supplier} onChange={e => setSsForm(p => ({ ...p, supplier: e.target.value }))}
                 className="w-full px-3 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-sm text-slate-200 focus:outline-none focus:border-amber-500 transition-colors">
                 <option value="">Seleccionar…</option>
-                {suppliers.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}
+                {suppliers.map(s => <option key={s.id} value={s.id}>{s.name} · {s.ruc || s.contact || s.phone || "Proveedor"} · {s.id.slice(-6)}</option>)}
               </select>
             </div>
             <div>
@@ -218,7 +222,7 @@ export default function SupplierSaleTab({
                     <span className="flex items-center gap-1"><Calendar size={10} />{sale.date}</span>
                     <span className="flex items-center gap-1"><Tag size={10} />x{sale.qty} {sale.packName || ""}{canViewFinance ? ` · ${formatMoney(sale.unitPrice, currencySymbol)}` : ""}</span>
                   </div>
-                  {canViewFinance && <span className="font-bold font-mono text-emerald-400">+ {formatMoney(sale.total, currencySymbol)}</span>}
+                  {canViewFinance && <span className={sale.status==="Cancelado"?"line-through text-slate-400":sale.status==="Pendiente"?"text-amber-300":"font-bold text-emerald-400"}>{formatMoney(sale.total, currencySymbol)}</span>}
                 </div>
                 {sale.description && <p className="text-xs text-slate-500 mt-1">{sale.description}</p>}
                 {canViewFinance && sale.note && <p className="text-xs text-slate-500 mt-1 italic">{sale.note}</p>}
