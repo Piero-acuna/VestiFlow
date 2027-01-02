@@ -7,7 +7,7 @@ import { printThermalReceipt } from "../utils/printThermalReceipt";
 // proveedores) con filtros, gráficos y exportación a Excel.
 // Extraído de InventorySystem.jsx al separar el monolito por módulos.
 // ─────────────────────────────────────────────────────────────────────────────
-import { limaDay, movementTime } from "../utils/historyRetention";
+import { limaDay, movementTime, movementLabel } from "../utils/historyRetention";
 import { aggregateByPeriod, parseDate } from "../utils/historyPeriods";
 import HistoryFilters from "./HistoryFilters";
 import { linePromotion, saleLabels, filterHistory, blankFilters, actorOf, methodOf, negativeFlow, dateWindow } from "../utils/historyFilter";
@@ -381,7 +381,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
             <div className="p-5 space-y-4">
               <div className="p-3 bg-slate-800/60 border border-slate-700/50 rounded-lg text-sm">
                 <p className="text-slate-200 font-medium">{ret.t.product}</p>
-                <p className="text-xs text-slate-500">{ret.t.date} · {ret.t.party} · vendidas {ret.t.qty}, ya devueltas {ret.t.returnedQty}</p>
+                <p className="text-xs text-slate-500">{movementLabel(ret.t.raw)} · {ret.t.party} · vendidas {ret.t.qty}, ya devueltas {ret.t.returnedQty}</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -431,7 +431,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
 
       <HistoryFilters rows={unifiedHistory} filters={filters} onChange={next => {setFilters(next);setVisible(100);onFilterChange?.(next);}} labels={TYPE_LABEL}
         onExport={handleExport} count={loading || pageError ? 0 : filtered.length}/>
-      {more && <div className="flex flex-wrap gap-3 items-center justify-between text-sm px-4 py-3 rounded-xl bg-slate-800 text-slate-300">
+      {(more || loading || pageError) && <div className="flex flex-wrap gap-3 items-center justify-between text-sm px-4 py-3 rounded-xl bg-slate-800 text-slate-300">
         <span role={pageError ? "alert" : "status"}>{pageError ? "No pudimos cargar el historial." : loading ? "Consultando movimientos…" : "Los totales, la búsqueda y la exportación a Excel incluyen solo los registros cargados. Filtra por fecha para acotar la consulta."}</span>
         <button className="text-amber-400 font-semibold" disabled={loading} onClick={loadMore}>{pageError ? "Reintentar" : "Cargar anteriores"}</button>
       </div>}
@@ -523,7 +523,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
         <span className="hh-count">{filtered.length} registros</span></div>
       {/* ── Tabla ── */}
       {filtered.length === 0 ? (
-        <div className="text-center py-10 text-slate-600 text-sm">Sin registros</div>
+        <div className="text-center py-10 text-slate-600 text-sm">{loading || pageError ? null : more ? "Sin coincidencias en esta página. Puedes cargar más movimientos." : "No hay movimientos que coincidan con los filtros."}</div>
       ) : (
         <div className="hh-results rounded-xl border border-slate-700/50 overflow-hidden">
           {/* max-h + overflow-y-auto: con el historial completo (ventas +
@@ -575,7 +575,7 @@ const TransactionHistory = ({ more, loadMore, pageError, onFilterChange, transac
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">{t.date}<span className="block text-xs text-slate-300">{t.time || "—"}</span></td>
+                      <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">{movementLabel(t.raw)}</td>
                       <td className="py-2.5 px-3">
                         <div className="text-slate-200 font-medium">{t.product}</div>
                         <div className="text-slate-500 font-mono">{t.sku}</div>

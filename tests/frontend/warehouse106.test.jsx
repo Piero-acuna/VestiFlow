@@ -15,7 +15,7 @@ test("Almacén · pestañas, mes local, fecha y búsqueda de meses anteriores",a
   channel(){return {on(){return this;},subscribe(){return this;}};},removeChannel(){},
   from(table){
    const trace={table};
-   return {select(){return this;},eq(){return this;},order(){return this;},gte(k,v){trace.from=v;return this;},
+   return {abortSignal(){return this;},select(){return this;},eq(){return this;},order(){return this;},gte(k,v){trace.from=v;return this;},
     lte(k,v){trace.to=v;return this;},ilike(k,v){trace.search=v;return this;},
     range(){calls.push(trace);return {data:[{id:"1",product_name:"Vestido midi",qty:1,date:"2026-12-28",time:"12:30",type:"entrada"}]};}};
   }
@@ -26,9 +26,11 @@ test("Almacén · pestañas, mes local, fecha y búsqueda de meses anteriores",a
  assert.equal(calls[0].table,"warehouse_movements");
  assert.match(calls[0].from,/-01$/);
  fireEvent.change(screen.getByLabelText("Desde"),{target:{value:"2026-12-28"}});
+ fireEvent.click(screen.getByText("Buscar"));
  await waitFor(()=>assert.equal(calls.at(-1).to,"2026-12-28"));
- fireEvent.click(screen.getByText("Este mes"));
+ fireEvent.click(screen.getByText("Limpiar filtros"));
  fireEvent.change(screen.getByLabelText("Nombre de la prenda"),{target:{value:"Vestido"}});
+ fireEvent.click(screen.getByText("Buscar"));
  await waitFor(()=>assert.equal(calls.at(-1).search,"%Vestido%"));
  assert.equal(calls.at(-1).from,undefined);
 });

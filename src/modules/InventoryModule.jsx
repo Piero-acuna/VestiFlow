@@ -1,3 +1,6 @@
+import HistorySearch from "../components/HistorySearch";
+import {movementLabel} from "../utils/historyRetention";
+import {useHistoryPages} from "../hooks/useHistoryPages";
 import {validStock,adjustmentError} from "../utils/stockQuantity";
 import PhotoPreview from "../components/shared/PhotoPreview";
 import CatalogPhotoNotice from "../components/shared/CatalogPhotoNotice";
@@ -18,7 +21,6 @@ import {
 } from "lucide-react";
 import {
   updateProduct, deleteProduct, adjustProductStock,
-  subscribeToProductHistory,
   saveVariantIdentity, setStylePhotos, uploadGarmentPhotos,
 } from "../services/firestoreService";
 import { logAndGetErrorMessage } from "../utils/errors";
@@ -108,21 +110,6 @@ const InventoryModule = ({ held = {},
     [adjustPresentations, adjustPresentationId]
   );
 
-
-  // Historial del producto seleccionado — vive en la subcolección
-  // products/{id}/history (ver src/services/firestore/products.js), NO en
-  // un array dentro del propio documento del producto. Se suscribe bajo
-  // demanda, solo mientras el detalle de ese producto está abierto.
-  const [productHistory,        setProductHistory]        = useState([]);
-  const [loadingProductHistory, setLoadingProductHistory]  = useState(false);
-  useEffect(() => {
-    if (!selectedProductId) return;
-    const unsub = subscribeToProductHistory(companyId, selectedProductId, (items) => {
-      setProductHistory(items);
-      setLoadingProductHistory(false);
-    });
-    return unsub;
-  }, [companyId, selectedProductId]);
 
   // Nuevo producto
   const [showNewProd, setShowNewProd] = useState(false);
@@ -633,7 +620,7 @@ const InventoryModule = ({ held = {},
                   return (
                   <tr tabIndex={0} onKeyDown={activateRow} key={p.id} onClick={() => { setSelectedProdId(p.id); setAdjustError(""); setAdjustQty("");
                       setAdjustPresentationId(null); setAdjustType("add"); setLabelMsg(""); setLabelCopies("");
-                      setProductHistory([]); setLoadingProductHistory(true); }}
+                       }}
                     className={`border-b border-slate-700/30 cursor-pointer hover:bg-slate-700/40 transition-colors group ${idx % 2 === 0 ? "" : "bg-slate-800/20"}`}>
                     <td className={`py-3 ${row.nested ? "pl-8 pr-4" : "px-4"} font-mono text-xs text-slate-400`}>{p.sku}</td>
                     <td className="py-3 px-4">
@@ -830,35 +817,7 @@ const InventoryModule = ({ held = {},
                 </div>
               )}
 
-              {/* Historial */}
-              <div>
-                <h4 className="text-sm font-semibold text-white mb-3 flex items-center gap-2"><History size={14} className="text-amber-400" />Historial</h4>
-                <div className="space-y-2">
-                  {loadingProductHistory ? <Spinner /> : (<>
-                    {productHistory.map((h, i) => {
-                      // Entradas: compras, lote surtido clasificado, ajuste +, y devolución a proveedor ANULADA
-                      // (vuelve el stock). "Devolución a proveedor" a secas es una salida.
-                      const isIncrease = h.action?.includes("Compra") || h.action?.includes("Recibido") || h.action?.includes("+")
-                        || h.action === "Devolución de cliente" || h.action === "Devolución por venta cancelada" || h.action === "Lote surtido" || h.action === "Devolución anulada";
-                      return (
-                      <div key={h.id || i} className="flex items-center gap-3 p-3 bg-slate-800/40 rounded-lg border border-slate-700/30">
-                        <div className={`p-1.5 rounded-lg ${isIncrease ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"}`}>
-                          {isIncrease ? <ArrowUpCircle size={13} /> : <ArrowDownCircle size={13} />}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-xs font-medium text-slate-300">
-                            {h.action} <span className={`font-mono font-bold ${isIncrease ? "text-emerald-400" : "text-red-400"}`}>{isIncrease ? "+" : "-"}{h.qty}</span>
-                          </p>
-                          <p className="text-xs text-slate-500">{h.date} · {h.userName || h.user}
-                            {h.stockBefore != null && h.stockAfter != null && <span className="block text-slate-300">Stock {h.stockBefore} → {h.stockAfter}</span>}</p>
-                        </div>
-                      </div>
-                      );
-                    })}
-                    {productHistory.length === 0 && <p className="text-xs text-slate-600 text-center py-4">Sin historial</p>}
-                  </>)}
-                </div>
-              </div>
+              <ProductHistory key={selectedProductId} companyId={companyId} productId={selectedProductId}/>
 
               {/* Zona de Peligro */}
               {canDelete && (
@@ -1167,3 +1126,39 @@ const InventoryModule = ({ held = {},
 
 
 export default InventoryModule;
+
+function ProductHistory({companyId,productId}) {
+  const initial={from:"",to:"",garment:""};
+  const [filters,setFilters]=useState(initial);
+  const {product_history:productHistory,loading,error,more,loadMore}=useHistoryPages(
+    companyId,{...filters,period:"Personalizado"},false,false,[],{productId}
+  );
+  return <section className="hh space-y-2">
+    <h4 className="text-sm font-semibold text-white flex items-center gap-2"><History size={14} className="text-amber-400"/>Historial de la prenda</h4>
+    <HistorySearch datesOnly filters={filters} onApply={setFilters} onClear={()=>setFilters(initial)}/>
+    {productHistory.map((h, i) => {
+      // Entradas: compras, lote surtido clasificado, ajuste +, y devolución a proveedor ANULADA
+      // (vuelve el stock). "Devolución a proveedor" a secas es una salida.
+      const isIncrease = h.action?.includes("Compra") || h.action?.includes("Recibido") || h.action?.includes("+")
+        || h.action === "Devolución de cliente" || h.action === "Devolución por venta cancelada" || h.action === "Lote surtido" || h.action === "Devolución anulada";
+      return (
+      <div key={h.id || i} className="flex items-center gap-3 p-3 bg-slate-800/40 rounded-lg border border-slate-700/30">
+        <div className={`p-1.5 rounded-lg ${isIncrease ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"}`}>
+          {isIncrease ? <ArrowUpCircle size={13} /> : <ArrowDownCircle size={13} />}
+        </div>
+        <div className="flex-1">
+          <p className="text-xs font-medium text-slate-300">
+            {h.action} <span className={`font-mono font-bold ${isIncrease ? "text-emerald-400" : "text-red-400"}`}>{isIncrease ? "+" : "-"}{h.qty}</span>
+          </p>
+          <p className="text-xs text-slate-500">{movementLabel(h)} · {h.userName || h.user}
+            {h.stockBefore != null && h.stockAfter != null && <span className="block text-slate-300">Stock {h.stockBefore} → {h.stockAfter}</span>}</p>
+        </div>
+      </div>
+      );
+    })}
+    {loading && <p role="status">Consultando movimientos…</p>}
+    {error && <p role="alert">No pudimos cargar el historial de la prenda.</p>}
+    {!loading && !error && !productHistory.length && <p role="status">Sin movimientos en este periodo.</p>}
+    {more && !loading && <button type="button" className="hh-link" onClick={loadMore}>{error?"Reintentar":"Cargar más movimientos"}</button>}
+  </section>;
+}

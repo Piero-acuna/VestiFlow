@@ -3,7 +3,7 @@
 // Pestaña "📋 Historial": lista filtrable de todos los movimientos de
 // almacén. Extraído de WarehouseModule.jsx al separar el monolito.
 // ─────────────────────────────────────────────────────────────────────────────
-import { movementTime } from "../../utils/historyRetention";
+import { movementLabel } from "../../utils/historyRetention";
 import { useState, useMemo } from "react";
 import { Search, History, ChevronDown, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
 import { EmptyState } from "../shared/StatusUI";
@@ -76,7 +76,7 @@ export default function HistorialTab({ movements=[],loading=false }) {
                     </div>
                     <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-500">
                       <span className="font-mono font-bold text-amber-400">{m.qty} {m.packName || "und"}</span>
-                      <span>{m.date}{movementTime(m) ? ` · ${movementTime(m)}` : ""}</span>
+                      <span>{movementLabel(m)}</span>
                     </div>
                   </div>
                   <ChevronDown size={14} className={`flex-shrink-0 text-slate-500 transition-transform ${isOpen ? "rotate-180" : ""}`} />

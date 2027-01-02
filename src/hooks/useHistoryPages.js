@@ -5,12 +5,15 @@ import {blankFilters,dateWindow} from "../utils/historyFilter";
 
 const size = 100;
 const localDate = d => d && [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
-const empty = {transactions:[],product_history:[],warehouse_movements:[]};
+const empty = {supplier_sales:[],transactions:[],product_history:[],warehouse_movements:[]};
 
-export async function historyPage(table, companyId, from, to, kind, offset, garment="", productIds=[]) {
+export async function historyPage(table, companyId, from, to, kind, offset, garment="", productIds=[], {signal,productId}={}) {
   const source = table === "warehouse_movements" ? table : "vf_read_" + table;
   const query = () => {
-    const q=supabase.from(source).select("*").eq("company_id",companyId);
+    let q=supabase.from(source).select("*").eq("company_id",companyId);
+    if (from) q=q.gte("date",from);
+    if (to) q=q.lte("date",to);
+    if (signal) q=q.abortSignal(signal);
     return q;
   };
   let q = query();
@@ -23,9 +26,9 @@ export async function historyPage(table, companyId, from, to, kind, offset, garm
       q=q.ilike(table==="warehouse_movements"?"product_name":"product","%"+literal+"%");
     }
   }
-  if (from) q = q.gte("date",from);
-  if (to) q = q.lte("date",to);
-  if (table === "product_history") q = q.in("action",["Ajuste +","Ajuste -"]);
+
+  if (productId) q=q.eq("product_id",productId);
+  else if (table === "product_history") q = q.in("action",["Ajuste +","Ajuste -"]);
   if (table === "transactions" && kind) q = q.eq("type",kind);
   const {data,error} = await q.order("created_at",{ascending:false}).order("id").range(offset,offset+size);
   if (error) throw error;
@@ -59,10 +62,12 @@ export async function historyPage(table, companyId, from, to, kind, offset, garm
 
 export function historyBounds(filters,today){
   const [from,to]=dateWindow(filters,new Date(today+"T12:00:00")).map(localDate);
+  // Un periodo ausente o desconocido nunca habilita por sí solo el historial completo.
+  if(!from && !to && !filters.garment?.trim()) return {from:today.slice(0,8)+"01",to:today};
   return {from,to};
 }
 
-export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, products=[]) {
+export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, products=[], {suppliers=false,productId=null}={}) {
   const filters={...blankFilters,...input};
   const [today,setToday]=useState(()=>limaDay(new Date()));
   useEffect(()=>{
@@ -75,14 +80,16 @@ export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, 
   const garment=(filters.garment || "").trim();
   const ids=useMemo(()=>garment && filters.source!=="Almacén" ? products.filter(p=>p.name?.toLowerCase().includes(garment.toLowerCase())).map(p=>p.id).join(",") : "",[products,garment,filters.source]);
   const kind = ["compra","venta","devolucion_cliente"].includes(filters.kind) ? filters.kind : "";
+  const supplier = suppliers && (!filters.source || filters.source==="Proveedores") && !kind;
   const warehouse = canWarehouse && (!filters.source || filters.source === "Almacén") && !kind;
-  const inventory = filters.source !== "Almacén";
-  const adjustments = inventory && filters.source !== "Proveedores" && !kind;
-  const key = JSON.stringify([companyId,from,to,warehouse,inventory,adjustments,kind,canViewFinance,garment,ids]);
+  const inventory = !productId && filters.source !== "Almacén";
+  const adjustments = Boolean(productId) || (inventory && filters.source !== "Proveedores" && !kind);
+  const key = JSON.stringify([companyId,from,to,warehouse,inventory,adjustments,kind,canViewFinance,garment,ids,supplier,productId]);
   const [state,set] = useState(null);
   const load = useRef(null);
   useEffect(()=>{
     const tables = [];
+    if (supplier) tables.push("supplier_sales");
     if (inventory) tables.push("transactions");
     if (adjustments) tables.push("product_history");
     if (warehouse) tables.push("warehouse_movements");
@@ -93,23 +100,26 @@ export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, 
         table,id:table+i,products:matches.slice(i*80,i*80+80)
       }));
     });
-    let revision=0, timer, busy=false, disposed=false;
+    let controller, revision=0, timer, busy=false, disposed=false;
     let snapshot = empty;
     let offsets = {};
     async function request(reset) {
       if (disposed || (busy && !reset)) return;
+      controller?.abort();
+      controller=new AbortController();
+      const {signal}=controller;
       busy=true;
       const token=++revision;
       if (reset) {snapshot=empty; offsets={};}
-      const pending=requests.filter(t=>offsets[t.id] !== null);
+      // Una página por fuente, incluso cuando una búsqueda coincide con muchos lotes de IDs.
+      const pending=[];
+      for(const t of requests){
+        if(offsets[t.id]!==null && !pending.some(item=>item.table===t.table)) pending.push(t);
+      }
       set({key,...snapshot,loading:true,more:true});
       try {
-        const pages=[];
-        for(let start=0;start<pending.length;start+=4){
-          if(revision!==token) return;
-          pages.push(...await Promise.all(pending.slice(start,start+4).map(t=>
-            historyPage(t.table,companyId,from,to,kind,offsets[t.id] || 0,garment,t.products))));
-        }
+        const pages=await Promise.all(pending.map(t=>
+          historyPage(t.table,companyId,from,to,kind,offsets[t.id] || 0,garment,t.products,{signal,productId})));
         if (revision!==token) return;
         snapshot={...snapshot};
         pending.forEach(({table:t,id},i)=>{
@@ -127,7 +137,13 @@ export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, 
       }
     }
     load.current=()=>request(false);
-    const refetch=()=>{
+    const refetch=event=>{
+      // Un UPDATE puede sacar de la ventana una fila que ya se ve.
+      if(event?.eventType==="INSERT"){
+        const row=event.new;
+        if(row?.date && ((from && row.date<from) || (to && row.date>to))) return;
+        if(productId && row?.product_id && row.product_id!==productId) return;
+      }
       clearTimeout(timer);
       timer=setTimeout(()=>request(true),250);
     };
@@ -142,13 +158,9 @@ export function useHistoryPages(companyId, input, canWarehouse, canViewFinance, 
       });
     }
     let stop;
-    function start(){
-      request(true);
-      if(tables.length) stop=subscribeToChannel({buildChannel,refetch});
-    }
-    if(garment) timer=setTimeout(start,350);
-    else start();
-    return ()=>{disposed=true;revision++;load.current=null;clearTimeout(timer);stop?.();};
-  },[key,companyId,from,to,kind,warehouse,inventory,adjustments,garment,ids]);
+    request(true);
+    if(tables.length) stop=subscribeToChannel({buildChannel,refetch});
+    return ()=>{disposed=true;revision++;controller?.abort();load.current=null;clearTimeout(timer);stop?.();};
+  },[key,companyId,from,to,kind,warehouse,inventory,adjustments,garment,ids,supplier,productId]);
   return {from,to,...(state?.key===key ? state : {...empty,loading:true}),loadMore:()=>load.current?.()};
 }

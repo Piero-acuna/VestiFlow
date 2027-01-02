@@ -1,3 +1,4 @@
+import {useCampaignWindow} from "../ops/promoTime";
 import {visibleRefresh} from "../utils/visibleRefresh";
 import {usePlan} from "../components/planContext";
 import HistoryReminder from "../components/HistoryReminder";
@@ -45,11 +46,8 @@ const TransactionHistory = lazy(() => import("../components/TransactionHistory")
 
 function HistoryView({ companyId, products, ...props }) {
   const [filters,setFilters]=useState(blankFilters);
-  const {from,to,transactions, product_history:productHistory, warehouse_movements:warehouseMovements, loading, more, error, loadMore}
-    = useHistoryPages(companyId,filters,props.canWarehouse,props.canViewFinance,products);
-  // La colección compartida también alimenta alertas. Acotar antes de ordenar el historial.
-  const supplierRows=useMemo(()=> (props.supplierSales || []).filter(row=>
-    (!from || row.date>=from) && (!to || row.date<=to)),[props.supplierSales,from,to]);
+  const {supplier_sales:supplierRows,transactions, product_history:productHistory, warehouse_movements:warehouseMovements, loading, more, error, loadMore}
+    = useHistoryPages(companyId,filters,props.canWarehouse,props.canViewFinance,products,{suppliers:props.advanced});
   const productAdjustments = useMemo(() => {
     const byId = {};
     products.forEach(p => { byId[p.id] = p; });
@@ -78,7 +76,7 @@ function HistoryView({ companyId, products, ...props }) {
 
 const MovementsModule = ({ ctx, initialHoldId,
   companyId, userName, billing, canPurchase, canSell, canViewFinance, canRefund = false,
-  products: physicalProducts, loadingProducts: loadingP, canWarehouse, supplierSales,
+  products: physicalProducts, loadingProducts: loadingP, canWarehouse,
 }) => {
   const plan=usePlan();
   const [options,setOptions]=useState(() => initialHoldId ? {id:initialHoldId} : {});
@@ -318,8 +316,9 @@ const MovementsModule = ({ ctx, initialHoldId,
     return rows;
   }, [products,sSearch]);
 
+  const windowKey=useCampaignWindow(ctx.list("promo"),cart.length>0 && online!==false);
   const price=useQuote(companyId,cart,{...options,online,checkout:true,
-    revision:JSON.stringify([options.revision,ctx.revision,cart.map(i=>[i.price,i.stock,i.multiplier])])});
+    revision:JSON.stringify([options.revision,ctx.revision,windowKey,cart.map(i=>[i.price,i.stock,i.multiplier])])});
 
   const missingItem = selectedHold && !cart.some(i => i.id===selectedHold.data.product && Number(i.qty)*i.multiplier>=Number(selectedHold.data.qty));
   const unavailableHold = !!options.id && (!selectedHold || missingItem || (price.quote && Number(selectedHold.data.paid) > Number(price.quote.total)));
@@ -773,7 +772,7 @@ const MovementsModule = ({ ctx, initialHoldId,
             <span className="ml-auto text-xs bg-slate-700 text-slate-400 px-2 py-0.5 rounded-full font-mono">Inventario · Almacén · Proveedores</span>
           </h3>
           {ctx.owner && !temporarySession && <HistoryReminder key={companyId} company={companyId} advanced={plan.advanced} showAlways />}
-          <HistoryView billing={billing} products={physicalProducts} canWarehouse={canWarehouse} supplierSales={supplierSales} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
+          <HistoryView billing={billing} products={physicalProducts} canWarehouse={canWarehouse} advanced={plan.advanced} canViewFinance={canViewFinance} canPurchase={canPurchase} canSell={canSell} companyId={companyId} canRefund={canRefund} userName={userName} />
         </div>
       )}
 

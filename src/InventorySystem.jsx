@@ -220,10 +220,9 @@ export default function InventoryApp() {
   const accessScope = plan.tier + ":" + perms.verMetricas;
   const [products, loadingProducts]   = useCollection(isBlocked ? null : companyId, "products", "name", null, accessScope);
   const [suppliers, loadingSuppliers] = useCollection(advancedId, "suppliers", "name", null, accessScope);
-  // "supplierSales" compartido entre MovementsModule (Historial) y
-  // SuppliersModule (Ventas a Proveedores) — misma tabla, mismo orden, sin
-  // límite en ambos casos, así que una sola copia sirve para los dos.
-  const [supplierSales, loadingSupplierSales] = useCollection(advancedId, "supplierSales", "createdAt", null, accessScope);
+  // Fuera de Proveedores solo interesan las alertas pendientes. El historial pagina por separado.
+  const [supplierSales, loadingSupplierSales] = useCollection(advancedId,
+    activeTab==="suppliers" ? "supplierSales" : "pendingSupplierSales", "createdAt", null, accessScope);
   const { locations, stock, warehouseProducts, loading: loadingWarehouse } = useWarehouseData(advancedId, accessScope);
   // Lotes surtidos (compras a granel por clasificar). Una sola suscripción,
   // compartida por Proveedores (clasificar) y Inicio (alerta). Sin permiso,
@@ -361,7 +360,7 @@ export default function InventoryApp() {
                     canPurchase={perms.registrarCompras} canSell={perms.registrarVentas}
                     canViewFinance={perms.verMetricas} canRefund={perms.eliminarRegistros}
                     products={products} loadingProducts={loadingProducts}
-                    canWarehouse={perms.verAlmacen || perms.gestionarAlmacen} supplierSales={supplierSales}
+                    canWarehouse={perms.verAlmacen || perms.gestionarAlmacen}
                     />
                 )}
                 {activeTab === "warehouse" && (

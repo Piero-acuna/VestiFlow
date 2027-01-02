@@ -2,7 +2,7 @@ import {usePlan} from "./planContext";
 import {Upgrade} from "./PlanDetails";
 import { History, Download, RotateCcw, Search } from "lucide-react";
 import { actorOf, methodOf, blankFilters } from "../utils/historyFilter";
-import "./history.css";
+import HistorySearch from "./HistorySearch";
 
 export default function HistoryFilters({rows, filters, onChange, labels, onExport, count}) {
   const plan=usePlan();
@@ -28,19 +28,9 @@ export default function HistoryFilters({rows, filters, onChange, labels, onExpor
           <button key={x} aria-pressed={filters.period===x} onClick={()=>onChange({...filters,period:x,from:"",to:"",garment:""})}>{x==="Personalizado"?"Buscar por fecha o prenda":x}</button>)}</div>
         <button className="hh-link" onClick={()=>onChange(blankFilters)}><RotateCcw size={14}/>Limpiar filtros</button>
       </div>
-      <p className="hh-note mt-2">{filters.period==="Personalizado"
-        ? "Escribe una prenda para buscar en todos los meses. Elige una fecha para ver un día o dos para acotar el intervalo."
-        : "Al iniciar cada mes se ocultan los movimientos anteriores. Puedes recuperarlos por fecha o nombre de la prenda."}</p>
-      {filters.period==="Personalizado" && <>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
-          <label className="hh-field col-span-2 sm:col-span-1">Nombre de la prenda
-            <input type="search" maxLength={100} placeholder="Ej. Vestido midi" value={filters.garment} onChange={e=>set("garment",e.target.value)}/>
-          </label>
-          {["from","to"].map(key=><label className="hh-field" key={key}>{key==="from"?"Desde":"Hasta"}
-            <input type="date" value={filters[key]} onChange={e=>set(key,e.target.value)}/></label>)}
-        </div>
-        {filters.from && filters.to && filters.from > filters.to && <p role="alert" className="hh-note mt-2">La fecha inicial debe ser anterior o igual a la final.</p>}
-      </>}
+      {filters.period==="Personalizado" ?
+        <HistorySearch filters={filters} onApply={values=>onChange({...filters,...values})}/> :
+        <p className="hh-note mt-2">Para consultar meses anteriores, busca por fecha o nombre de la prenda.</p>}
       <div className="hh-controls">
         <label className="hh-field col-span-2 lg:col-span-1">Filtrar resultados
           <span className="relative block"><Search size={16} className="absolute left-3 top-3 text-slate-400"/>

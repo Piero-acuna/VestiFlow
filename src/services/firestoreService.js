@@ -39,7 +39,6 @@ export {
   deleteProduct,
   adjustProductStock,
   recordStocktake,
-  subscribeToProductHistory,
 } from "./firestore/products";
 
 export {

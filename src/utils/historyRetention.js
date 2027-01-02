@@ -34,6 +34,12 @@ export function movementTime(row){
   if(time) return /^([01]\d|2[0-3]):[0-5]\d(:\d\d(\.\d+)?)?$/.test(time)?time.slice(0,5):time;
   return stamp && Number.isFinite(Date.parse(stamp)) ? clock.format(new Date(stamp)) : "";
 }
+export function movementLabel(row){
+  const stamp=row.createdAt ?? row.created_at;
+  const day=row.date || (stamp && Number.isFinite(Date.parse(stamp)) ? limaDay(new Date(stamp)) : "");
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(day) ? day.split("-").reverse().join("/") : day;
+  return [date,movementTime(row)].filter(Boolean).join(" · ") || "—";
+}
 export function salesCsv(rows){
   return "\ufeff"+[["Registro","Fecha","Hora","Tipo","SKU","Prenda","Cantidad","Precio unitario","Descuento","Total (S/)","Pago","Promoción","Reserva","Ticket","ID","Estado"],
     ...rows.map(r=>[limaDay(new Date(r.created_at)),r.date,movementTime(r),

@@ -1,10 +1,10 @@
 import {PromoCheck} from "./PromoCheck";
-import {useLimaClock,availability,ruleMinimum} from "./promoTime";
+import {useLimaClock,availability,ruleMinimum,campaignWindow} from "./promoTime";
 import { useQuote } from "./useQuote";
 import CajaTurno from "../components/CajaTurno";
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import { Field, Form } from "./Widgets";
-import { money, day } from "./core";
+import { money, day, ops } from "./core";
 const productOptions = (items) =>
   items.map((p) => [p.id, p.name + " · " + (p.sku || "")]);
 const modes = [
@@ -23,7 +23,22 @@ export function Promos({ ctx, products }) {
   const campaigns=ctx.list("promo").filter(p=>p?.data && p.id && p.state!=="deleted")
     .map(p=>({...p,status:availability(p.data,p.state,now)}));
   const ended=campaigns.filter(p=>p.status==="Finalizada");
-  const visible=past ? ended : campaigns.filter(p=>p.status!=="Finalizada");
+  const [page,setPage]=useState(0);
+  const [archive,setArchive]=useState(null);
+  const [retry,refresh]=useState(0);
+  const key=JSON.stringify([ctx.company,ctx.revision,page,retry,ended.length]);
+  useEffect(()=>{
+    if(!past || !ctx.company) return;
+    let active=true;
+    ops(ctx.company,"read",{scope:"past_promos",page}).then(({records})=>{
+      if(active) setArchive({key,records});
+    }).catch(()=>{if(active) setArchive({key,error:true,records:[]});});
+    return ()=>{active=false;};
+  },[ctx.company,key,past,page]);
+  const pending=past && ctx.company && archive?.key!==key;
+  const failed=past && !pending && archive?.error;
+  const archived=ctx.company ? (pending?[]:archive?.records || []) : ended;
+  const visible=past ? archived.slice(0,25).map(p=>({...p,status:"Finalizada"})) : campaigns.filter(p=>p.status!=="Finalizada");
   const [limits,showLimits]=useState(false);
   const [mode, set] = useState("percent");
   const simple = ["2x1", "3x2"].includes(mode),
@@ -65,7 +80,7 @@ export function Promos({ ctx, products }) {
               }
               type="number"
               name="value"
-              min=".01"
+              min=".01" max={mode==="percent"?99.99:mode==="second"?100:undefined}
             />
           )}
           {simple && <p className="col-span-full text-sm text-amber-200">
@@ -128,7 +143,7 @@ export function Promos({ ctx, products }) {
             name="limit"
             type="number"
             step="1"
-            label="Usos máximos"
+            min="1" label="Usos máximos"
             optional
             placeholder="Sin límite"
           />
@@ -165,29 +180,35 @@ export function Promos({ ctx, products }) {
           )}
         </Form>
         <p className="hint mt-3">
-          Se elige el mayor ahorro sin acumular descuentos. En 2×1, 3×2 y
-          segunda unidad se toma el precio menor del grupo elegible por cada
-          bloque completo. El combo exige una unidad de cada variante. Los
-          filtros se combinan.
+          Se aplica el mayor ahorro sin acumular descuentos. En 2×1, 3×2 y segunda unidad se ordenan las prendas de mayor a menor precio y se descuenta la más barata de cada grupo completo. Cada par del combo recibe el precio especial. Los filtros se combinan.
+          {mode==="fixed" && " El importe se descuenta una vez y debe ser menor que el subtotal elegible."}
+          {mode==="percent" && " El máximo es 99,99 %. La venta debe conservar un precio positivo."}
         </p>
       </div>
-      <PromoCheck company={ctx.company} products={products} revision={ctx.revision} now={now}/>
+      <PromoCheck company={ctx.company} products={products} revision={[ctx.revision,campaignWindow(campaigns,now)]}/>
       <div className="box">
         <h3>Campañas</h3>
         <div className="flex gap-2 flex-wrap mb-3">
           <button type="button" aria-pressed={!past} onClick={()=>showPast(false)}>En curso y programadas ({campaigns.length-ended.length})</button>
-          <button type="button" aria-pressed={past} onClick={()=>showPast(true)}>Finalizadas ({ended.length})</button>
+          <button type="button" aria-pressed={past} onClick={()=>{setPage(0);showPast(true);}}>Finalizadas{!ctx.company && " ("+ended.length+")"}</button>
         </div>
-        {!visible.length && <p className="text-sm text-slate-400">{past?"No hay campañas finalizadas.":"No hay campañas vigentes ni programadas."}</p>}
-        {visible.map(({ data: d, id, state,status }) => (
+        {past && ctx.company && <div className="flex items-center gap-3 text-sm mb-3">
+          <button type="button" disabled={!page||pending} onClick={()=>setPage(page-1)}>Anterior</button>
+          Página {page+1}
+          <button type="button" disabled={pending||archived.length<=25} onClick={()=>setPage(page+1)}>Siguiente</button>
+        </div>}
+        {pending && <p role="status">Cargando campañas…</p>}
+        {failed && <button type="button" onClick={()=>refresh(retry+1)}>No se pudieron cargar las campañas. Reintentar</button>}
+        {!pending && !failed && !visible.length && <p className="text-sm text-slate-400">{past?"No hay campañas finalizadas.":"No hay campañas vigentes ni programadas."}</p>}
+        {visible.map(({ data: d, id, state,status,used }) => (
           <div key={id} className="row item">
             <div>
               <b>{d.name || "Promoción sin nombre"}</b> · {modes.find((x) => x[0] === d.mode)?.[1]}{" "}
               {["2x1", "3x2"].includes(d.mode) ? "" : d.value}
               <small>
-                {status} · {d.start} — {d.end} · {d.startHour || d.endHour ? (d.startHour||"00:00")+" a "+(d.endHour||"fin del día")+" (Lima)" : "Todo el día"}
+                {!past && Number(d.limit)>0 && used>=Number(d.limit) ? "Agotada" : status} · {d.start} — {d.end} · {d.startHour || d.endHour ? (d.startHour||"00:00")+" a "+(d.endHour||"fin del día")+" (Lima)" : "Todo el día"}
                 {" · Mín. "}{ruleMinimum(d)} uds. · {money(d.minimum)}
-                {d.limit && Number(d.limit)>0 ? " · Límite de "+d.limit+" tickets" : ""}
+                {d.limit && Number(d.limit)>0 ? (!past && used!=null ? " · Usos disponibles "+Math.max(0,Number(d.limit)-used)+" de "+d.limit : " · Límite de "+d.limit+" tickets") : ""}
                 {d.margin && " · Margen mínimo "+d.margin+"%"}
                 {d.idle && " · Exige "+d.idle+" día(s) de antigüedad y sin ventas"}
                 {[d.product,d.second].filter(Boolean).map(pid=>" · "+(products.find(p=>p.id===pid)?.name || "Variante no disponible")).join("")}

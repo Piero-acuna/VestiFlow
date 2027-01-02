@@ -44,6 +44,7 @@ export function Checkout({
         </button>}
       </div>
       {price.error && <p role="alert">{price.error}</p>}
+      {price.quote?.hint && <p role="status" className="text-amber-300">{price.quote.hint}</p>}
       {price.quote?.discount > 0 && (
         <strong role="status" className="block rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-emerald-300">
           {price.quote.promo} · Ahorro {money(price.quote.discount)}

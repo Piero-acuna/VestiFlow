@@ -19,7 +19,7 @@ test("Historial usa fechas, empresa y tipo en la vista segura y completa el tick
  }};
  const first=await historyPage("transactions","c","2026-01-01","2026-01-31","venta",0);
  assert.equal(first.more,true);
- assert.deepEqual(calls,[["company_id","c"],["date","2026-01-01"],["date","2026-01-31"],["type","venta"],["company_id","c"],["ticket_id","sale"]]);
+ assert.deepEqual(calls,[["company_id","c"],["date","2026-01-01"],["date","2026-01-31"],["type","venta"],["company_id","c"],["date","2026-01-01"],["date","2026-01-31"],["ticket_id","sale"]]);
  assert.equal(first.rows.length,105);
  assert.equal(new Set(first.rows.map(r=>r.id)).size,105);
  const last=await historyPage("transactions","c",null,null,"",100);

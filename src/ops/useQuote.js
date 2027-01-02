@@ -14,7 +14,8 @@ export function useQuote(company, cart, options) {
       qty,
       presentationId,
     })),
-    ...(options.checkout ? {checkout:true, id:options.id || ""} : {}),
+    ...(options.checkout ? {checkout:true, explain:true, id:options.id || ""} : {}),
+    ...(options.simulate ? {simulate:true} : {}),
     manual: options.manual || 0,
     revision: options.revision || 0,
   });

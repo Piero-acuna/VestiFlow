@@ -125,6 +125,8 @@ test("La pantalla cambia a consulta histórica y vuelve al mes actual al limpiar
   fireEvent.click(screen.getByText("Buscar por fecha o prenda"));
   ui.rerender(view());
   fireEvent.change(screen.getByLabelText("Nombre de la prenda"),{target:{value:"Vestido"}});
+  assert.equal(filters.garment,"");
+  fireEvent.click(screen.getByText("Buscar"));
   assert.equal(filters.garment,"Vestido");
   assert.deepEqual(historyBounds(filters,"2026-12-28"),{from:null,to:null});
   fireEvent.click(screen.getByText("Limpiar filtros"));

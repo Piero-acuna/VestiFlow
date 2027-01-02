@@ -3,9 +3,9 @@
 // El ajuste de stock (adjustProductStock) ahora es una función RPC atómica
 // (ver supabase/migrations/0003_functions.sql) en vez de un runTransaction.
 // ─────────────────────────────────────────────────────────────────────────────
-import { supabase, paramsToSnake, assertNoError, rowsToCamel, uniqueChannelName, subscribeToChannel } from "./shared";
+import { supabase, paramsToSnake, assertNoError } from "./shared";
 import { getLocalDateTimeParams } from "../../utils/localDateTime";
-import { logError } from "../../utils/logger";
+
 
 export async function updateProduct(companyId, productId, data) {
   const { error } = await supabase
@@ -19,56 +19,6 @@ export async function updateProduct(companyId, productId, data) {
 export async function deleteProduct(companyId, productId) {
   const { error } = await supabase.from("products").delete().eq("id", productId).eq("company_id", companyId);
   assertNoError(error, "deleteProduct");
-}
-
-/**
- * Suscripción al historial de UN producto (equivalente a la subcolección
- * history/ de Firestore, ahora filtrada por product_id).
- */
-export function subscribeToProductHistory(companyId, productId, onData, maxEntries = 50) {
-  let cancelled = false, revision = 0;
-
-  async function fetchAll() {
-    const request = ++revision;
-    const { data, error } = await supabase
-      .from("vf_read_product_history")
-      .select("*")
-      .eq("company_id", companyId)
-      .eq("product_id", productId)
-      .order("created_at", { ascending: false })
-      .limit(maxEntries);
-    if (cancelled || request !== revision) return;
-    if (error) {
-      onData([]);
-      logError("[supabase] subscribeToProductHistory:", error);
-      return;
-    }
-    if (!cancelled) onData(rowsToCamel(data));
-  }
-
-  fetchAll();
-  let debounceTimer = null;
-  const scheduleFetch = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(fetchAll, 300);
-  };
-  function buildChannel() {
-    return supabase
-      .channel(uniqueChannelName(`product_history:${productId}`))
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "product_history", filter: `product_id=eq.${productId}` },
-        scheduleFetch
-      )
-      .subscribe();
-  }
-  const unsubscribeChannel = subscribeToChannel({ buildChannel, refetch: fetchAll });
-
-  return () => {
-    cancelled = true;
-    if (debounceTimer) clearTimeout(debounceTimer);
-    unsubscribeChannel();
-  };
 }
 
 /** Ajuste manual de stock — RPC atómica con row-lock (ver 0003_functions.sql). */

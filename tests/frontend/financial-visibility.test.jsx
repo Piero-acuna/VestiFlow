@@ -39,6 +39,7 @@ test("el historial de un comprador sin acceso financiero muestra unidades sin to
   fireEvent.click(screen.getByText("Buscar por fecha o prenda"));
   fireEvent.change(screen.getByLabelText("Desde"),{target:{value:"2026-01-09"}});
   fireEvent.change(screen.getByLabelText("Hasta"),{target:{value:"2026-01-10"}});
+  fireEvent.click(screen.getByText("Buscar"));
   assert.ok(screen.getByText("Camisa"));
   assert.ok(screen.getByText("Blusa"));
   assert.doesNotMatch(container.textContent,/872\.25|41\.35|185\.33|Ganancia bruta/i);

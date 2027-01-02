@@ -13,6 +13,8 @@ export default function HistoryReminder({company,advanced,showAlways}){
     return ()=>{clearInterval(interval);window.removeEventListener("focus",tick);};
   },[]);
   useEffect(()=>{
+    // El panel de inicio conserva el aviso. En Movimientos solo se consulta al descargar.
+    if(showAlways) return;
     let active=true;
     const {from,until}=windowDates(today);
     const tables=["vf_read_transactions",...(advanced?["vf_read_supplier_sales"]:[])];
@@ -20,7 +22,7 @@ export default function HistoryReminder({company,advanced,showAlways}){
       if(active) setFirst(groups.flat().map(r=>limaDay(new Date(r.created_at))).sort()[0]||"");
     }).catch(()=>{if(active)setFirst("error");});
     return ()=>{active=false;};
-  },[company,today,advanced]);
+  },[company,today,advanced,showAlways]);
   async function download(){
     setBusy(true);
     setError("");

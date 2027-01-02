@@ -166,7 +166,8 @@ const protectedTables = new Set([
 
 export function subscribeToCollection(companyId, table, onData, orderField = "createdAt", limit = null) {
   const purchases = table === "purchases";
-  const tableName = purchases ? "transactions" : camelToSnakeStr(table);
+  const alerts = table === "pendingSupplierSales";
+  const tableName = alerts ? "supplier_sales" : purchases ? "transactions" : camelToSnakeStr(table);
   const orderCol = camelToSnakeStr(orderField);
   const projected = protectedTables.has(tableName);
   const paged = projected || ["warehouse_stock","warehouse_locations","warehouse_movements"].includes(tableName);
@@ -175,7 +176,8 @@ export function subscribeToCollection(companyId, table, onData, orderField = "cr
   const changed = new Set();
 
   function query() {
-    const q = supabase.from(source).select("*").eq("company_id", companyId);
+    const q = supabase.from(source).select(alerts ? "id,status,product,supplier,created_at" : "*").eq("company_id", companyId);
+    if (alerts) return q.eq("status","Pendiente");
     return purchases ? q.eq("type","compra") : q;
   }
 
