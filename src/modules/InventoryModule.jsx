@@ -1,3 +1,4 @@
+import {validStock,adjustmentError} from "../utils/stockQuantity";
 import PhotoPreview from "../components/shared/PhotoPreview";
 import CatalogPhotoNotice from "../components/shared/CatalogPhotoNotice";
 import {requireAdvanced} from "../services/advanced";
@@ -241,19 +242,25 @@ const InventoryModule = ({ held = {},
     setEditError("");
   };
 
+  const adjustingRef=useRef(false);
   const handleAdjust = async () => {
+    if (!selectedProduct || adjustingRef.current) return;
     const multiplier = Number(adjustPresentation?.multiplier) || 1;
-    const qty = Number(adjustQty) * multiplier;
-    if (!adjustQty || qty <= 0) return;
+    const message=adjustmentError(selectedProduct,adjustType,adjustQty,multiplier);
+    if (message) return setAdjustError(message);
+    const qty=Number((Number(adjustQty)*multiplier).toFixed(3));
     if (adjustType==="add" && plan.restockBlock) return setAdjustError(plan.restockBlock);
+    adjustingRef.current=true;
     setAdjusting(true); setAdjustError("");
     try {
       await adjustProductStock(companyId, selectedProduct.id, { type: adjustType, qty, user: userName });
       setAdjustQty("");
     } catch (err) {
       setAdjustError(logAndGetErrorMessage(err, "Error al ajustar stock:"));
+    } finally {
+      adjustingRef.current=false;
+      setAdjusting(false);
     }
-    setAdjusting(false);
   };
 
   // Recibe el código detectado por la cámara (BarcodeScanner) y lo mete en
@@ -318,6 +325,9 @@ const InventoryModule = ({ held = {},
     if (editForm.newPhotos.length && !editForm.photosApproved) return setEditError("Confirma el uso público de las fotos.");
     const presentationsCheck = validatePresentations(editForm.presentations);
     if (!presentationsCheck.ok) { setEditError(presentationsCheck.error); return; }
+    const quantities=Object.values(editForm.stockByPresentation || {}).filter(v=>v!=="" && v!=null);
+    if (quantities.some(v=>!validStock(v,editProd.unitType)))
+      return setEditError(editProd.unitType==="peso" ? "Usa un peso válido de hasta tres decimales." : "El stock debe ser un número entero desde cero.");
     setEditSaving(true); setEditError("");
     try {
       const { price, barcode, packQty } = deriveLegacyFieldsFromPresentations(editForm.presentations);
@@ -345,9 +355,9 @@ const InventoryModule = ({ held = {},
         : NaN; // NaN → "no tocar" (ver finalStock más abajo, mismo criterio que antes)
       const minStock = parseFloat(editForm.minStock);
 
-      const finalStock = !isNaN(stock) ? stock : editProd.stock;
+      const finalStock = !isNaN(stock) ? Number(stock.toFixed(3)) : editProd.stock;
+      if (stockFieldsTouched && !validStock(finalStock,editProd.unitType)) return setEditError("Revisa la cantidad total de la prenda.");
       if (finalStock>editProd.stock && plan.restockBlock) {
-        setEditSaving(false);
         return setEditError(plan.restockBlock);
       }
       const finalMinStock = !isNaN(minStock) ? minStock : editProd.minStock;
@@ -433,7 +443,7 @@ const InventoryModule = ({ held = {},
       // gramo cada vez que se guardaba el formulario sin haber tocado el
       // stock. 0.0005 kg (medio gramo) es indetectable en la práctica pero
       // mayor a cualquier residuo de precisión de punto flotante posible acá.
-      const stockDelta = finalStock - editProd.stock;
+      const stockDelta = Number((finalStock - editProd.stock).toFixed(3));
       if (Math.abs(stockDelta) > 0.0005) {
         await adjustProductStock(companyId, editProd.id, {
           type: stockDelta > 0 ? "add" : "remove",
@@ -445,8 +455,9 @@ const InventoryModule = ({ held = {},
       closeEditor();
     } catch (err) {
       setEditError(logAndGetErrorMessage(err, "Error al editar producto:"));
+    } finally {
+      setEditSaving(false);
     }
-    setEditSaving(false);
   };
 
   // HALLAZGO CORREGIDO: antes esto era un window.confirm() nativo + alert()
@@ -828,7 +839,7 @@ const InventoryModule = ({ held = {},
                       // Entradas: compras, lote surtido clasificado, ajuste +, y devolución a proveedor ANULADA
                       // (vuelve el stock). "Devolución a proveedor" a secas es una salida.
                       const isIncrease = h.action?.includes("Compra") || h.action?.includes("Recibido") || h.action?.includes("+")
-                        || h.action === "Lote surtido" || h.action === "Devolución anulada";
+                        || h.action === "Devolución de cliente" || h.action === "Devolución por venta cancelada" || h.action === "Lote surtido" || h.action === "Devolución anulada";
                       return (
                       <div key={h.id || i} className="flex items-center gap-3 p-3 bg-slate-800/40 rounded-lg border border-slate-700/30">
                         <div className={`p-1.5 rounded-lg ${isIncrease ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"}`}>
@@ -838,7 +849,8 @@ const InventoryModule = ({ held = {},
                           <p className="text-xs font-medium text-slate-300">
                             {h.action} <span className={`font-mono font-bold ${isIncrease ? "text-emerald-400" : "text-red-400"}`}>{isIncrease ? "+" : "-"}{h.qty}</span>
                           </p>
-                          <p className="text-xs text-slate-500">{h.date} · {h.user}</p>
+                          <p className="text-xs text-slate-500">{h.date} · {h.userName || h.user}
+                            {h.stockBefore != null && h.stockAfter != null && <span className="block text-slate-300">Stock {h.stockBefore} → {h.stockAfter}</span>}</p>
                         </div>
                       </div>
                       );

@@ -68,3 +68,21 @@ test("filtra por categoría y por texto (talla/color)", () => {
   assert.ok(screen.getByLabelText("Contado Polo · L · Negro"));
   assert.ok(screen.queryByLabelText("Contado Polo · M · Negro") === null);
 });
+
+test("El conteo conserva la cantidad vista aunque llegue una venta y evita el doble envío",async()=>{
+ const view=mount();
+ count("Polo · M · Negro","8");
+ view.rerender(<StocktakeModal companyId="C1" userName="Ana" products={[{...products[0],stock:9}]} onClose={()=>{}}/>);
+ apply();apply();
+ await waitFor(()=>assert.equal(calls.length,1));
+ assert.equal(calls[0].items[0].expected,10);
+});
+test("Ajuste manual respeta existencias, presentaciones y peso",async()=>{
+ const {adjustmentError}=await import("../../src/utils/stockQuantity");
+ const p={stock:8,unitType:"unidad"};
+ assert.match(adjustmentError(p,"remove",15),/insuficiente/);
+ assert.match(adjustmentError(p,"remove",3,3),/insuficiente/);
+ assert.match(adjustmentError(p,"add",0.5),/entera/);
+ assert.equal(adjustmentError(p,"remove",8),"");
+ assert.equal(adjustmentError({...p,unitType:"peso"},"add",0.125),"");
+});

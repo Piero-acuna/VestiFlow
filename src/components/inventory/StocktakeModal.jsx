@@ -6,7 +6,8 @@
 // Si una prenda cambió mientras se contaba (una venta, una compra), NO se pisa:
 // vuelve como "conflicto" para recontarla (ver supabase/migrations/0037_stocktake.sql).
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useMemo } from "react";
+import {validStock} from "../../utils/stockQuantity";
+import { useState, useMemo, useRef } from "react";
 import { X, ClipboardCheck, Search, Loader2, AlertTriangle, CheckCircle } from "lucide-react";
 import { recordStocktake } from "../../services/firestoreService";
 import { matchesGarmentSearch, variantLabel } from "../../utils/apparel";
@@ -18,6 +19,8 @@ const MAX_VISIBLE = 300;   // filas dibujadas a la vez (el resto se alcanza filt
 export default function StocktakeModal({ companyId, userName, products, onClose }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const inFlight=useRef(false);
+  const [expected,setExpected]=useState({});
   const [counts, setCounts] = useState({});     // { [productId]: "12" } — vacío = no contada
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -37,31 +40,36 @@ export default function StocktakeModal({ companyId, userName, products, onClose 
 
   // Solo cuentan las prendas donde la persona escribió algo (las vacías no se tocan).
   const touched = products.filter(p => counts[p.id] !== undefined && counts[p.id] !== "");
-  const invalid = touched.filter(p => !/^\d+$/.test(String(counts[p.id])));
-  const diffOf = (p) => Number(counts[p.id]) - Number(p.stock);
+  const invalid = touched.filter(p => !validStock(counts[p.id],p.unitType) || Number(counts[p.id])>1000000);
+  const diffOf = (p) => Number(counts[p.id]) - Number(expected[p.id] ?? p.stock);
   const withDiff = touched.filter(p => !invalid.includes(p) && diffOf(p) !== 0);
   const totalPlus = withDiff.reduce((s, p) => s + Math.max(0, diffOf(p)), 0);
   const totalMinus = withDiff.reduce((s, p) => s + Math.max(0, -diffOf(p)), 0);
 
   const apply = async () => {
+    if(inFlight.current) return;
     setError("");
     if (!touched.length) return setError("Escribe la cantidad contada de al menos una prenda.");
-    if (invalid.length) return setError("Hay cantidades inválidas: usa números enteros desde 0.");
+    if (invalid.length) return setError("Hay cantidades inválidas. Usa entre 0 y 1000000 unidades enteras o hasta tres decimales para peso.");
     if (touched.length > MAX_ITEMS) return setError(`Máximo ${MAX_ITEMS} prendas por conteo; filtra por categoría y cuenta por secciones.`);
+    inFlight.current=true;
     setSaving(true);
     try {
       const res = await recordStocktake(companyId, {
-        items: touched.map(p => ({ productId: p.id, expected: Number(p.stock), counted: Number(counts[p.id]) })),
+        items: touched.map(p => ({ productId: p.id, expected: Number(expected[p.id] ?? p.stock), counted: Number(counts[p.id]) })),
         userName, note,
       });
       setResult(res);
       // Las aplicadas salen del conteo; las que dieron conflicto se quedan para recontar.
       const conflictIds = new Set((res.conflicts || []).map(c => c.productId));
+      setExpected(Object.fromEntries((res.conflicts || []).map(c=>[c.productId,c.current])));
       setCounts(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => conflictIds.has(id))));
     } catch (err) {
       setError(logAndGetErrorMessage(err, "Error al aplicar el conteo:", "No se pudo aplicar el conteo."));
+    } finally {
+      inFlight.current=false;
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   return (
@@ -105,7 +113,7 @@ export default function StocktakeModal({ companyId, userName, products, onClose 
                 {rows.length === 0 && <tr><td colSpan={4} className="py-8 text-center text-slate-500">No hay prendas con ese filtro.</td></tr>}
                 {rows.slice(0, MAX_VISIBLE).map(p => {
                   const raw = counts[p.id] ?? "";
-                  const bad = raw !== "" && !/^\d+$/.test(String(raw));
+                  const bad = invalid.includes(p);
                   const d = raw !== "" && !bad ? diffOf(p) : null;
                   return (
                     <tr key={p.id} className="border-t border-slate-800">
@@ -116,8 +124,12 @@ export default function StocktakeModal({ companyId, userName, products, onClose 
                       </td>
                       <td className="py-1.5 px-3 text-right font-mono text-slate-400">{Number(p.stock)}</td>
                       <td className="py-1.5 px-3 text-right">
-                        <input type="number" min="0" step="1" inputMode="numeric" value={raw} aria-label={`Contado ${p.name}`}
-                          onChange={e => setCounts(c => ({ ...c, [p.id]: e.target.value }))}
+                        <input type="number" min="0" step={p.unitType==="peso"?"0.001":"1"} inputMode={p.unitType==="peso"?"decimal":"numeric"} disabled={saving} value={raw} aria-label={`Contado ${p.name}`}
+                          onChange={e => {
+                            const value=e.target.value;
+                            setExpected(prev=>({...prev,[p.id]:value==="" ? undefined : prev[p.id] ?? p.stock}));
+                            setCounts(c => ({ ...c, [p.id]: value }));
+                          }}
                           className={`w-20 px-2 py-1 bg-slate-800 border rounded text-right font-mono text-slate-200 focus:outline-none focus:border-amber-500 ${bad ? "border-red-500" : "border-slate-700"}`} />
                       </td>
                       <td className={`py-1.5 px-3 text-right font-mono font-bold ${d === null || d === 0 ? "text-slate-600" : d > 0 ? "text-emerald-400" : "text-red-400"}`}>

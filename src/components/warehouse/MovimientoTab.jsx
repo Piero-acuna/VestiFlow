@@ -17,6 +17,7 @@ import { TYPE_CFG, SELECTABLE_MOVEMENT_TYPES } from "./constants";
 import { calcUnitsFromPacks } from "../../utils/packaging";
 import { useDropdownPlacement } from "../../hooks/useDropdownPlacement";
 
+import {validStock} from "../../utils/stockQuantity";
 import {usePlan} from "../planContext";
 export default function MovimientoTab({ locations, warehouseProducts, storeProducts, companyId, userName, stockByProduct }) {
   const EMPTY = {
@@ -78,6 +79,7 @@ export default function MovimientoTab({ locations, warehouseProducts, storeProdu
     if(restockBlock) return setError(restockBlock);
     setError("");
     if (!form.product) return setError("Selecciona un producto de almacén.");
+    if (!validStock(form.qty, form.product.unitType)) return setError("Revisa la cantidad. Las prendas solo admiten unidades enteras.");
     if (!packCount || packCount <= 0) return setError(`Ingresa la cantidad de ${packName} a mover.`);
     if (!form.fromLocationId) return setError("Selecciona la ubicación de origen.");
     if (form.type === "traslado" && !form.toLocationId) return setError("Selecciona la ubicación de destino.");
